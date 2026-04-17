@@ -1,0 +1,76 @@
+[versions]
+java = "25"
+springBoot = "3.4.1"
+springDependencyManagement = "1.1.7"
+springCloud = "2024.0.0"
+springAi = "1.0.0-M5"
+netflixDgs = "10.0.3"
+
+grpc = "1.69.0"
+protobuf = "3.25.5"
+grpcSpring = "3.1.0"
+
+resilience4j = "2.2.0"
+caffeine = "3.1.8"
+bucket4j = "8.14.0"
+
+micrometer = "1.14.2"
+otel = "1.45.0"
+
+onnxruntime = "1.16.3"
+pgvector = "0.1.6"
+
+junit = "5.11.4"
+testcontainers = "1.20.4"
+spotless = "7.0.0.BETA4"
+
+[libraries]
+# Spring Core
+spring-boot-starter-webflux = { module = "org.springframework.boot:spring-boot-starter-webflux" }
+spring-boot-starter-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator" }
+spring-boot-starter-data-jpa = { module = "org.springframework.boot:spring-boot-starter-data-jpa" }
+spring-boot-starter-data-redis = { module = "org.springframework.boot:spring-boot-starter-data-redis" }
+spring-boot-starter-validation = { module = "org.springframework.boot:spring-boot-starter-validation" }
+spring-kafka = { module = "org.springframework.kafka:spring-kafka" }
+
+# Database / Graph / Vector
+pgvector = { module = "com.pgvector:pgvector", version.ref = "pgvector" }
+flyway-core = { module = "org.flywaydb:flyway-core" }
+flyway-postgres = { module = "org.flywaydb:flyway-database-postgresql" }
+
+# GraphQL
+dgs-spring-boot-starter = { module = "com.netflix.graphql.dgs:graphql-dgs-spring-boot-starter", version.ref = "netflixDgs" }
+dgs-extended-scalars = { module = "com.netflix.graphql.dgs:graphql-dgs-extended-scalars", version.ref = "netflixDgs" }
+
+# gRPC & Protobuf
+grpc-protobuf = { module = "io.grpc:grpc-protobuf", version.ref = "grpc" }
+grpc-stub = { module = "io.grpc:grpc-stub", version.ref = "grpc" }
+grpc-netty-shaded = { module = "io.grpc:grpc-netty-shaded", version.ref = "grpc" }
+grpc-spring-boot-starter = { module = "net.devh:grpc-spring-boot-starter", version.ref = "grpcSpring" }
+
+# Spring AI (using M5 from milestone repo)
+spring-ai-bom = { module = "org.springframework.ai:spring-ai-bom", version.ref = "springAi" }
+spring-ai-openai = { module = "org.springframework.ai:spring-ai-openai-spring-boot-starter" }
+
+# Resilience & Rate Limiting
+resilience4j-spring-boot3 = { module = "io.github.resilience4j:resilience4j-spring-boot3", version.ref = "resilience4j" }
+bucket4j-core = { module = "com.bucket4j:bucket4j-core", version.ref = "bucket4j" }
+caffeine = { module = "com.github.ben-manes.caffeine:caffeine", version.ref = "caffeine" }
+
+# ML Inference
+onnxruntime = { module = "com.microsoft.onnxruntime:onnxruntime", version.ref = "onnxruntime" }
+
+# Observability
+micrometer-registry-prometheus = { module = "io.micrometer:micrometer-registry-prometheus", version.ref = "micrometer" }
+opentelemetry-api = { module = "io.opentelemetry:opentelemetry-api", version.ref = "otel" }
+
+# Testing
+spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
+testcontainers-postgresql = { module = "org.testcontainers:postgresql", version.ref = "testcontainers" }
+reactor-test = { module = "io.projectreactor:reactor-test" }
+
+[plugins]
+spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
+spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "springDependencyManagement" }
+protobuf = { id = "com.google.protobuf", version = "0.9.4" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
