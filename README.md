@@ -17,9 +17,9 @@ Instead of recommending movies, the system recommends:
 
 - **GraphQL federation** (DGS) for a unified discovery API
 - **gRPC** for internal service contracts and low-latency fan-out
-- **Spring Boot** with a paved-road starter for common concerns
+- **Spring Boot 3.4+** with a paved-road starter for common concerns
 - **Virtual threads + structured concurrency** for parallel data fetching
-- **Generational ZGC** for stable tail latency
+- **Generational ZGC** (OpenJDK 25) for stable tail latency
 - **Spring AI** with structured output for explainability
 - **PostgreSQL + PGVector + Redis** for storage, semantic retrieval, and caching
 - **Redpanda** for streaming signal processing
@@ -77,14 +77,14 @@ open http://localhost:5173
 |-------|-----------|
 | API Gateway | Spring Boot + DGS (GraphQL Federation) |
 | Internal RPC | gRPC + Protobuf |
-| Runtime | Java 21+ with Virtual Threads |
+| Runtime | OpenJDK 25 (with Virtual Threads) |
 | GC | Generational ZGC |
 | LLM | Spring AI (OpenAI-compatible, pluggable) |
 | Database | PostgreSQL 16 + PGVector |
-| Cache | Redis 7 |
-| Streaming | Redpanda |
-| ETL | Python + Polars + DuckDB |
-| ML | XGBoost/LightGBM + sentence-transformers |
+| Cache | Redis 7 + Caffeine |
+| Streaming | Redpanda + Spring Kafka |
+| ETL | Python 3.11 + Polars + Prefect |
+| ML | XGBoost + ONNX Runtime + sentence-transformers |
 | Observability | Micrometer + Prometheus + Grafana |
 | Frontend | Vite + Cloudflare Pages |
 

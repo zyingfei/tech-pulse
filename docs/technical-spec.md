@@ -117,7 +117,7 @@ sequenceDiagram
 
 | Attribute | Value |
 |-----------|-------|
-| **Runtime** | Spring Boot 3.x + Java 21+ |
+| **Runtime** | Spring Boot 3.4+ + OpenJDK 25 |
 | **Framework** | DGS (GraphQL Federation) |
 | **Concurrency** | Virtual threads + structured concurrency for parallel fan-out |
 | **GC** | Generational ZGC |
@@ -140,7 +140,7 @@ sequenceDiagram
 
 | Attribute | Value |
 |-----------|-------|
-| **Runtime** | Spring Boot + Java 21+ |
+| **Runtime** | Spring Boot 3.4+ + OpenJDK 25 |
 | **Storage** | PostgreSQL + PGVector |
 | **Search** | Meilisearch (typo-tolerant, instant search-as-you-type) |
 | **API** | gRPC |
@@ -197,7 +197,7 @@ CREATE TABLE technology_embedding (
 
 | Attribute | Value |
 |-----------|-------|
-| **Runtime** | Spring Boot + Java 21+ |
+| **Runtime** | Spring Boot 3.4+ + OpenJDK 25 |
 | **Storage** | PostgreSQL (trend tables) + Redis (hot windows) |
 | **API** | gRPC |
 
@@ -244,7 +244,7 @@ CREATE TABLE trend_summary (
 
 | Attribute | Value |
 |-----------|-------|
-| **Runtime** | Spring Boot + Java 21+ |
+| **Runtime** | Spring Boot 3.4+ + OpenJDK 25 |
 | **Messaging** | Redpanda (Kafka-compatible) |
 | **Consumer** | **Spring Kafka** (`spring-kafka`) — not hand-rolled Kafka clients |
 | **Storage** | Redis (short-window counters) via **Spring Data Redis** |
@@ -282,7 +282,7 @@ This gives a fully deterministic streaming pipeline that can demo real-time rank
 
 | Attribute | Value |
 |-----------|-------|
-| **Runtime** | Spring Boot + Java 21+ |
+| **Runtime** | Spring Boot 3.4+ + OpenJDK 25 |
 | **Storage** | PostgreSQL + Redis |
 | **API** | gRPC |
 
@@ -375,7 +375,7 @@ NetworkX is sufficient for <10k technology nodes. If graph grows larger, swap to
 
 | Attribute | Value |
 |-----------|-------|
-| **Runtime** | Spring Boot + Java 21+ + Spring AI |
+| **Runtime** | Spring Boot 3.4+ + OpenJDK 25 + Spring AI |
 | **LLM** | OpenAI-compatible API (pluggable backend — Ollama, vLLM, OpenAI, etc.) |
 | **Pattern** | LLM as controller — tool-calls gRPC services for evidence |
 

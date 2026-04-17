@@ -1,0 +1,116 @@
+# Sequence Diagram: discoverTechnologies API Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as 👤 End User
+    participant CF as Cloudflare Pages<br/>Frontend
+    participant GW as GraphQL Gateway<br/>(DGS + Virtual Threads)
+    participant CAT as Entity Catalog Service<br/>(gRPC)
+    participant TREND as Trend Signal Service<br/>(gRPC)
+    participant REC as Recommendation Service<br/>(gRPC + ONNX)
+    participant INSIGHT as Insight Service<br/>(Spring AI)
+    participant PG as PostgreSQL
+    participant REDIS as Redis Cache
+
+    %% 1. Request from user
+    User->>CF: search(query="React")
+    CF->>GW: POST /graphql<br/>discoverTechnologies(query: "React", context)
+    activate GW
+
+    %% 2. Gateway fan-out (structured concurrency)
+    note over GW: Parallel fan-out via virtual threads
+    
+    par Catalog + Trend (parallel)
+        GW->>CAT: SearchEntities("React")
+        activate CAT
+        CAT->>PG: full-text + embedding search
+        activate PG
+        PG-->>CAT: top 50 entities
+        deactivate PG
+        CAT-->>GW: EntityResults[10]
+        deactivate CAT
+
+        GW->>TREND: GetTrendSummary("React")
+        activate TREND
+        TREND->>REDIS: check hot cache
+        alt cache hit
+            REDIS-->>TREND: cached TrendSummary
+        else cache miss
+            TREND->>PG: compute trend metrics
+            activate PG
+            PG-->>TREND: trend data
+            deactivate PG
+            TREND->>REDIS: write with TTL
+        end
+        TREND-->>GW: TrendContext
+        deactivate TREND
+    end
+
+    %% 3. Recommendation ranking
+    GW->>REC: RankCandidates(entities, trends)
+    activate REC
+    REC->>REDIS: check cached features
+    alt feature cache miss
+        REC->>PG: fetch centrality + historical
+        activate PG
+        PG-->>REC: feature vectors
+        deactivate PG
+        REC->>REDIS: cache features (5min TTL)
+    end
+    REC->>REC: Candidate gen (100-1000)<br/>Graph hops · Embedding NN · Trending filter
+    REC->>REC: Pre-rank heuristics (100 items)<br/>trend_slope · momentum · ecosystem
+    rec return:R
+    alt ONNX model available
+        R->>REC: ONNX inference (<10ms)
+        note over REC: com.microsoft.onnxruntime:OrtSession<br/>XGBoost ranking model
+    else fallback
+        R->>REC: heuristic weighted score
+    end
+    REC->>REC: Diversification (MMR, min 2 categories)
+    REC-->>GW: RankedResults[Top-10]
+    deactivate REC
+
+    %% 4. Insight generation (LLM as controller)
+    GW->>INSIGHT: ExplainTopN(results, evidence)
+    activate INSIGHT
+    INSIGHT->>INSIGHT: Tool calls to gather evidence<br/>• Trend: trend stats<br/>• Graph: centrality + adjacency<br/>• Catalog: metadata
+    INSIGHT->>TREND: GetTrendSummary(ids)
+    TREND-->>INSIGHT: numeric evidence
+    INSIGHT->>GRAPH: GetAdjacent(ids)
+    GRAPH-->>INSIGHT: graph context
+    INSIGHT->>CAT: GetEntity(ids)
+    CAT-->>INSIGHT: label info
+    INSIGHT->>INSIGHT: Spring AI structured output<br/>ChatClient.entity(ExplanationResult.class)
+    note over INSIGHT: LLM synthesises evidence into<br/>JSON: {summary, List<EvidenceItem>, confidence}
+    INSIGHT-->>GW: ExplainResponse
+    deactivate INSIGHT
+
+    %% 5. Response assembly
+    GW->>GW: Assemble DiscoveryResponse<br/>{results, explanations, trends}
+    GW-->>CF: DiscoveryResponse
+    deactivate GW
+    CF-->>User: Render technology cards
+
+    %% 6. Async updates (decoupled)
+    Note over User, REDIS: Meanwhile: Streaming Signal Service<br/>updates freshness counters in Redis
+```
+
+---
+
+## Key Observations
+
+- **Parallel fan-out**: Gateway uses virtual threads to call Catalog + Trend simultaneously (structured concurrency).
+- **Cache-aside**: Trend and Recommendation services use Redis as read-through cache with TTLs to reduce DB load.
+- **Model serving**: ONNX Runtime Java provides sub-10ms inference; graceful fallback to heuristics if model unavailable.
+- **LLM separation**: Insight service is *off the hot path* — only called after ranking completes; tool-calls internal gRPC services for evidence gathering.
+- **Redis as coordination layer**: Freshness counters from streaming pipeline update the same Redis cache used by Trend service, ensuring real-time data freshness.
+
+## Data Flow Summary
+
+1. **User query** → GraphQL Gateway
+2. **Catalog search** → Postgres full-text + embedding vector similarity → returns entities
+3. **Trend context** → Redis (hot) or Postgres (warm) → returns growth metrics
+4. **Ranking** → Feature fetch → Candidate generation → Pre-rank → ONNX/Heuristic score → Diversified top-N
+5. **Explanation** → LLM routes to Trend/Graph/Catalog → Structured JSON output
+6. **Real-time freshness** ← Streaming signal service continuously updates Redis from Redpanda events

@@ -1,0 +1,151 @@
+# Sequence Diagram: Streaming Freshness Pipeline
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant RP as Redpanda<br/>(Kafka-compatible topics)
+    participant SINK as Sink Connectors<br/>(Python producers)
+    participant HIST as Historical Snapshots<br/>(GH Archive · HN · PyPI)
+    participant STREAM as Streaming Signal Service<br/>(Spring Kafka + Redis)
+    participant CAT as Entity Catalog Service<br/>(gRPC + Caffeine cache)
+    participant PG as PostgreSQL<br/>(Entity resolution)
+    participant REDIS as Redis<br/>(Counters + TTLs)
+    participant CF as Cloudflare Metrics<br/>(Prometheus scrapes)
+
+    %% 1. Data source replay / ingestion
+    Note over HIST,SINK: **Batch Replay Phase**<br/>Python producers read parquet snapshots<br/>and publish at configurable speed
+    
+    loop For each event snapshot (GitHub, HN, PyPI)
+        SINK->>HIST: Read parquet slice<br/>(e.g., last 30 days)
+        HIST-->>SINK: DataFrame[events]
+        SINK->>RP: Produce to topic
+        Note right of SINK: confluent-kafka Python client<br/>acks=all · compression=snappy
+    end
+
+    %% 2. Streaming consumer processing
+    Note over RP,STREAM: **Real-time Streaming Phase**<br/>Spring Kafka @KafkaListener
+    
+    RP->>STREAM: Poll batch (max 100 msgs)
+    activate STREAM
+    
+    loop For each event
+        STREAM->>STREAM: Deserialize + validate schema
+        Note over STREAM: Event types:<br/>github_events, hn_posts,<br/>package_events, user_events
+        
+        %% Entity resolution
+        STREAM->>CAT: ResolveAlias(event.entity_name)
+        activate CAT
+        CAT->>CAT: Check Caffeine local cache<br/>(TTL=1h)
+        alt cache hit
+            CAT-->>STREAM: Entity canonical_id
+        else cache miss
+            CAT->>PG: alias lookup + fuzzy match
+            activate PG
+            PG-->>CAT: entity record
+            deactivate PG
+            CAT->>CAT: Cache in Caffeine
+            CAT-->>STREAM: Entity canonical_id
+        end
+        deactivate CAT
+
+        %% Redis counter update
+        alt Known entity (canonical_id found)
+            STREAM->>REDIS: INCRBY freshness:{entity_id}:{window} 1
+            REDIS-->>STREAM: new count (integer)
+            
+            STREAM->>REDIS: EXPIRE freshness:{entity_id}:{window} 86400
+            Note over STREAM,REDIS: Windows: 1h · 6h · 24h<br/>TTL 24h (expire old windows)
+            
+            STREAM->>REDIS: HSET freshness:meta {last_update: now()}
+        else Unknown / no match
+            STREAM->>STREAM: Drop event (no canonical id)
+            Note over STREAM: Unknown entity sinks:<br/>log to dead-letter queue
+        end
+    end
+
+    %% 3. Delta computation for freshness score
+    STREAM->>STREAM: Compute delta = current_window - previous_window
+    STREAM->>STREAM: Calculate rolling velocity (events/min last 15m)
+    
+    %% 4. Update shared Redis structures
+    STREAM->>REDIS: ZADD freshness_rank_by_score<br/>{entity_id}: score
+    STREAM->>REDIS: PUBLISH freshness_updates {entity_id, delta, velocity}
+
+    deactivate STREAM
+
+    %% 5. Consumers (Trend Signal Service) pick up changes
+    Note over REDIS,TREND: **Consumer Phase** (Trend Signal Service)
+    
+    REDIS->>TREND: Pub/Sub: freshness_updates channel
+    TREND->>TREND: Subscribe to events (Spring Data Redis listener)
+    TREND->>TREND: Update in-memory freshness cache
+    TREND->>TREND: Recompute breakout_score if delta > threshold
+    
+    %% 6. Metrics collection
+    TREND->>CF: Micrometer metrics push
+    Note over CF: Metrics:<br/>· streaming.event_rate<br/>· entity_resolution.hit_rate<br/>· freshness.velocity<br/>· redis.counter_updates
+    
+    %% 7. Parallel: API queries see fresh data
+    Note over TREND,REDIS: **Serving Phase** (separate timeline)
+    User_query->>TREND: GetFreshnessScore(entity_id)
+    TREND->>REDIS: ZRANK freshness_rank_by_score entity_id
+    REDIS-->>TREND: rank + score
+    TREND-->>User_query: freshness_score
+```
+
+---
+
+## Pipeline Components
+
+### 1. Data Sources (Snapshots)
+| Source | Format | Replay Mechanism |
+|--------|-------|-----------------|
+| GitHub Archive | Parquet (event records) | Python producer with configurable speed multiplier |
+| Hacker News | Parquet (posts) | Chronological replay |
+| PyPI / npm downloads | Parquet (daily stats) | Event generation per package |
+| User events (live) | Redis Streams | Direct from frontend analytics |
+
+### 2. Streaming Service (Spring Kafka)
+- **Consumer**: `@KafkaListener` with `ConcurrentKafkaListenerContainerFactory`
+- **Batch size**: 100–500 messages per poll (tunable for throughput)
+- **Entity resolution**: gRPC call to Entity Catalog with **Caffeine** local cache
+- **Redis ops**: `INCRBY` + `EXPIRE` + `ZADD` + `PUBLISH` (pipeline for efficiency)
+- **Error handling**: Dead-letter queue for un-resolvable entities
+
+### 3. Redis Schema
+
+```
+ freshness:{entity_id}:1h   → counter integer, TTL 3600
+ freshness:{entity_id}:6h   → counter integer, TTL 21600
+ freshness:{entity_id}:24h  → counter integer, TTL 86400
+ 
+ freshness:meta             → hash { last_update, processed_offset }
+ freshness_rank_by_score   → sorted set ZSET (score=freshness_metric)
+ 
+ freshness_updates         → pub/sub channel (real-time notifications)
+```
+
+### 4. Freshness Score Formula (in Trend Service)
+
+```python
+def compute_freshness(events_1h, events_6h, events_24h):
+    velocity = events_1h / 3600  # per second
+    spike_ratio = (events_1h / max(events_6h/6, 1))  # recent vs recent average
+    trend_direction = 1 if events_1h > events_6h/6 else -1
+    return velocity * spike_ratio * trend_direction
+```
+
+### 5. Failure Modes & Resilience
+
+| Failure | Handling |
+|---------|----------|
+| Redpanda down | Spring Kafka retry with exponential backoff; DLQ after maxAttempts |
+| Entity Catalog slow | Resilience4j circuit breaker + Bucket4j rate limiting |
+| Redis unavailable | Batch buffer (Kafka topic) → retry with jitter; expose metric |
+| Deserialization error | Dead-letter queue with poison pill tracking |
+
+All services built on **paved-road starter** with:
+- **Resilience4j** for circuit breakers and retries
+- **Bucket4j** for rate limiting (token bucket)
+- **Micrometer** for all metrics
+- **OpenTelemetry** for distributed tracing

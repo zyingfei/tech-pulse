@@ -1,0 +1,152 @@
+# TechPulse Deployment Architecture
+
+```mermaid
+graph TB
+    subgraph "Infrastructure Layer"
+        subgraph "Databases"
+            PG[(PostgreSQL<br/>+ PGVector<br/>16)] 
+            REDIS[(Redis<br/>7 Hot Cache)]
+            MEILI[(Meilisearch<br/>Full-text Search)]
+        end
+        
+        subgraph "Streaming"
+            RP[Redpanda<br/>Kafka-compatible<br/>Event Streams]
+        end
+        
+        subgraph "Observability"
+            PROM[Prometheus<br/>Metrics]
+            GRAF[Grafana<br/>Dashboards]
+            JAEGER[Jaeger/Tempo<br/>Traces]
+        end
+        
+        subgraph "Edge"
+            CF[Cloudflare Pages<br/>Frontend + Static Assets]
+        end
+    end
+
+    subgraph "Application Layer"
+        subgraph "API Gateway"
+            GW[GraphQL Gateway<br/>DGS Framework<br/>Spring Boot 3.4+<br/>OpenJDK 25<br/>Virtual Threads]
+        end
+        
+        subgraph "Core Microservices"
+            CAT[Entity Catalog Service<br/>Spring Boot + gRPC]
+            TREND[Trend Signal Service<br/>Spring Boot + gRPC]
+            REC[Recommendation Service<br/>Spring Boot + gRPC<br/>ONNX Runtime]
+            GRAPH[Graph/Adjacency Service<br/>Spring Boot + gRPC]
+            INSIGHT[Insight Service<br/>Spring Boot + Spring AI]
+            STREAM[Streaming Signal Service<br/>Spring Boot + Spring Kafka]
+        end
+        
+        subgraph "Batch Pipeline"
+            BATCH[Python ETL<br/>Polars + Prefect]
+            TRAIN[Model Training<br/>XGBoost + ONNX Conversion]
+        end
+    end
+
+    subgraph "Deployment"
+        subgraph "Docker Compose (Dev)"
+            DC1[Service 1] 
+            DC2[Service 2]
+            DC3[Service 3]
+        end
+        
+        subgraph "K3s Cluster (Prod)"
+            K8S1[Pod 1]
+            K8S2[Pod 2]
+            K8S3[Pod 3]
+        end
+    end
+
+    %% External Users
+    USER[End User<br/>Browser / API Client] --> CF
+    CF --> GW
+
+    %% Gateway fan-out to services
+    GW -->|gRPC| CAT
+    GW -->|gRPC| TREND
+    GW -->|gRPC| REC
+    GW -->|gRPC| GRAPH
+    GW -->|gRPC| INSIGHT
+
+    %% Service-to-DB connections
+    CAT --> PG
+    CAT --> MEILI
+    TREND --> PG
+    TREND --> REDIS
+    REC --> PG
+    REC --> REDIS
+    GRAPH --> PG
+    INSIGHT -->|Tool Calls| TREND
+    INSIGHT -->|Tool Calls| GRAPH
+    INSIGHT -->|Tool Calls| CAT
+    STREAM --> RP
+    STREAM --> REDIS
+
+    %% Batch pipeline to storage
+    BATCH --> PG
+    BATCH --> MEILI
+    TRAIN --> PG
+
+    %% Observability
+    GW --> PROM
+    CAT --> PROM
+    TREND --> PROM
+    REC --> PROM
+    GRAPH --> PROM
+    INSIGHT --> PROM
+    STREAM --> PROM
+    PROM --> GRAF
+    PROM --> JAEGER
+
+    %% Redis cache shared
+    REDIS -.->|Shared cache| TREND
+    REDIS -.->|Shared cache| REC
+    REDIS -.->|Shared cache| STREAM
+
+    %% Meilisearch indexing
+    PG -.->|Sync| MEILI
+
+    %% Streaming flow
+    RP -->|Consume| STREAM
+    STREAM -->|Write counters| REDIS
+
+    style PG fill:#E8F5E9,stroke:#333
+    style REDIS fill:#FFF3E0,stroke:#333
+    style RP fill:#E3F2FD,stroke:#333
+    style GW fill:#F3E5F5,stroke:#333
+    style CAT fill:#F3E5F5,stroke:#333
+    style TREND fill:#F3E5F5,stroke:#333
+    style REC fill:#F3E5F5,stroke:#333
+    style GRAPH fill:#F3E5F5,stroke:#333
+    style INSIGHT fill:#F3E5F5,stroke:#333
+    style STREAM fill:#F3E5F5,stroke:#333
+    style CF fill:#FFEBEE,stroke:#333
+```
+
+---
+
+## Infrastructure Components
+
+| Component | Purpose | Image/Technology |
+|-----------|---------|-----------------|
+| **PostgreSQL 16** | Primary data store + PGVector | `pgvector/pgvector:pg16` |
+| **Redis 7** | Hot cache + session counters | `redis:7-alpine` |
+| **Redpanda** | Kafka-compatible event streaming | `redpandadata/redpanda` |
+| **Meilisearch** | Typo-tolerant full-text search | `getmeili/meilisearch` |
+| **Prometheus** | Metrics collection | `prom/prometheus` |
+| **Grafana** | Dashboards & visualization | `grafana/grafana` |
+| **Cloudflare Pages** | Frontend static hosting | — |
+
+## Service Runtime
+
+All services run on:
+- **Spring Boot 3.4+** with shared starter (`techpulse-starter`)
+- **OpenJDK 25** with virtual threads
+- **Generational ZGC** for stable tail latency
+- **gRPC** for internal RPC
+
+## Deployment Modes
+
+- **Development**: Docker Compose with direct port mapping
+- **Production**: K3s (lightweight Kubernetes) with service mesh planned for later
