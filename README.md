@@ -63,8 +63,21 @@ techpulse/
 
 ## Quick Start
 
+### 1. Environment Setup
+
+To begin developing, run the idempotent setup script to automatically provision OpenJDK 25, OrbStack, Node.js, Python 3.11, and `uv`:
+
 ```bash
-# Start infrastructure
+# Verify and install dependencies
+./scripts/setup.sh
+```
+
+### 2. Local Usage
+
+Once configured, use the unified `Makefile` logic to bootstrap and interact with the cluster securely:
+
+```bash
+# Start infrastructure (Postgres, Redis, Meilisearch, Redpanda)
 make infra
 
 # Start all services
