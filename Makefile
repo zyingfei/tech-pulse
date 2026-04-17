@@ -1,32 +1,54 @@
-# Makefile for TechPulse local development
+# ====================================================================================
+# TechPulse Hybrid Makefile Strategy
+# ====================================================================================
 
-.PHONY: infra dev pipeline clean
+# Automatically include the local .env file if it exists, otherwise ignore gracefully.
+ifneq (,$(wildcard ./.env))
+    include .env
+    export
+endif
 
-# Start infrastructure only (Postgres, Redis, Redpanda, Prometheus, Grafana)
-infra:
-	docker compose -f deploy/docker-compose.infra.yml up -d
+# Fallback defaults in case .env doesn't define them
+TEST_ENV_USER ?= ubuntu
+TEST_ENV_HOST ?= localhost
 
-# Start all services (infra + application services)
-dev: infra
-	docker compose -f deploy/docker-compose.yml up -d
+# Docker Context logic
+ifeq ($(TEST_ENV_HOST), localhost)
+    DC := docker compose
+else
+    DC := DOCKER_HOST="ssh://$(TEST_ENV_USER)@$(TEST_ENV_HOST)" docker compose
+endif
 
-# Run batch pipeline
-pipeline:
-	cd pipeline && uv run python -m techpulse.pipeline
+.PHONY: help infra dev clean build test fmt
 
-# Stop everything
-clean:
-	docker compose -f deploy/docker-compose.yml down -v
-	docker compose -f deploy/docker-compose.infra.yml down -v
+help: ## Show this help message
+	@echo "TechPulse Make Commands"
+	@echo "======================="
+	@echo "Active Target Host : $(TEST_ENV_HOST)"
+	@echo "Active Target User : $(TEST_ENV_USER)"
+	@echo "Docker Exec Context: $(DC)"
+	@echo ""
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
 
-# Build all Java modules
-build:
+infra: ## Start infrastructure only (Postgres, Redis, Redpanda, Meilisearch, etc)
+	$(DC) -f deploy/docker-compose.infra.yml up -d
+
+dev: infra ## Start all services (infra + application services)
+	$(DC) -f deploy/docker-compose.yml up -d
+
+clean: ## Stop everything and remove volumes
+	$(DC) -f deploy/docker-compose.yml down -v
+	$(DC) -f deploy/docker-compose.infra.yml down -v
+
+# ====================================================================================
+# Local Workflow
+# ====================================================================================
+
+build: ## Build all Java modules locally
 	./gradlew build
 
-# Run tests
-test:
+test: ## Run local tests
 	./gradlew test
 
-# Format code
-fmt:
+fmt: ## Format codebase
 	./gradlew spotlessApply
