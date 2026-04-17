@@ -1,0 +1,71 @@
+# TechPulse Documentation
+
+This directory contains the design, API, and operations documentation for the TechPulse project.
+
+## Structure
+
+```
+docs/
+├── README.md              # This file
+├── architecture/          # System design and architecture
+│   ├── prd.md             # Product Requirements Document
+│   ├── system-architecture.md  # Overall system architecture and service specs
+│   ├── data-plane.md      # Data-plane services and responsibilities
+│   ├── control-plane.md   # Control-plane services and governance
+│   └── *.mermaid          # Architecture diagrams (rendered via Mermaid)
+│
+├── api/                   # API contracts
+│   ├── public-graphql.md  # Public GraphQL schema (DGS Federation)
+│   ├── internal-grpc.md   # Internal gRPC service contracts
+│   └── admin-control-api.md  # Admin REST API for control plane
+│
+├── operations/            # Operational guides and planning
+│   └── bootstrap-plan.md  # MVP build plan with milestones
+│
+└── (legacy)               # Old flat structure files have been moved
+```
+
+## Guiding Principles
+
+- **Separation of concerns**: The architecture is split into a **data plane** (user-facing, low-latency serving) and a **control plane** (governance, batch, model training, configuration). See `architecture/data-plane.md` and `architecture/control-plane.md`.
+- **Paved road**: All services use the shared `techpulse-starter` module for common concerns (security, tracing, metrics, resilience).
+- **Deterministic hot path**: Ranking and serving are deterministic; LLMs are used only for explanations.
+- **Batch + Stream**: Batch pipelines compute durable facts; streaming pipelines provide real-time freshness signals only.
+
+## Key Documents
+
+| Document | Purpose | Audience |
+|----------|---------|----------|
+| [`prd.md`](architecture/prd.md) | What we're building and why | Product, stakeholders |
+| [`system-architecture.md`](architecture/system-architecture.md) | Complete technical architecture | Engineers, architects |
+| [`data-plane.md`](architecture/data-plane.md) | Data-plane service design | Service owners |
+| [`control-plane.md`](architecture/control-plane.md) | Control-plane governance | Platform team |
+| [`public-graphql.md`](api/public-graphql.md) | GraphQL schema reference | Frontend, gateway |
+| [`internal-grpc.md`](api/internal-grpc.md) | gRPC contracts | Service developers |
+| [`admin-control-api.md`](api/admin-control-api.md) | Admin/ops REST API | Operators |
+| [`bootstrap-plan.md`](operations/bootstrap-plan.md) | Implementation milestones | Builders |
+
+## Diagrams
+
+Mermaid diagrams are embedded throughout the architecture docs and render automatically on GitHub or in Markdown viewers that support Mermaid:
+
+- [`architecture/deployment.mermaid`](../architecture/deployment.mermaid) — Infrastructure topology
+- [`architecture/seq-discoverTechnologies.mermaid`](../architecture/seq-discoverTechnologies.mermaid) — Discovery API flow
+- [`architecture/seq-stream-freshness.mermaid`](../architecture/seq-stream-freshness.mermaid) — Streaming pipeline
+
+To view diagrams locally, use a Mermaid-compatible viewer (e.g., [Mermaid CLI](https://github.com/mermaid-js/mermaid-cli) or VS Code extension).
+
+## Contributing
+
+When adding or updating documentation:
+
+1. Place new architecture diagrams in `docs/architecture/`.
+2. Define new API contracts in `docs/api/` (use Protocol Buffers for gRPC, SDL for GraphQL).
+3. Update this README if you add a new top-level section.
+4. Ensure all links are relative and avoid absolute paths.
+5. Keep diagrams in sync with the code — a diagram drift is worse than no diagram.
+
+## Related
+
+- See [`architecture/system-architecture.md`](architecture/system-architecture.md) for the full technical specification.
+- See [`operations/bootstrap-plan.md`](operations/bootstrap-plan.md) for the implementation roadmap.

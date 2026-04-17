@@ -2,7 +2,7 @@
 
 > **Status:** Draft — Seeking Feedback
 > **Last Updated:** 2026-04-17
-> **Related:** [PRD](./docs/prd.md) · [MVP Plan](./docs/mvp-bootstrap-plan.md)
+> **Related:** [PRD](./prd.md) · [MVP Plan](../operations/bootstrap-plan.md)
 
 ---
 
@@ -522,83 +522,13 @@ graph LR
 
 ## 5. API Contract — GraphQL Schema (Key Types)
 
-```graphql
-type Query {
-  discoverTechnologies(query: String!, context: DiscoveryContext): DiscoveryResponse!
-  compareTechnologies(ids: [ID!]!): ComparisonResponse!
-  getTechnology(id: ID!): Technology
-  searchTechnologies(query: String!, limit: Int = 20): [Technology!]!
-  trendingNow(category: String, limit: Int = 10): [TrendingItem!]!
-}
-
-type Technology {
-  id: ID!
-  name: String!
-  displayName: String!
-  description: String
-  category: Category!
-  type: TechType!
-  maturityBand: MaturityBand!
-  trendSummary: TrendSummary!
-  relatedTechnologies(limit: Int = 5): [Technology!]!
-  ecosystemHealth: EcosystemHealth!
-}
-
-type DiscoveryResponse {
-  results: [RecommendationResult!]!
-  queryIntent: IntentMode!
-  totalCandidates: Int!
-}
-
-type RecommendationResult {
-  technology: Technology!
-  rank: Int!
-  score: Float!
-  explanation: Explanation
-  matchReasons: [MatchReason!]!
-}
-
-type Explanation {
-  summary: String!
-  evidence: [EvidenceItem!]!
-  confidence: Float!
-}
-```
+> **Moved:** The GraphQL schema definition has been relocated to [`docs/api/public-graphql.md`](../api/public-graphql.md). Refer to that file for the full data-plane GraphQL specification including types, queries, and responses.
 
 ---
 
 ## 6. Internal Communication — gRPC Contracts
 
-```protobuf
-// Simplified — full .proto files in /proto directory
-
-service EntityCatalogService {
-  rpc SearchEntities(SearchRequest) returns (SearchResponse);
-  rpc GetEntity(GetEntityRequest) returns (Entity);
-  rpc ResolveAlias(AliasRequest) returns (Entity);
-}
-
-service TrendSignalService {
-  rpc GetTrendSummary(TrendRequest) returns (TrendSummary);
-  rpc GetTrendSeries(TrendSeriesRequest) returns (TrendSeries);
-  rpc GetBatchTrends(BatchTrendRequest) returns (BatchTrendResponse);
-}
-
-service RecommendationService {
-  rpc GetRecommendations(RecommendationRequest) returns (RecommendationResponse);
-  rpc RankCandidates(RankRequest) returns (RankResponse);
-}
-
-service GraphService {
-  rpc GetAdjacent(AdjacencyRequest) returns (AdjacencyResponse);
-  rpc GetDependencyGraph(DependencyRequest) returns (GraphResponse);
-}
-
-service InsightService {
-  rpc ExplainRecommendation(ExplainRequest) returns (ExplainResponse);
-  rpc CompareEntities(CompareRequest) returns (ComparisonInsight);
-}
-```
+> **Moved:** The gRPC service definitions have been relocated to [`docs/api/internal-grpc.md`](../api/internal-grpc.md). Refer to that file for the complete control-plane service contracts (EntityCatalog, Trend, Recommendation, Graph, Insight, Streaming).
 
 ---
 

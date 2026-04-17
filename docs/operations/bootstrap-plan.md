@@ -2,7 +2,7 @@
 
 > **Status:** Draft — Seeking Feedback
 > **Last Updated:** 2026-04-17
-> **Related:** [PRD](./docs/prd.md) · [Technical Spec](./docs/technical-spec.md)
+> **Related:** [PRD](../architecture/prd.md) · [Technical Spec](../architecture/system-architecture.md)
 
 ---
 
@@ -34,9 +34,21 @@ techpulse/
 │   └── libs.versions.toml      # version catalog
 │
 ├── docs/
-│   ├── prd.md
-│   ├── technical-spec.md
-│   └── mvp-bootstrap-plan.md
+│   ├── README.md
+│   ├── architecture/
+│   │   ├── prd.md
+│   │   ├── system-architecture.md
+│   │   ├── data-plane.md
+│   │   ├── control-plane.md
+│   │   └── deployment.mermaid
+│   │   └── seq-discoverTechnologies.mermaid
+│   │   └── seq-stream-freshness.mermaid
+│   ├── api/
+│   │   ├── public-graphql.md
+│   │   ├── internal-grpc.md
+│   │   └── admin-control-api.md
+│   └── operations/
+│       └── bootstrap-plan.md
 │
 ├── proto/                      # shared .proto definitions
 │   └── techpulse/

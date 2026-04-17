@@ -30,9 +30,21 @@ Instead of recommending movies, the system recommends:
 ```
 techpulse/
 ├── docs/                       # Design documents
-│   ├── prd.md                  # Product Requirements
-│   ├── technical-spec.md       # Architecture & API Spec
-│   └── mvp-bootstrap-plan.md   # Build Plan
+│   ├── README.md               # Documentation guide
+│   ├── architecture/
+│   │   ├── prd.md              # Product Requirements
+│   │   ├── system-architecture.md
+│   │   ├── data-plane.md
+│   │   ├── control-plane.md
+│   │   └── deployment.mermaid  # Infrastructure diagrams
+│   │   └── seq-discoverTechnologies.mermaid
+│   │   └── seq-stream-freshness.mermaid
+│   ├── api/
+│   │   ├── public-graphql.md   # GraphQL schema
+│   │   ├── internal-grpc.md    # gRPC contracts
+│   │   └── admin-control-api.md
+│   └── operations/
+│       └── bootstrap-plan.md   # Build/deployment plan
 ├── proto/                      # Shared .proto definitions
 ├── techpulse-starter/          # Shared Spring Boot starter
 ├── services/                   # Microservices
@@ -67,9 +79,10 @@ open http://localhost:5173
 
 ## Documentation
 
-- [Product Requirements](docs/prd.md)
-- [Technical Specification](docs/technical-spec.md)
-- [MVP Bootstrap Plan](docs/mvp-bootstrap-plan.md)
+- [Product Requirements](docs/architecture/prd.md)
+- [Technical Specification](docs/architecture/system-architecture.md)
+- [API Reference](docs/api/public-graphql.md) · [gRPC Contracts](docs/api/internal-grpc.md)
+- [Bootstrap Plan](docs/operations/bootstrap-plan.md)
 
 ## Tech Stack
 
