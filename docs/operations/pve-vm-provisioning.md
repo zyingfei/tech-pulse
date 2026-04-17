@@ -39,7 +39,11 @@ runcmd:
 EOF
 
 # 3. Create the UEFI VM Framework
-qm create 200 --name tp-worker-01 --memory 8192 --net0 virtio,bridge=vmbr0 --bios ovmf --scsihw virtio-scsi-pci
+> [!WARNING]
+> **CRITICAL ARCHITECTURE REQUIREMENT:** You MUST pass `--cpu host` to the VM creation command to natively expose the hypervisor's CPU instruction sets (AVX, AVX2, SSSE3) to the guest OS. 
+> Proxmox defaults to the `kvm64` processor layout, which silently drops AVX extensions. If this flag is omitted, modern Python data science pipelines utilizing `numpy`, `polars`, or `pyarrow` will instantly throw `Illegal Instruction (SIGILL)` faults during SIMD vector operations.
+
+qm create 200 --name tp-worker-01 --memory 8192 --net0 virtio,bridge=vmbr0 --bios ovmf --scsihw virtio-scsi-pci --cpu host
 
 # 4. Attach EFI Storage and Disable Pre-Enrolled Keys
 qm set 200 --efidisk0 local-lvm:0,pre-enrolled-keys=0
