@@ -39,3 +39,8 @@ Thumbs.db
 
 # Docker
 docker-compose.override.yml
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
