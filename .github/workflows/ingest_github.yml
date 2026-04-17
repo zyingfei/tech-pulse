@@ -1,0 +1,41 @@
+name: Ingest GitHub Technology Dataset
+
+on:
+  workflow_dispatch:  # Allow manual triggering via GitHub UI
+  schedule:
+    - cron: '0 0 * * *' # Run nightly at midnight UTC
+
+jobs:
+  ingest:
+    # Run on the local Proxmox self-hosted runner!
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install polars datasets pyarrow
+
+      - name: Run GitHub dataset ingestion
+        env:
+          GITHUB_DATASET: 'czenken/github-tech-dataset'
+          DATASET_SPLIT: 'train'
+          OUTPUT_PATH: 'data/technologies.parquet'
+        run: |
+          python pipeline/src/ingest_github.py
+
+      - name: Archive Parquet Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: technologies-parquet
+          path: data/technologies.parquet
+          retention-days: 7
