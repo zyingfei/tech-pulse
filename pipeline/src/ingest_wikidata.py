@@ -7,7 +7,6 @@ import os
 import sys
 import polars as pl
 import json
-import urllib.parse
 from pathlib import Path
 from utils import download_with_cache
 
@@ -49,20 +48,28 @@ def main() -> int:
     endpoint = CONFIG["sparql_endpoint"]
     output_path = Path(CONFIG["output_path"])
 
-    print(f"Fetching technology entities from Wikidata...")
+    print(f"Fetching technology entities from Wikidata (via POST)...")
     
     # Wikidata WDQS requires a descriptive User-Agent
+    # and Content-Type: application/x-www-form-urlencoded for POST queries
     headers = {
-        "User-Agent": "TechPulseBot/1.0 (https://github.com/zyingfei/tech-pulse; contact: yingfei@example.com)",
-        "Accept": "application/sparql-results+json"
+        "User-Agent": "TechPulseBot/1.1 (https://github.com/zyingfei/tech-pulse; contact: yingfei@example.com)",
+        "Accept": "application/sparql-results+json",
+        "Content-Type": "application/x-www-form-urlencoded"
     }
     
-    # Construct the full URL with the query
-    url = f"{endpoint}?query={urllib.parse.quote(QUERY)}"
+    # Using POST safely handles long queries without hitting URL length limits
+    payload = {"query": QUERY}
     
     try:
-        # Pass headers to the cache utility
-        content = download_with_cache(url, cache_dir=".cache/api/wikidata", headers=headers)
+        # Pass headers and POST data to the cache utility
+        content = download_with_cache(
+            endpoint, 
+            cache_dir=".cache/api/wikidata", 
+            method="POST", 
+            data=payload, 
+            headers=headers
+        )
         data = json.loads(content)
     except Exception as e:
         print(f"ERROR: Wikidata query failed: {e}", file=sys.stderr)
