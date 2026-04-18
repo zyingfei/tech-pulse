@@ -1,7 +1,11 @@
 plugins {
     alias(libs.plugins.spring.boot)
     alias(libs.plugins.spring.dependency.management)
-    java
+    application
+}
+
+application {
+    mainClass.set("com.techpulse.gateway.GatewayApplication")
 }
 
 dependencies {

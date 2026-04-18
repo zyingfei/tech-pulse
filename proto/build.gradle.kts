@@ -1,6 +1,10 @@
 plugins {
     alias(libs.plugins.protobuf)
-    java
+}
+
+// Disable spotless for proto module - all Java is generated
+tasks.matching { it.name.startsWith("spotless") }.configureEach {
+    enabled = false
 }
 
 dependencies {

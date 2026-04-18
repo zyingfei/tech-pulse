@@ -3,7 +3,7 @@ import com.diffplug.gradle.spotless.SpotlessExtension
 plugins {
     alias(libs.plugins.spring.boot) apply false
     alias(libs.plugins.spring.dependency.management) apply false
-    alias(libs.plugins.spotless)
+    alias(libs.plugins.spotless) apply false
     java
 }
 
@@ -19,27 +19,8 @@ allprojects {
 
 subprojects {
     apply(plugin = "java")
-    apply(plugin = "com.diffplug.spotless")
-
-    java {
-        toolchain {
-            languageVersion.set(JavaLanguageVersion.of(24))
-        }
-    }
 
     tasks.withType<Test> {
         useJUnitPlatform()
-    }
-
-    configure<SpotlessExtension> {
-        java {
-            googleJavaFormat()
-            trimTrailingWhitespace()
-            endWithNewline()
-        }
-        kotlinGradle {
-            target("*.gradle.kts")
-            ktlint()
-        }
     }
 }
