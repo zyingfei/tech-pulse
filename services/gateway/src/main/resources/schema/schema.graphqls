@@ -1,12 +1,137 @@
+"""
+Public GraphQL schema for TechPulse data plane.
+Version: v1 (explicit, registry-backed)
+Registry-backed refs: taxonomyType, relationType, reasonCode use taxonomy_term IDs
+"""
 type Query {
   healthCheck: String
-  searchTechnologies(query: String!): [Technology]
+  searchTechnologies(query: String!, limit: Int = 10): TechnologySearchResult
+  discoverTechnologies(input: DiscoverInput): DiscoveryResult
+  getTrendSeries(entityId: ID!, window: TrendWindowInput!): TrendSeriesResult
+  getRelatedTechnologies(entityId: ID!, first: Int = 10): RelatedTechResult
 }
 
+"""
+Version metadata - explicit schema versioning per tech-pulse-636
+"""
+type SchemaVersion {
+  version: String!
+  activeFeatureSet: String!
+  activeTaxonomyVersion: String!
+}
+
+type TechnologySearchResult {
+  items: [TechnologyHit!]!
+  totalCount: Int!
+  schemaVersion: SchemaVersion
+}
+
+type TechnologyHit {
+  technology: Technology!
+  lexicalScore: Float
+  semanticScore: Float
+  matchedAliases: [String!]
+}
+
+"""
+Registry-backed: category uses taxonomy_term term_key, not hard-coded enum
+"""
 type Technology {
-  id: ID
-  name: String
-  category: String
-  qualityScore: Float
+  id: ID!
+  name: String!
+  canonicalName: String!
+  aliases: [String!]!
+  category: String          # taxonomy_term.term_key (e.g., 'languages', 'backend')
+  maturity: String          # taxonomy_term.term_key (e.g., 'mature', 'growing')
   description: String
+  homepageUrl: String
+  repositoryUrl: String
+  qualityScore: Float
+  trendSummary: TrendSummary
+  graphSummary: GraphSummary
+}
+
+type TrendSummary {
+  breakoutScore: Float
+  momentumScore: Float
+  freshnessScore: Float
+  growthScore: Float
+}
+
+type GraphSummary {
+  pagerank: Float
+  bridgeScore: Float
+  communityId: String
+  relatedCount: Int
+}
+
+input DiscoverInput {
+  query: String
+  entityIds: [ID!]
+  limit: Int = 20
+  includeExplanation: Boolean = false
+}
+
+type DiscoveryResult {
+  items: [RecommendedTech!]!
+  metadata: DiscoveryMetadata!
+}
+
+type RecommendedTech {
+  technology: Technology!
+  score: Float!
+  rank: Int!
+  """
+  Registry-backed: reasonCode uses taxonomy_term term_key (e.g., 'trending', 'popular')
+  """
+  reasonCodes: [String!]!
+  explanation: Explanation
+}
+
+type Explanation {
+  summary: String!
+  bullets: [String!]!
+}
+
+type DiscoveryMetadata {
+  requestId: ID!
+  rankingPolicyVersion: String
+  featureSetVersion: String   # registry-backed via active_feature_set
+  generatedAt: String!
+}
+
+input TrendWindowInput {
+  from: String!
+  to: String!
+  granularity: String!
+}
+
+type TrendSeriesResult {
+  entityId: ID!
+  points: [TrendPoint!]!
+  schemaVersion: SchemaVersion
+}
+
+type TrendPoint {
+  ts: String!
+  value: Float!
+}
+
+input RelatedTechInput {
+  entityId: ID!
+  first: Int = 10
+}
+
+type RelatedTechResult {
+  items: [RelatedTech!]!
+  schemaVersion: SchemaVersion
+}
+
+"""
+Registry-backed: relationType uses taxonomy_term term_key
+"""
+type RelatedTech {
+  technology: Technology!
+  relationType: String!      # taxonomy_term.term_key (e.g., 'depends_on', 'used_with')
+  strength: Float!
 }

@@ -8,6 +8,17 @@ CREATE TABLE category (
     description TEXT
 );
 
+-- Registry-backed taxonomy table (replaces hard-coded enums)
+CREATE TABLE taxonomy_term (
+    id TEXT PRIMARY KEY,
+    taxonomy_type TEXT NOT NULL, -- e.g., 'relation', 'reason', 'maturity'
+    term_key TEXT NOT NULL,     -- opaque key, not enum
+    label TEXT NOT NULL,
+    description TEXT,
+    is_active BOOLEAN DEFAULT TRUE,
+    UNIQUE(taxonomy_type, term_key)
+);
+
 CREATE TABLE technology (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -57,7 +68,37 @@ CREATE TABLE tech_adjacency (
 );
 
 -- Control Plane Versioning Tables
-CREATE TABLE entity_snapshot (
+
+-- Registry-backed taxonomy (replaces hard-coded enums for relation, reason, maturity)
+CREATE TABLE taxonomy_term (
+    id TEXT PRIMARY KEY,
+    taxonomy_type TEXT NOT NULL, -- e.g., 'relation', 'reason', 'maturity'
+    term_key TEXT NOT NULL,     -- opaque key, not enum
+    label TEXT NOT NULL,
+    description TEXT,
+    is_active BOOLEAN DEFAULT TRUE,
+    UNIQUE(taxonomy_type, term_key)
+);
+
+-- Feature registry: versioned contract for ranking inputs (tech-pulse-s7x)
+CREATE TABLE feature_definition (
+    id TEXT PRIMARY KEY,
+    feature_set_version TEXT NOT NULL, -- e.g., 'v1'
+    feature_name TEXT NOT NULL,
+    feature_order INTEGER NOT NULL,    -- ordered contract position
+    data_type TEXT NOT NULL,           -- e.g., 'float', 'int', 'bool'
+    owner TEXT NOT NULL,               -- e.g., 'recommendation', 'offline_feature'
+    description TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(feature_set_version, feature_name)
+);
+
+-- Active feature set pointer (control-plane version pointer pattern)
+CREATE TABLE active_feature_set (
+    id TEXT PRIMARY KEY DEFAULT 'default',
+    feature_set_version TEXT NOT NULL REFERENCES feature_definition(feature_set_version),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
     version TEXT PRIMARY KEY,
     snapshot_url TEXT,
     entity_count INTEGER,
@@ -127,3 +168,32 @@ INSERT INTO trend_summary (tech_id, growth_score, momentum_score, breakout_score
 ('terraform', 0.7, 0.8, 0.3),
 ('spring-boot', 0.5, 0.6, 0.1),
 ('airflow', 0.8, 0.7, 0.4);
+
+-- Seed taxonomy terms (registry-backed, replaces hard-coded enums for tech-pulse-636)
+INSERT INTO taxonomy_term (id, taxonomy_type, term_key, label, description) VALUES
+-- Relation types (for tech_adjacency relation_type)
+('rel-dep', 'relation', 'depends_on', 'Depends On', 'Technology A depends on B'),
+('rel-uses', 'relation', 'used_with', 'Used With', 'Technology A is commonly used with B'),
+('rel-alt', 'relation', 'alternative_to', 'Alternative To', 'Technology A is an alternative to B'),
+-- Reason codes (for ranking explanations)
+('reason-trending', 'reason', 'trending', 'Trending', 'Technology is trending upward'),
+('reason-popular', 'reason', 'popular', 'Popular', 'Technology has high popularity'),
+('reason-fresh', 'reason', 'fresh', 'Recently Updated', 'Technology has recent activity'),
+-- Maturity levels
+('mature', 'maturity', 'mature', 'Mature', 'Stable, well-established technology'),
+('growth', 'maturity', 'growing', 'Growing', 'Rapidly adoption growth'),
+('new', 'maturity', 'new', 'New', 'Recently emerged technology');
+
+-- Seed feature definitions for v1 (versioned contract for tech-pulse-s7x)
+INSERT INTO feature_definition (id, feature_set_version, feature_name, feature_order, data_type, owner, description) VALUES
+('feat-v1-1', 'v1', 'pagerank', 1, 'float', 'offline_feature', 'PageRank centrality score'),
+('feat-v1-2', 'v1', 'bridge_score', 2, 'float', 'offline_feature', 'Graph bridge centrality'),
+('feat-v1-3', 'v1', 'community_size', 3, 'int', 'offline_feature', 'Louvain community size'),
+('feat-v1-4', 'v1', 'growth_score', 4, 'float', 'recommendation', 'Growth/trend momentum'),
+('feat-v1-5', 'v1', 'momentum_score', 5, 'float', 'recommendation', 'Momentum velocity'),
+('feat-v1-6', 'v1', 'breakout_score', 6, 'float', 'recommendation', 'Breakout detection'),
+('feat-v1-7', 'v1', 'freshness_score', 7, 'float', 'recommendation', 'Recent activity signal'),
+('feat-v1-8', 'v1', 'semantic_similarity', 8, 'float', 'recommendation', 'Query embedding similarity');
+
+-- Set active feature set (control-plane pointer)
+INSERT INTO active_feature_set (id, feature_set_version) VALUES ('default', 'v1');
