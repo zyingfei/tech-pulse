@@ -19,9 +19,10 @@ jobs:
 
       - name: Run GitHub dataset ingestion via uv
         env:
-          GITHUB_DATASET: 'czenken/github-tech-dataset'
-          DATASET_SPLIT: 'train'
+          GITHUB_DATASET: 'ibragim-bad/github-repos-metadata-40M'
+          DATASET_SPLIT: 'full'
           OUTPUT_PATH: 'data/technologies.parquet'
+          MAX_ROWS: '500000'
         run: |
           uv run --with polars --with datasets --with pyarrow pipeline/src/ingest_github.py
 
