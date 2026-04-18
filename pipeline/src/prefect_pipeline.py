@@ -105,6 +105,18 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
     else:
         skip_messages.append("HF_TOKEN is not set; skipping HuggingFace-backed ingests.")
 
+    steps.append(
+        PipelineStep(
+            name="Resolve Canonical Entities",
+            script="pipeline/src/resolve_entities.py",
+            env_overrides={
+                "ENTITY_SNAPSHOT_PATH": "data/entity_snapshot.parquet",
+                "ENTITY_ALIAS_PATH": "data/entity_aliases.parquet",
+                "ENTITY_AUDIT_PATH": "data/entity_resolution_pairs.parquet",
+            },
+        )
+    )
+
     return steps, skip_messages
 
 

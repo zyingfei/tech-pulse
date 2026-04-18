@@ -30,6 +30,9 @@ echo "[pipeline] starting TechPulse batch ingestion via Prefect"
 uv run \
   --with prefect \
   --with polars \
+  --with duckdb \
+  --with rapidfuzz \
+  --with splink \
   --with requests \
   --with datasets \
   --with pyarrow \
