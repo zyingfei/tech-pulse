@@ -1,0 +1,69 @@
+name: Ingestion Pipeline (Multi-Source)
+
+on:
+  workflow_dispatch:  # Allow manual triggering via GitHub UI
+  schedule:
+    - cron: '0 0 * * *' # Run nightly at midnight UTC
+
+jobs:
+  ingest:
+    # Run on the local Proxmox self-hosted runner!
+    runs-on: self-hosted
+    environment: Default
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Data Directory
+        run: mkdir -p data
+
+      - name: Ingest GitHub Metadata
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GITHUB_DATASET: 'ibragim-bad/github-repos-metadata-40M'
+          DATASET_SPLIT: 'full'
+          OUTPUT_PATH: 'data/technologies.parquet'
+          MAX_ROWS: '500000'
+        run: |
+          uv run --with polars --with datasets --with pyarrow pipeline/src/ingest_github.py
+
+      - name: Ingest Hacker News Signals
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HN_DATASET: 'julien040/hacker-news-posts'
+          OUTPUT_PATH: 'data/discussion_signals.parquet'
+          MAX_ROWS: '50000'
+        run: |
+          uv run --with polars --with datasets --with pyarrow pipeline/src/ingest_hn.py
+
+      - name: Ingest Wikidata Entities
+        env:
+          OUTPUT_PATH: 'data/tech_entities_wikidata.parquet'
+        run: |
+          uv run --with polars --with requests --with pyarrow pipeline/src/ingest_wikidata.py
+
+      - name: Ingest Stack Overflow Survey
+        env:
+          OUTPUT_PATH: 'data/survey_signals.parquet'
+        run: |
+          uv run --with polars --with requests --with pyarrow pipeline/src/ingest_so.py
+
+      - name: Ingest Package Metadata
+        env:
+          OUTPUT_PATH: 'data/package_metadata.parquet'
+        run: |
+          uv run --with polars --with requests --with pyarrow pipeline/src/ingest_deps.py
+
+      - name: Ingest GH Archive (Event Sample)
+        env:
+          OUTPUT_PATH: 'data/gh_archive_events.parquet'
+        run: |
+          uv run --with polars --with requests --with pyarrow pipeline/src/ingest_gh_archive.py
+
+      - name: Archive All Parquet Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: techpulse-raw-datasets
+          path: data/*.parquet
+          retention-days: 7

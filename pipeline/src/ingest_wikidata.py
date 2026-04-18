@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""
+Ingest technology entities from Wikidata via SPARQL.
+"""
+
+import os
+import sys
+import polars as pl
+import requests
+from pathlib import Path
+
+# Configuration
+CONFIG = {
+    "sparql_endpoint": "https://query.wikidata.org/sparql",
+    "output_path": os.getenv("OUTPUT_PATH", "data/tech_entities_wikidata.parquet"),
+}
+
+# The SPARQL query to fetch technology entities
+# Focusing on programming languages, libraries, frameworks, and databases.
+QUERY = """
+SELECT ?item ?itemLabel ?itemDescription ?typeLabel (GROUP_CONCAT(DISTINCT ?alias; separator="|") AS ?aliases)
+WHERE {
+  {
+    ?item wdt:P31/wdt:P279* wd:Q9143 . # Programming Language
+    BIND("language" AS ?typeLabel)
+  } UNION {
+    ?item wdt:P31/wdt:P279* wd:Q188860 . # Software Library
+    BIND("library" AS ?typeLabel)
+  } UNION {
+    ?item wdt:P31/wdt:P279* wd:Q183046 . # Software Framework
+    BIND("framework" AS ?typeLabel)
+  } UNION {
+    ?item wdt:P31/wdt:P279* wd:Q8513 . # Database
+    BIND("database" AS ?typeLabel)
+  }
+  
+  # Get labels and descriptions
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+  
+  # Get aliases
+  OPTIONAL { ?item skos:altLabel ?alias . FILTER(LANG(?alias) = "en") }
+}
+GROUP BY ?item ?itemLabel ?itemDescription ?typeLabel
+LIMIT 5000
+"""
+
+def main() -> int:
+    endpoint = CONFIG["sparql_endpoint"]
+    output_path = Path(CONFIG["output_path"])
+
+    print(f"Querying Wikidata SPARQL endpoint: {endpoint}")
+    
+    headers = {
+        "User-Agent": "TechPulseBot/0.1 (https://github.com/zyingfei/tech-pulse)",
+        "Accept": "application/sparql-results+json"
+    }
+
+    try:
+        response = requests.get(endpoint, params={"query": QUERY}, headers=headers)
+        response.raise_for_status()
+        data = response.json()
+    except Exception as e:
+        print(f"ERROR: Wikidata query failed: {e}", file=sys.stderr)
+        return 1
+
+    # Extract results
+    results = data.get("results", {}).get("bindings", [])
+    rows = []
+    for res in results:
+        rows.append({
+            "wd_id": res.get("item", {}).get("value", "").split("/")[-1],
+            "display_name": res.get("itemLabel", {}).get("value", ""),
+            "description": res.get("itemDescription", {}).get("value", ""),
+            "type": res.get("typeLabel", {}).get("value", ""),
+            "aliases": res.get("aliases", {}).get("value", ""),
+        })
+
+    df = pl.DataFrame(rows)
+    
+    # Derive canonical_name
+    df = df.with_columns(
+        pl.col("display_name").str.to_lowercase().str.replace_all(r"[^a-z0-9]", "-").alias("canonical_name")
+    )
+
+    print(f"Wikidata entities fetched: {df.shape[0]}")
+    print(df.head(5))
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    df.write_parquet(output_path)
+    print(f"✅  Written: {output_path}")
+
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())
