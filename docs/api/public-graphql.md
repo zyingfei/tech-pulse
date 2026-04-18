@@ -1,3 +1,8 @@
+> Stale/generated snapshot. The authoritative public GraphQL schema lives in
+> [services/gateway/src/main/resources/schema/schema.graphqls](/Users/yingfei/Documents/playground/tech-pulse/services/gateway/src/main/resources/schema/schema.graphqls).
+> If this document drifts, regenerate it or update it from that schema before
+> relying on it for implementation.
+
 ## 8.2 GraphQL schema draft
 
 ```graphql
@@ -156,4 +161,3 @@ type ScoreComponent {
   contribution: Float!
 }
 ```
-

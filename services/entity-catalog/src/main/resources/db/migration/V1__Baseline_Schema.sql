@@ -1,18 +1,17 @@
 -- Enable pgvector extension
 CREATE EXTENSION IF NOT EXISTS vector;
 
--- Core Data Tables
+-- Core lookup tables
 CREATE TABLE category (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     description TEXT
 );
 
--- Registry-backed taxonomy table (replaces hard-coded enums)
 CREATE TABLE taxonomy_term (
     id TEXT PRIMARY KEY,
-    taxonomy_type TEXT NOT NULL, -- e.g., 'relation', 'reason', 'maturity'
-    term_key TEXT NOT NULL,     -- opaque key, not enum
+    taxonomy_type TEXT NOT NULL,
+    term_key TEXT NOT NULL,
     label TEXT NOT NULL,
     description TEXT,
     is_active BOOLEAN DEFAULT TRUE,
@@ -38,7 +37,7 @@ CREATE TABLE technology_alias (
 
 CREATE TABLE technology_embedding (
     tech_id TEXT PRIMARY KEY REFERENCES technology(id) ON DELETE CASCADE,
-    embedding vector(384), -- Using 384 for sentence-transformers models
+    embedding vector(384),
     version TEXT NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -46,7 +45,7 @@ CREATE TABLE technology_embedding (
 CREATE TABLE trend_metric (
     id SERIAL PRIMARY KEY,
     tech_id TEXT REFERENCES technology(id) ON DELETE CASCADE,
-    metric_type TEXT NOT NULL, -- e.g., 'github_stars', 'hn_mentions', 'so_mentions'
+    metric_type TEXT NOT NULL,
     value FLOAT NOT NULL,
     timestamp TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -62,58 +61,54 @@ CREATE TABLE trend_summary (
 CREATE TABLE tech_adjacency (
     from_tech_id TEXT REFERENCES technology(id) ON DELETE CASCADE,
     to_tech_id TEXT REFERENCES technology(id) ON DELETE CASCADE,
-    relation_type TEXT NOT NULL, -- e.g., 'depends_on', 'used_with', 'alternative_to'
+    relation_type TEXT NOT NULL,
     weight FLOAT DEFAULT 1.0,
     PRIMARY KEY (from_tech_id, to_tech_id, relation_type)
 );
 
--- Control Plane Versioning Tables
-
--- Registry-backed taxonomy (replaces hard-coded enums for relation, reason, maturity)
-CREATE TABLE taxonomy_term (
-    id TEXT PRIMARY KEY,
-    taxonomy_type TEXT NOT NULL, -- e.g., 'relation', 'reason', 'maturity'
-    term_key TEXT NOT NULL,     -- opaque key, not enum
-    label TEXT NOT NULL,
-    description TEXT,
-    is_active BOOLEAN DEFAULT TRUE,
-    UNIQUE(taxonomy_type, term_key)
-);
-
--- Feature registry: versioned contract for ranking inputs (tech-pulse-s7x)
-CREATE TABLE feature_definition (
-    id TEXT PRIMARY KEY,
-    feature_set_version TEXT NOT NULL, -- e.g., 'v1'
-    feature_name TEXT NOT NULL,
-    feature_order INTEGER NOT NULL,    -- ordered contract position
-    data_type TEXT NOT NULL,           -- e.g., 'float', 'int', 'bool'
-    owner TEXT NOT NULL,               -- e.g., 'recommendation', 'offline_feature'
-    description TEXT,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(feature_set_version, feature_name)
-);
-
--- Active feature set pointer (control-plane version pointer pattern)
-CREATE TABLE active_feature_set (
-    id TEXT PRIMARY KEY DEFAULT 'default',
-    feature_set_version TEXT NOT NULL REFERENCES feature_definition(feature_set_version),
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
+-- Versioned control-plane tables
+CREATE TABLE entity_snapshot (
     version TEXT PRIMARY KEY,
     snapshot_url TEXT,
     entity_count INTEGER,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE feature_set (
+    version TEXT PRIMARY KEY,
+    description TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE feature_definition (
+    id TEXT PRIMARY KEY,
+    feature_set_version TEXT NOT NULL REFERENCES feature_set(version) ON DELETE CASCADE,
+    feature_name TEXT NOT NULL,
+    feature_order INTEGER NOT NULL,
+    data_type TEXT NOT NULL,
+    owner TEXT NOT NULL,
+    description TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(feature_set_version, feature_name),
+    UNIQUE(feature_set_version, feature_order)
+);
+
+CREATE TABLE active_feature_set (
+    id TEXT PRIMARY KEY DEFAULT 'default',
+    feature_set_version TEXT NOT NULL REFERENCES feature_set(version),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE feature_snapshot (
     version TEXT PRIMARY KEY,
-    feature_set_name TEXT NOT NULL,
+    feature_set_version TEXT NOT NULL REFERENCES feature_set(version),
     snapshot_url TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE ranking_policy (
     version TEXT PRIMARY KEY,
+    feature_set_version TEXT REFERENCES feature_set(version),
     weights JSONB NOT NULL,
     is_active BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
@@ -124,11 +119,11 @@ CREATE TABLE model_registry_entry (
     version TEXT NOT NULL,
     artifact_url TEXT NOT NULL,
     metrics JSONB,
-    status TEXT NOT NULL, -- e.g., 'candidate', 'production', 'archived'
+    status TEXT NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- Seed Initial Data
+-- Seed data
 INSERT INTO category (id, name, description) VALUES
 ('languages', 'Programming Languages', 'Core programming languages'),
 ('backend', 'Backend Frameworks', 'Server-side application frameworks'),
@@ -169,22 +164,20 @@ INSERT INTO trend_summary (tech_id, growth_score, momentum_score, breakout_score
 ('spring-boot', 0.5, 0.6, 0.1),
 ('airflow', 0.8, 0.7, 0.4);
 
--- Seed taxonomy terms (registry-backed, replaces hard-coded enums for tech-pulse-636)
 INSERT INTO taxonomy_term (id, taxonomy_type, term_key, label, description) VALUES
--- Relation types (for tech_adjacency relation_type)
 ('rel-dep', 'relation', 'depends_on', 'Depends On', 'Technology A depends on B'),
 ('rel-uses', 'relation', 'used_with', 'Used With', 'Technology A is commonly used with B'),
 ('rel-alt', 'relation', 'alternative_to', 'Alternative To', 'Technology A is an alternative to B'),
--- Reason codes (for ranking explanations)
 ('reason-trending', 'reason', 'trending', 'Trending', 'Technology is trending upward'),
 ('reason-popular', 'reason', 'popular', 'Popular', 'Technology has high popularity'),
 ('reason-fresh', 'reason', 'fresh', 'Recently Updated', 'Technology has recent activity'),
--- Maturity levels
 ('mature', 'maturity', 'mature', 'Mature', 'Stable, well-established technology'),
 ('growth', 'maturity', 'growing', 'Growing', 'Rapidly adoption growth'),
 ('new', 'maturity', 'new', 'New', 'Recently emerged technology');
 
--- Seed feature definitions for v1 (versioned contract for tech-pulse-s7x)
+INSERT INTO feature_set (version, description) VALUES
+('v1', 'Initial ranking feature contract');
+
 INSERT INTO feature_definition (id, feature_set_version, feature_name, feature_order, data_type, owner, description) VALUES
 ('feat-v1-1', 'v1', 'pagerank', 1, 'float', 'offline_feature', 'PageRank centrality score'),
 ('feat-v1-2', 'v1', 'bridge_score', 2, 'float', 'offline_feature', 'Graph bridge centrality'),
@@ -195,5 +188,4 @@ INSERT INTO feature_definition (id, feature_set_version, feature_name, feature_o
 ('feat-v1-7', 'v1', 'freshness_score', 7, 'float', 'recommendation', 'Recent activity signal'),
 ('feat-v1-8', 'v1', 'semantic_similarity', 8, 'float', 'recommendation', 'Query embedding similarity');
 
--- Set active feature set (control-plane pointer)
 INSERT INTO active_feature_set (id, feature_set_version) VALUES ('default', 'v1');

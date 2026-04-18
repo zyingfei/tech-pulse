@@ -5,7 +5,7 @@ plugins {
 }
 
 application {
-    mainClass.set("com.techpulse.gateway.GatewayApplication")
+    mainClass.set("com.techpulse.gateway.Application")
 }
 
 dependencies {
