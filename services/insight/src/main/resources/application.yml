@@ -1,0 +1,6 @@
+spring:
+  application:
+    name: insight
+grpc:
+  server:
+    port: 9095

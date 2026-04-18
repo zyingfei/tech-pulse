@@ -4,7 +4,7 @@ springBoot = "3.4.1"
 springDependencyManagement = "1.1.7"
 springCloud = "2024.0.0"
 springAi = "1.0.0-M5"
-netflixDgs = "10.0.3"
+netflixDgs = "9.2.2"
 
 grpc = "1.69.0"
 protobuf = "3.25.5"

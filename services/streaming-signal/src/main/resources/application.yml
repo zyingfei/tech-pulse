@@ -1,0 +1,6 @@
+spring:
+  application:
+    name: streaming-signal
+grpc:
+  server:
+    port: 9096

@@ -1,0 +1,36 @@
+spring:
+  application:
+    name: gateway
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: 8080
+
+grpc:
+  client:
+    catalog-service:
+      address: 'static://${CATALOG_SERVICE_HOST:localhost}:9091'
+      negotiation-type: plaintext
+    trend-service:
+      address: 'static://${TREND_SERVICE_HOST:localhost}:9092'
+      negotiation-type: plaintext
+    graph-service:
+      address: 'static://${GRAPH_SERVICE_HOST:localhost}:9093'
+      negotiation-type: plaintext
+    recommendation-service:
+      address: 'static://${RECOMMENDATION_SERVICE_HOST:localhost}:9094'
+      negotiation-type: plaintext
+    insight-service:
+      address: 'static://${INSIGHT_SERVICE_HOST:localhost}:9095'
+      negotiation-type: plaintext
+    streaming-signal-service:
+      address: 'static://${STREAMING_SERVICE_HOST:localhost}:9096'
+      negotiation-type: plaintext
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus

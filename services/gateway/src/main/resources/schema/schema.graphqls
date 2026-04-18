@@ -1,0 +1,12 @@
+type Query {
+  healthCheck: String
+  searchTechnologies(query: String!): [Technology]
+}
+
+type Technology {
+  id: ID
+  name: String
+  category: String
+  qualityScore: Float
+  description: String
+}

@@ -1,0 +1,6 @@
+spring:
+  application:
+    name: recommendation
+grpc:
+  server:
+    port: 9094
