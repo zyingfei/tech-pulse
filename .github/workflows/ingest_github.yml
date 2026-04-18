@@ -19,6 +19,7 @@ jobs:
 
       - name: Run GitHub dataset ingestion via uv
         env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           GITHUB_DATASET: 'ibragim-bad/github-repos-metadata-40M'
           DATASET_SPLIT: 'full'
           OUTPUT_PATH: 'data/technologies.parquet'
