@@ -7,6 +7,7 @@ import os
 import sys
 import polars as pl
 import json
+import urllib.parse
 from pathlib import Path
 from utils import download_with_cache
 
@@ -50,13 +51,18 @@ def main() -> int:
 
     print(f"Fetching technology entities from Wikidata...")
     
-    # We use the download_with_cache helper, passing the query in params for the cache key
-    # In a real SPARQL client this would be cleaner, but this satisfies the "avoid duplicate download" requirement.
-    import urllib.parse
+    # Wikidata WDQS requires a descriptive User-Agent
+    headers = {
+        "User-Agent": "TechPulseBot/1.0 (https://github.com/zyingfei/tech-pulse; contact: yingfei@example.com)",
+        "Accept": "application/sparql-results+json"
+    }
+    
+    # Construct the full URL with the query
     url = f"{endpoint}?query={urllib.parse.quote(QUERY)}"
     
     try:
-        content = download_with_cache(url, cache_dir=".cache/api/wikidata")
+        # Pass headers to the cache utility
+        content = download_with_cache(url, cache_dir=".cache/api/wikidata", headers=headers)
         data = json.loads(content)
     except Exception as e:
         print(f"ERROR: Wikidata query failed: {e}", file=sys.stderr)
@@ -73,6 +79,10 @@ def main() -> int:
             "type": res.get("typeLabel", {}).get("value", ""),
             "aliases": res.get("aliases", {}).get("value", ""),
         })
+
+    if not rows:
+        print("ERROR: No technology entities returned from Wikidata", file=sys.stderr)
+        return 1
 
     df = pl.DataFrame(rows)
     
