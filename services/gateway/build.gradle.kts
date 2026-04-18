@@ -18,4 +18,7 @@ dependencies {
 
     // gRPC Client
     implementation(libs.grpc.spring.boot.starter)
+
+    testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("io.grpc:grpc-inprocess:${libs.versions.grpc.get()}")
 }

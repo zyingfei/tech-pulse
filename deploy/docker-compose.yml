@@ -1,0 +1,174 @@
+services:
+  gateway:
+    build:
+      context: ..
+      dockerfile: deploy/java-service.Dockerfile
+      args:
+        SERVICE_DIR: services/gateway
+        GRADLE_TASK: ":services:gateway:bootJar"
+    environment:
+      CATALOG_SERVICE_HOST: entity-catalog
+      TREND_SERVICE_HOST: trend-signal
+      GRAPH_SERVICE_HOST: graph-adjacency
+      RECOMMENDATION_SERVICE_HOST: recommendation
+      INSIGHT_SERVICE_HOST: insight
+      STREAMING_SERVICE_HOST: streaming-signal
+    ports:
+      - "8080:8080"
+    depends_on:
+      entity-catalog:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://localhost:8080/actuator/health | grep -q '\"status\":\"UP\"'",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  entity-catalog:
+    build:
+      context: ..
+      dockerfile: deploy/java-service.Dockerfile
+      args:
+        SERVICE_DIR: services/entity-catalog
+        GRADLE_TASK: ":services:entity-catalog:bootJar"
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: techpulse
+      POSTGRES_USER: techpulse
+      POSTGRES_PASSWORD: techpulse
+      POSTGRES_FLYWAY_USER: techpulse
+      POSTGRES_FLYWAY_PASSWORD: techpulse
+    ports:
+      - "8081:8081"
+      - "9091:9091"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://localhost:8081/actuator/health | grep -q '\"status\":\"UP\"'",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  trend-signal:
+    build:
+      context: ..
+      dockerfile: deploy/java-service.Dockerfile
+      args:
+        SERVICE_DIR: services/trend-signal
+        GRADLE_TASK: ":services:trend-signal:bootJar"
+    ports:
+      - "8082:8082"
+      - "9092:9092"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://localhost:8082/actuator/health | grep -q '\"status\":\"UP\"'",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  recommendation:
+    build:
+      context: ..
+      dockerfile: deploy/java-service.Dockerfile
+      args:
+        SERVICE_DIR: services/recommendation
+        GRADLE_TASK: ":services:recommendation:bootJar"
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: techpulse
+      POSTGRES_USER: techpulse
+      POSTGRES_PASSWORD: techpulse
+    ports:
+      - "8083:8083"
+      - "9094:9094"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://localhost:8083/actuator/health | grep -q '\"status\":\"UP\"'",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  graph-adjacency:
+    build:
+      context: ..
+      dockerfile: deploy/java-service.Dockerfile
+      args:
+        SERVICE_DIR: services/graph-adjacency
+        GRADLE_TASK: ":services:graph-adjacency:bootJar"
+    ports:
+      - "8084:8084"
+      - "9093:9093"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://localhost:8084/actuator/health | grep -q '\"status\":\"UP\"'",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  insight:
+    build:
+      context: ..
+      dockerfile: deploy/java-service.Dockerfile
+      args:
+        SERVICE_DIR: services/insight
+        GRADLE_TASK: ":services:insight:bootJar"
+    ports:
+      - "8085:8085"
+      - "9095:9095"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://localhost:8085/actuator/health | grep -q '\"status\":\"UP\"'",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  streaming-signal:
+    build:
+      context: ..
+      dockerfile: deploy/java-service.Dockerfile
+      args:
+        SERVICE_DIR: services/streaming-signal
+        GRADLE_TASK: ":services:streaming-signal:bootJar"
+    ports:
+      - "8086:8086"
+      - "9096:9096"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://localhost:8086/actuator/health | grep -q '\"status\":\"UP\"'",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s

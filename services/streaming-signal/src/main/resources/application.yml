@@ -1,6 +1,14 @@
 spring:
   application:
     name: streaming-signal
+server:
+  port: 8086
 grpc:
   server:
     port: 9096
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus

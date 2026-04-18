@@ -6,15 +6,26 @@ import com.netflix.graphql.dgs.InputArgument;
 import com.techpulse.proto.catalog.CatalogServiceGrpc;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
 import com.techpulse.proto.catalog.SearchEntitiesResponse;
+import com.techpulse.gateway.grpc.InternalGrpcClients;
 import java.util.List;
 import java.util.stream.Collectors;
-import net.devh.boot.grpc.client.inject.GrpcClient;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @DgsComponent
 public class SearchTechnologiesDatafetcher {
+  private final InternalGrpcClients grpcClients;
+  private final CatalogServiceGrpc.CatalogServiceBlockingStub catalogServiceStub;
 
-  @GrpcClient("catalog-service")
-  private CatalogServiceGrpc.CatalogServiceBlockingStub catalogServiceStub;
+  @Autowired
+  public SearchTechnologiesDatafetcher(InternalGrpcClients grpcClients) {
+    this.grpcClients = grpcClients;
+    this.catalogServiceStub = null;
+  }
+
+  SearchTechnologiesDatafetcher(CatalogServiceGrpc.CatalogServiceBlockingStub catalogServiceStub) {
+    this.grpcClients = null;
+    this.catalogServiceStub = catalogServiceStub;
+  }
 
   @DgsData(parentType = "Query", field = "searchTechnologies")
   public TechnologySearchResult searchTechnologies(
@@ -24,7 +35,9 @@ public class SearchTechnologiesDatafetcher {
     SearchEntitiesRequest request =
         SearchEntitiesRequest.newBuilder().setQuery(query).setLimit(effectiveLimit).build();
 
-    SearchEntitiesResponse response = catalogServiceStub.searchEntities(request);
+    CatalogServiceGrpc.CatalogServiceBlockingStub stub =
+        grpcClients != null ? grpcClients.getCatalogServiceStub() : catalogServiceStub;
+    SearchEntitiesResponse response = stub.searchEntities(request);
 
     List<TechnologyHit> hits =
         response.getResultsList().stream()

@@ -1,0 +1,39 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: gateway
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["gateway:8080"]
+
+  - job_name: entity-catalog
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["entity-catalog:8081"]
+
+  - job_name: trend-signal
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["trend-signal:8082"]
+
+  - job_name: recommendation
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["recommendation:8083"]
+
+  - job_name: graph-adjacency
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["graph-adjacency:8084"]
+
+  - job_name: insight
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["insight:8085"]
+
+  - job_name: streaming-signal
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["streaming-signal:8086"]

@@ -26,6 +26,8 @@ subprojects {
     dependencies {
         implementation(platform("io.grpc:grpc-bom:$grpcVersion"))
         implementation("com.google.protobuf:protobuf-java:$protobufVersion")
+
+        testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     }
 
     tasks.withType<Test> {

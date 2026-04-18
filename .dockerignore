@@ -1,0 +1,9 @@
+.git
+.beads
+.gradle
+**/build
+**/.gradle
+**/node_modules
+data
+tmp
+*.log

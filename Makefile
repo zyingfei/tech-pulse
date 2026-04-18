@@ -34,7 +34,7 @@ infra: ## Start infrastructure only (Postgres, Redis, Redpanda, Meilisearch, etc
 	$(DC) -f deploy/docker-compose.infra.yml up -d
 
 dev: infra ## Start all services (infra + application services)
-	$(DC) -f deploy/docker-compose.yml up -d
+	$(DC) -f deploy/docker-compose.infra.yml -f deploy/docker-compose.yml up -d
 
 clean: ## Stop everything and remove volumes
 	$(DC) -f deploy/docker-compose.yml down -v

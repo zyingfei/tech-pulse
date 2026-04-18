@@ -1,6 +1,14 @@
 spring:
   application:
     name: graph-adjacency
+server:
+  port: 8084
 grpc:
   server:
     port: 9093
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus
