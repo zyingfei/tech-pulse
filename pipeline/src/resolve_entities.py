@@ -134,40 +134,6 @@ SPECIAL_VARIANT_OVERRIDES = {
     "dot net": {"dotnet"},
 }
 
-PACKAGE_TYPE_OVERRIDES = {
-    "react": "library",
-    "vue": "framework",
-    "next": "framework",
-    "angular": "framework",
-    "svelte": "framework",
-    "express": "framework",
-    "axios": "library",
-    "lodash": "library",
-    "typescript": "language",
-    "webpack": "tool",
-    "vite": "tool",
-    "tailwindcss": "tool",
-    "pandas": "library",
-    "polars": "library",
-    "numpy": "library",
-    "fastapi": "framework",
-    "flask": "framework",
-    "django": "framework",
-    "requests": "library",
-    "scikit-learn": "library",
-    "torch": "library",
-    "transformers": "library",
-    "org.springframework.boot:spring-boot-starter": "framework",
-    "com.google.guava:guava": "library",
-}
-
-SURVEY_KIND_BY_COLUMN = {
-    "count_LanguageHaveWorkedWith": "language",
-    "count_DatabaseHaveWorkedWith": "database",
-    "count_PlatformHaveWorkedWith": "platform",
-    "count_WebframeHaveWorkedWith": "framework",
-}
-
 GENERIC_LABELS = {
     "programming language",
     "software library",
@@ -430,27 +396,6 @@ def parse_aliases(raw_aliases: str | None) -> list[str]:
     return [clean_label(alias) for alias in str(raw_aliases).split("|") if clean_label(alias)]
 
 
-def infer_survey_kind(row: dict[str, object]) -> str | None:
-    """Infer a technology kind from the survey count columns."""
-    present = [(column, row.get(column)) for column in SURVEY_KIND_BY_COLUMN]
-    present = [(column, value) for column, value in present if value not in (None, "", 0)]
-    if not present:
-        return None
-    return SURVEY_KIND_BY_COLUMN[present[0][0]]
-
-
-def infer_package_kind(system: str, package_name: str) -> str:
-    """Infer a coarse type for package-registry technologies."""
-    normalized = normalize_for_similarity(package_name)
-    if normalized in PACKAGE_TYPE_OVERRIDES:
-        return PACKAGE_TYPE_OVERRIDES[normalized]
-    if system.upper() == "MAVEN":
-        return "framework"
-    if system.upper() == "PYPI":
-        return "library"
-    return "library"
-
-
 def coerce_date(value: object) -> date | None:
     """Convert mixed date-like values into a date object."""
     if value in (None, ""):
@@ -612,7 +557,8 @@ def normalize_depsdev(frame: pl.DataFrame) -> tuple[list[dict[str, object]], int
             display_name=name,
             aliases=[name],
             description=row.get("description"),
-            entity_type=infer_package_kind(system, name),
+            # Deps.dev does not expose a stable canonical type; keep this optional.
+            entity_type=None,
             popularity_score=float(row.get("version_count") or 0),
         )
         if record is None:
@@ -631,11 +577,12 @@ def normalize_survey(frame: pl.DataFrame) -> tuple[list[dict[str, object]], int]
         if not technology:
             skipped += 1
             continue
-        entity_kind = infer_survey_kind(row) or "technology"
+        # The aggregated survey parquet can carry multiple count_* columns; treat them as signal,
+        # but do not force a synthetic single category onto the entity.
         popularity = sum(
-            int(row.get(column) or 0)
-            for column in SURVEY_KIND_BY_COLUMN
-            if row.get(column) not in (None, "")
+            int(value or 0)
+            for column, value in row.items()
+            if column.startswith("count_") and value not in (None, "")
         )
         survey_year = clean_label(row.get("survey_year"))
         survey_date = None
@@ -648,7 +595,7 @@ def normalize_survey(frame: pl.DataFrame) -> tuple[list[dict[str, object]], int]
             display_name=technology,
             aliases=[technology],
             description=f"Stack Overflow survey signal for {technology}",
-            entity_type=entity_kind,
+            entity_type=None,
             first_seen=survey_date,
             popularity_score=float(popularity),
         )
