@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package techpulse.graph;
 
+import "techpulse/registry.proto";
+
 option java_multiple_files = true;
 option java_package = "com.techpulse.proto.graph";
 option java_outer_classname = "GraphProto";
@@ -16,6 +18,7 @@ message Adjacency {
   string to_entity_id = 1;
   string relation_type = 2; // e.g., "depends_on", "used_with", "alternative_to"
   float weight = 3;
+  techpulse.registry.RelationRef relation_ref = 4;
 }
 
 message GraphSummary {
@@ -28,6 +31,7 @@ message GetRelatedTechnologiesRequest {
   string entity_id = 1;
   int32 limit = 2;
   repeated string relation_types = 3;
+  repeated techpulse.registry.RelationRef relation_refs = 4;
 }
 
 message GetRelatedTechnologiesResponse {

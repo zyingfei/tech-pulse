@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package techpulse.insight;
 
+import "techpulse/registry.proto";
+
 option java_multiple_files = true;
 option java_package = "com.techpulse.proto.insight";
 option java_outer_classname = "InsightProto";
@@ -14,9 +16,17 @@ message ExplainRecommendationRequest {
   string entity_id = 1;
   string visitor_id = 2;
   string context = 3;
+  techpulse.registry.ReasonRef reason_ref = 4;
+  repeated techpulse.registry.ReasonRef evidence_reason_refs = 5;
+  techpulse.registry.PolicyRef ranking_policy_ref = 6;
+  techpulse.registry.ModelRef model_ref = 7;
 }
 
 message ExplainRecommendationResponse {
   string explanation = 1;
   map<string, string> metadata = 2;
+  techpulse.registry.ReasonRef primary_reason_ref = 3;
+  repeated techpulse.registry.ReasonRef supporting_reason_refs = 4;
+  techpulse.registry.PolicyRef ranking_policy_ref = 5;
+  techpulse.registry.ModelRef model_ref = 6;
 }

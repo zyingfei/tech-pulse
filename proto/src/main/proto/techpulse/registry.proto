@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package techpulse.registry;
+
+option java_multiple_files = true;
+option java_package = "com.techpulse.proto.registry";
+option java_outer_classname = "RegistryProto";
+
+message TaxonomyRef {
+  string key = 1;
+  string version_id = 2;
+}
+
+message RelationRef {
+  string key = 1;
+  string version_id = 2;
+}
+
+message ReasonRef {
+  string key = 1;
+  string version_id = 2;
+}
+
+message FeatureRef {
+  string key = 1;
+  string version_id = 2;
+}
+
+message PolicyRef {
+  string key = 1;
+  string version_id = 2;
+}
+
+message ModelRef {
+  string key = 1;
+  string version_id = 2;
+}

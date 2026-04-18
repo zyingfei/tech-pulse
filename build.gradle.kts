@@ -1,5 +1,8 @@
 import com.diffplug.gradle.spotless.SpotlessExtension
 
+val grpcVersion = libs.versions.grpc.get()
+val protobufVersion = libs.versions.protobuf.get()
+
 plugins {
     alias(libs.plugins.spring.boot) apply false
     alias(libs.plugins.spring.dependency.management) apply false
@@ -19,6 +22,11 @@ allprojects {
 
 subprojects {
     apply(plugin = "java")
+
+    dependencies {
+        implementation(platform("io.grpc:grpc-bom:$grpcVersion"))
+        implementation("com.google.protobuf:protobuf-java:$protobufVersion")
+    }
 
     tasks.withType<Test> {
         useJUnitPlatform()

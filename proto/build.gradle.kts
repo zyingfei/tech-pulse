@@ -8,6 +8,7 @@ tasks.matching { it.name.startsWith("spotless") }.configureEach {
 }
 
 dependencies {
+    implementation("com.google.protobuf:protobuf-java:${libs.versions.protobuf.get()}")
     implementation(libs.grpc.protobuf)
     implementation(libs.grpc.stub)
     compileOnly("javax.annotation:javax.annotation-api:1.3.2")

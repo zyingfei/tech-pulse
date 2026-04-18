@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package techpulse.recommendation;
 
+import "techpulse/registry.proto";
+
 option java_multiple_files = true;
 option java_package = "com.techpulse.proto.recommendation";
 option java_outer_classname = "RecommendationProto";
@@ -17,6 +19,15 @@ message Recommendation {
   float score = 2;
   string reason = 3;
   map<string, float> feature_scores = 4;
+  techpulse.registry.ReasonRef reason_ref = 5;
+  repeated FeatureValue feature_values = 6;
+  techpulse.registry.PolicyRef ranking_policy_ref = 7;
+  techpulse.registry.ModelRef model_ref = 8;
+}
+
+message FeatureValue {
+  techpulse.registry.FeatureRef feature_ref = 1;
+  float value = 2;
 }
 
 message DiscoverTechnologiesRequest {
@@ -24,29 +35,44 @@ message DiscoverTechnologiesRequest {
   string visitor_id = 2;
   string session_id = 3;
   int32 limit = 4;
+  techpulse.registry.PolicyRef ranking_policy_ref = 5;
+  techpulse.registry.FeatureRef feature_set_ref = 6;
+  techpulse.registry.ModelRef model_ref = 7;
 }
 
 message DiscoverTechnologiesResponse {
   repeated Recommendation recommendations = 1;
+  techpulse.registry.PolicyRef ranking_policy_ref = 2;
+  techpulse.registry.ModelRef model_ref = 3;
 }
 
 message RankCandidatesRequest {
   repeated string entity_ids = 1;
   string visitor_id = 2;
   string session_id = 3;
+  techpulse.registry.PolicyRef ranking_policy_ref = 4;
+  techpulse.registry.FeatureRef feature_set_ref = 5;
+  techpulse.registry.ModelRef model_ref = 6;
 }
 
 message RankCandidatesResponse {
   repeated Recommendation ranked_results = 1;
+  techpulse.registry.PolicyRef ranking_policy_ref = 2;
+  techpulse.registry.ModelRef model_ref = 3;
 }
 
 message ExplainRankingRequest {
   string entity_id = 1;
   string visitor_id = 2;
   string session_id = 3;
+  techpulse.registry.ReasonRef reason_ref = 4;
+  techpulse.registry.PolicyRef ranking_policy_ref = 5;
+  techpulse.registry.ModelRef model_ref = 6;
 }
 
 message ExplainRankingResponse {
   string explanation = 1;
   repeated string evidence_ids = 2;
+  techpulse.registry.ReasonRef primary_reason_ref = 3;
+  repeated techpulse.registry.ReasonRef supporting_reason_refs = 4;
 }

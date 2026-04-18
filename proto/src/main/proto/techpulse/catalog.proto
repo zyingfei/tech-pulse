@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package techpulse.catalog;
 
+import "techpulse/registry.proto";
+
 option java_multiple_files = true;
 option java_package = "com.techpulse.proto.catalog";
 option java_outer_classname = "CatalogProto";
@@ -22,6 +24,10 @@ message Entity {
   float quality_score = 5;
   string embedding_version = 6;
   string description = 7;
+  string canonical_name = 8;
+  techpulse.registry.TaxonomyRef category_ref = 9;
+  techpulse.registry.TaxonomyRef maturity_ref = 10;
+  string maturity = 11;
 }
 
 message ResolveAliasRequest {

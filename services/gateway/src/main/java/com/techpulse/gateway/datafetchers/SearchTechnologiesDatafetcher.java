@@ -34,9 +34,11 @@ public class SearchTechnologiesDatafetcher {
                   Technology tech = new Technology();
                   tech.setId(entity.getId());
                   tech.setName(entity.getName());
-                  tech.setCanonicalName(entity.getName());
+                  tech.setCanonicalName(
+                      entity.getCanonicalName().isEmpty() ? entity.getName() : entity.getCanonicalName());
                   tech.setAliasesList(entity.getAliasesList());
                   tech.setCategory(entity.getCategory());
+                  tech.setMaturity(entity.getMaturity());
                   tech.setQualityScore(entity.getQualityScore());
                   tech.setDescription(entity.getDescription());
                   hit.setTechnology(tech);
@@ -49,7 +51,7 @@ public class SearchTechnologiesDatafetcher {
 
     TechnologySearchResult result = new TechnologySearchResult();
     result.setItems(hits);
-    result.setTotalCount(hits.size());
+    result.setTotalCount(response.getTotalCount());
     result.setSchemaVersion(new SchemaVersion("v1", "v1", "default"));
     return result;
   }
