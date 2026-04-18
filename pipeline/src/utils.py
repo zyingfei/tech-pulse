@@ -4,6 +4,25 @@ import hashlib
 import json
 from pathlib import Path
 
+
+def _resolve_cache_path(cache_dir: str) -> Path:
+    """Resolve cache directories under an optional persistent cache root."""
+    cache_path = Path(cache_dir)
+    cache_root = os.getenv("TECHPULSE_CACHE_ROOT")
+
+    if not cache_root:
+        return cache_path
+
+    root_path = Path(cache_root).expanduser()
+    if cache_path.is_absolute():
+        return cache_path
+
+    if cache_path.parts[:1] == (".cache",):
+        cache_path = Path(*cache_path.parts[1:]) if len(cache_path.parts) > 1 else Path()
+
+    return root_path / cache_path
+
+
 def download_with_cache(
     url: str,
     cache_dir: str = ".cache/downloads",
@@ -35,7 +54,7 @@ def download_with_cache(
     prefix = "".join(c if c.isalnum() else "_" for c in url[:30])
     filename = f"{prefix}_{request_hash}"
 
-    cache_path = Path(cache_dir) / filename
+    cache_path = _resolve_cache_path(cache_dir) / filename
 
     # --- cache hit logic ---
     if not force_refresh and cache_path.exists():

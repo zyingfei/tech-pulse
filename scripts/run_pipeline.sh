@@ -13,6 +13,19 @@ fi
 
 mkdir -p data
 
+# Keep runtime and data caches outside the checkout so the self-hosted runner can reuse them.
+: "${TECHPULSE_CACHE_ROOT:=${HOME}/.cache/techpulse}"
+: "${UV_CACHE_DIR:=${HOME}/.cache/uv}"
+: "${HF_HOME:=${HOME}/.cache/huggingface}"
+: "${HF_DATASETS_CACHE:=${HF_HOME}/datasets}"
+: "${HF_HUB_CACHE:=${HF_HOME}/hub}"
+export TECHPULSE_CACHE_ROOT UV_CACHE_DIR HF_HOME HF_DATASETS_CACHE HF_HUB_CACHE
+mkdir -p "$TECHPULSE_CACHE_ROOT" "$UV_CACHE_DIR" "$HF_DATASETS_CACHE" "$HF_HUB_CACHE"
+
+echo "[cache] TECHPULSE_CACHE_ROOT=${TECHPULSE_CACHE_ROOT}"
+echo "[cache] UV_CACHE_DIR=${UV_CACHE_DIR}"
+echo "[cache] HF_HOME=${HF_HOME}"
+
 run_requests_ingest() {
   local script="$1"
   echo "[run] ${script}"
