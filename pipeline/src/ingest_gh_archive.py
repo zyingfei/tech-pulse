@@ -6,11 +6,11 @@ Ingest GitHub Archive events for a specific hour and output events.parquet.
 import os
 import sys
 import polars as pl
-import requests
 import gzip
 import io
 import json
 from pathlib import Path
+from utils import download_with_cache
 
 # Configuration
 CONFIG = {
@@ -23,18 +23,18 @@ def main() -> int:
     url = CONFIG["gh_archive_url"]
     output_path = Path(CONFIG["output_path"])
 
-    print(f"Downloading GH Archive hour from: {url}")
+    print(f"Fetching GH Archive hour...")
     try:
-        response = requests.get(url, stream=True)
-        response.raise_for_status()
+        # Using cache utility to avoid duplicate downloads
+        buf = download_with_cache(url)
         
         # Decompress and parse line-delimited JSON
-        with gzip.GzipFile(fileobj=io.BytesIO(response.content)) as f:
+        with gzip.GzipFile(fileobj=io.BytesIO(buf)) as f:
             lines = f.readlines()
             
         print(f"Parsed {len(lines):,} events from GH Archive")
         
-        # Convert to list of dicts (only first 10,000 for MVP sample)
+        # Convert to list of dicts (only first 20,000 for MVP sample)
         events = [json.loads(line) for line in lines[:20000]]
         
     except Exception as e:

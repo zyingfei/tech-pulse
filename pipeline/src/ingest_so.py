@@ -6,10 +6,10 @@ Ingest Stack Overflow Developer Survey 2024 results.
 import os
 import sys
 import polars as pl
-import requests
 import zipfile
 import io
 from pathlib import Path
+from utils import download_with_cache
 
 # Configuration
 CONFIG = {
@@ -21,11 +21,11 @@ def main() -> int:
     url = CONFIG["survey_url"]
     output_path = Path(CONFIG["output_path"])
 
-    print(f"Downloading Stack Overflow Survey 2024 from: {url}")
+    print(f"Fetching Stack Overflow Survey 2024...")
     try:
-        response = requests.get(url)
-        response.raise_for_status()
-        z = zipfile.ZipFile(io.BytesIO(response.content))
+        # Using cache utility to avoid duplicate downloads
+        zip_content = download_with_cache(url)
+        z = zipfile.ZipFile(io.BytesIO(zip_content))
         
         # List files in ZIP
         print(f"Files in ZIP: {z.namelist()}")
@@ -45,30 +45,27 @@ def main() -> int:
 
     print(f"Raw shape: {df.shape}")
 
-    # Columns of interest in 2024 survey:
-    # LanguageHaveWorkedWith, LanguageWantToWorkWith, DatabaseHaveWorkedWith, etc.
-    # We want to aggregate these to see popularity.
-    
-    # Selection of key tech columns
+    # Columns of interest in 2024 survey
     tech_cols = ["LanguageHaveWorkedWith", "DatabaseHaveWorkedWith", "PlatformHaveWorkedWith", "WebframeHaveWorkedWith"]
     tech_cols = [c for c in tech_cols if c in df.columns]
 
     # Simple aggregation: Count occurrences of each technology (semicolon separated)
     results = []
     for col in tech_cols:
-        # Split semicolon-delimited values and count
         counts = df.select(pl.col(col).str.split(";")).explode(col).drop_nulls().group_by(col).count().sort("count", descending=True)
         counts = counts.rename({col: "technology", "count": f"count_{col}"})
         results.append(counts)
 
-    # Join results (outer join on technology)
+    # Join results
     if not results:
         print("ERROR: No technology columns found in survey data", file=sys.stderr)
         return 1
         
     final_df = results[0]
     for other_df in results[1:]:
-        final_df = final_df.join(other_df, on="technology", how="outer")
+        # FIX: Added coalesce=True to prevent DuplicateError: column with name 'technology_right' already exists
+        # This merges the join keys from both sides into a single 'technology' column.
+        final_df = final_df.join(other_df, on="technology", how="full", coalesce=True)
 
     final_df = final_df.with_columns(
         pl.lit("2024").alias("survey_year")

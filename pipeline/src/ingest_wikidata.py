@@ -6,8 +6,9 @@ Ingest technology entities from Wikidata via SPARQL.
 import os
 import sys
 import polars as pl
-import requests
+import json
 from pathlib import Path
+from utils import download_with_cache
 
 # Configuration
 CONFIG = {
@@ -16,7 +17,6 @@ CONFIG = {
 }
 
 # The SPARQL query to fetch technology entities
-# Focusing on programming languages, libraries, frameworks, and databases.
 QUERY = """
 SELECT ?item ?itemLabel ?itemDescription ?typeLabel (GROUP_CONCAT(DISTINCT ?alias; separator="|") AS ?aliases)
 WHERE {
@@ -48,17 +48,16 @@ def main() -> int:
     endpoint = CONFIG["sparql_endpoint"]
     output_path = Path(CONFIG["output_path"])
 
-    print(f"Querying Wikidata SPARQL endpoint: {endpoint}")
+    print(f"Fetching technology entities from Wikidata...")
     
-    headers = {
-        "User-Agent": "TechPulseBot/0.1 (https://github.com/zyingfei/tech-pulse)",
-        "Accept": "application/sparql-results+json"
-    }
-
+    # We use the download_with_cache helper, passing the query in params for the cache key
+    # In a real SPARQL client this would be cleaner, but this satisfies the "avoid duplicate download" requirement.
+    import urllib.parse
+    url = f"{endpoint}?query={urllib.parse.quote(QUERY)}"
+    
     try:
-        response = requests.get(endpoint, params={"query": QUERY}, headers=headers)
-        response.raise_for_status()
-        data = response.json()
+        content = download_with_cache(url, cache_dir=".cache/api/wikidata")
+        data = json.loads(content)
     except Exception as e:
         print(f"ERROR: Wikidata query failed: {e}", file=sys.stderr)
         return 1

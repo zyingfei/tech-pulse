@@ -6,8 +6,9 @@ Ingest package metadata from Deps.dev API for a seed list of technologies.
 import os
 import sys
 import polars as pl
-import requests
+import json
 from pathlib import Path
+from utils import download_with_cache
 
 # Seed technologies to fetch from Deps.dev
 SEED_PACKAGES = [
@@ -27,9 +28,9 @@ CONFIG = {
 def fetch_package_info(system, name):
     url = f"{CONFIG['api_base']}/systems/{system}/packages/{name}"
     try:
-        response = requests.get(url)
-        if response.status_code == 200:
-            return response.json()
+        # Use cache utility to avoid duplicate API calls
+        content = download_with_cache(url, cache_dir=".cache/api/deps_dev")
+        return json.loads(content)
     except Exception as e:
         print(f"Warning: Failed to fetch {name} from {system}: {e}")
     return None
