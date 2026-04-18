@@ -1,0 +1,17 @@
+[project]
+name = "techpulse-pipeline"
+version = "0.1.0"
+description = "TechPulse data ingestion and ETL pipeline"
+requires-python = ">=3.11"
+dependencies = [
+    "polars>=1.0",
+    "pyarrow>=15.0",
+    "requests>=2.31",
+    "datasets>=2.18",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.4",
+]

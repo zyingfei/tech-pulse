@@ -27,7 +27,11 @@ dist/
 # Data (large files - download locally)
 data/raw/
 data/curated/
+data/*.parquet
 !data/seeds/
+
+# Pipeline download cache
+.cache/
 
 # OS
 .DS_Store

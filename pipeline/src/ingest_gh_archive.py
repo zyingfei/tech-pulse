@@ -1,63 +1,66 @@
 #!/usr/bin/env python3
 """
 Ingest GitHub Archive events for a specific hour and output events.parquet.
+
+Downloads a single hour of GitHub event data from gharchive.org, flattens
+the nested JSON into a tabular schema, and writes a Parquet file.
 """
 
 import os
 import sys
-import polars as pl
 import gzip
 import io
 import json
+import polars as pl
 from pathlib import Path
 from utils import download_with_cache
 
-# Configuration
 CONFIG = {
-    # One hour of GH Archive data as a sample
-    "gh_archive_url": os.getenv("GH_ARCHIVE_URL", "https://data.gharchive.org/2024-06-01-00.json.gz"),
+    # Default to a recent hour; override with GH_ARCHIVE_URL env var.
+    "gh_archive_url": os.getenv("GH_ARCHIVE_URL", "https://data.gharchive.org/2025-04-17-12.json.gz"),
     "output_path": os.getenv("OUTPUT_PATH", "data/gh_archive_events.parquet"),
+    "max_events": int(os.getenv("MAX_EVENTS", "20000")),
 }
+
 
 def main() -> int:
     url = CONFIG["gh_archive_url"]
     output_path = Path(CONFIG["output_path"])
+    max_events = CONFIG["max_events"]
 
     print(f"Fetching GH Archive hour...")
     try:
-        # Using cache utility to avoid duplicate downloads
         buf = download_with_cache(url)
-        
-        # Decompress and parse line-delimited JSON
+
+        # Stream-parse: decompress line by line, stop at max_events
+        flattened = []
         with gzip.GzipFile(fileobj=io.BytesIO(buf)) as f:
-            lines = f.readlines()
-            
-        print(f"Parsed {len(lines):,} events from GH Archive")
-        
-        # Convert to list of dicts (only first 20,000 for MVP sample)
-        events = [json.loads(line) for line in lines[:20000]]
-        
+            for line in f:
+                if len(flattened) >= max_events:
+                    break
+                ev = json.loads(line)
+                flattened.append({
+                    "id": ev.get("id"),
+                    "type": ev.get("type"),
+                    "actor_login": ev.get("actor", {}).get("login"),
+                    "repo_id": ev.get("repo", {}).get("id"),
+                    "repo_name": ev.get("repo", {}).get("name"),
+                    "created_at": ev.get("created_at"),
+                })
+
+        print(f"Parsed {len(flattened):,} events (limit: {max_events:,})")
+
     except Exception as e:
         print(f"ERROR: Failed to download or parse GH Archive: {e}", file=sys.stderr)
         return 1
 
-    # Flatten the structures we need
-    flattened = []
-    for ev in events:
-        flattened.append({
-            "id": ev.get("id"),
-            "type": ev.get("type"),
-            "actor_login": ev.get("actor", {}).get("login"),
-            "repo_id": ev.get("repo", {}).get("id"),
-            "repo_name": ev.get("repo", {}).get("name"),
-            "created_at": ev.get("created_at"),
-        })
-
     df = pl.DataFrame(flattened)
-    
-    # Cast timestamp
+
+    # GH Archive timestamps are ISO 8601 with timezone (e.g. "2025-04-17T12:00:00Z")
     df = df.with_columns(
-        pl.col("created_at").str.to_datetime().alias("timestamp")
+        pl.col("created_at")
+        .str.to_datetime("%Y-%m-%dT%H:%M:%S%Z", time_zone="UTC")
+        .alias("timestamp")
     )
 
     print(f"Processed shape: {df.shape}")
@@ -68,6 +71,7 @@ def main() -> int:
     print(f"✅  Written: {output_path}")
 
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())
