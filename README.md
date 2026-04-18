@@ -95,7 +95,7 @@ open http://localhost:5173
 Pushes to `main` trigger [`.github/workflows/pve_cicd.yml`](.github/workflows/pve_cicd.yml) on the self-hosted PVE runner. The workflow:
 
 - builds the JVM modules with `make build` (`./gradlew assemble`)
-- runs the batch ETL smoke pipeline with `make pipeline` in CI, reusing persistent caches under `~/.cache/techpulse`, `~/.cache/uv`, and HuggingFace cache directories
+- runs the batch ETL smoke pipeline with `make pipeline` in CI through a Prefect flow, reusing persistent caches under `~/.cache/techpulse`, `~/.cache/uv`, and HuggingFace cache directories
 - applies the K3s bootstrap manifests with `make deploy` when a kubeconfig is present, or renders them with `kubectl kustomize` in CI when the runner does not have cluster access
 
 If `HF_TOKEN` is not configured, the pipeline script skips the HuggingFace-backed sources and still processes the public HTTP-backed ingests.
