@@ -5,9 +5,12 @@ plugins {
 }
 
 dependencies {
+    api(platform(libs.spring.boot.dependencies))
+
     // Core Spring Boot
     api(libs.spring.boot.starter.webflux)
     api(libs.spring.boot.starter.actuator)
+    api(libs.spring.boot.starter.cache)
     api(libs.spring.boot.starter.validation)
 
     // gRPC

@@ -1,0 +1,71 @@
+name: PVE Self-Hosted CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: techpulse-pve-main
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Build check
+    runs-on: self-hosted
+    environment: Default
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+      - name: Verify JVM build
+        run: make build
+
+  ingest:
+    name: Batch ETL pipeline
+    runs-on: self-hosted
+    environment: Default
+    needs:
+      - verify
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+      - name: Run batch pipeline
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          PIPELINE_GITHUB_MAX_ROWS: "5000"
+          PIPELINE_HN_MAX_ROWS: "5000"
+          PIPELINE_GH_ARCHIVE_MAX_EVENTS: "2000"
+        run: make pipeline
+      - name: Upload generated parquet files
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: techpulse-parquet-snapshots
+          path: data/*.parquet
+          retention-days: 7
+          if-no-files-found: warn
+
+  deploy:
+    name: Apply K3s bootstrap manifests
+    runs-on: self-hosted
+    environment: Default
+    needs:
+      - ingest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.31.0
+      - name: Apply K3s manifests
+        run: make deploy

@@ -23,7 +23,7 @@ subprojects {
 
     java {
         toolchain {
-            languageVersion.set(JavaLanguageVersion.of(libs.versions.java.get()))
+            languageVersion.set(JavaLanguageVersion.of(25))
         }
     }
 
@@ -33,8 +33,7 @@ subprojects {
 
     configure<SpotlessExtension> {
         java {
-            palantirJavaFormat()
-            removeUnusedImports()
+            googleJavaFormat()
             trimTrailingWhitespace()
             endWithNewline()
         }

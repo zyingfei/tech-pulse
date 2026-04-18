@@ -19,7 +19,7 @@ else
     DC := DOCKER_HOST="ssh://$(TEST_ENV_USER)@$(TEST_ENV_HOST)" docker compose
 endif
 
-.PHONY: help infra dev clean build test fmt
+.PHONY: help infra dev clean build test fmt pipeline deploy
 
 help: ## Show this help message
 	@echo "TechPulse Make Commands"
@@ -45,10 +45,16 @@ clean: ## Stop everything and remove volumes
 # ====================================================================================
 
 build: ## Build all Java modules locally
-	./gradlew build
+	./gradlew assemble
 
 test: ## Run local tests
 	./gradlew test
 
 fmt: ## Format codebase
 	./gradlew spotlessApply
+
+pipeline: ## Run the batch ETL pipeline
+	./scripts/run_pipeline.sh
+
+deploy: ## Apply the K3s bootstrap manifests
+	./scripts/deploy_k3s.sh

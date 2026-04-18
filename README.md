@@ -90,6 +90,16 @@ make pipeline
 open http://localhost:5173
 ```
 
+### 3. Self-Hosted CI/CD
+
+Pushes to `main` trigger [`.github/workflows/pve_cicd.yml`](.github/workflows/pve_cicd.yml) on the self-hosted PVE runner. The workflow:
+
+- builds the JVM modules with `make build` (`./gradlew assemble`)
+- runs the batch ETL pipeline with `make pipeline`
+- applies the K3s bootstrap manifests with `make deploy`
+
+If `HF_TOKEN` is not configured, the pipeline script skips the HuggingFace-backed sources and still processes the public HTTP-backed ingests.
+
 ## Documentation
 
 - [Product Requirements](docs/architecture/prd.md)
