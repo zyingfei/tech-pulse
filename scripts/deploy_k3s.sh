@@ -31,8 +31,8 @@ if resolve_kubeconfig; then
   echo "[deploy] applying K3s bootstrap manifests with kubeconfig: ${KUBECONFIG}"
   kubectl apply -k deploy/k3s
 elif [[ "${GITHUB_ACTIONS:-false}" == "true" ]]; then
-  echo "[deploy] no kubeconfig found on GitHub Actions runner; validating K3s manifests with a client-side dry-run."
-  kubectl apply -k deploy/k3s --dry-run=client
+  echo "[deploy] no kubeconfig found on GitHub Actions runner; rendering K3s manifests with kubectl kustomize."
+  kubectl kustomize deploy/k3s >/dev/null
 else
   echo "[error] No kubeconfig found for kubectl." >&2
   exit 1

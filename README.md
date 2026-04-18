@@ -96,7 +96,7 @@ Pushes to `main` trigger [`.github/workflows/pve_cicd.yml`](.github/workflows/pv
 
 - builds the JVM modules with `make build` (`./gradlew assemble`)
 - runs the batch ETL smoke pipeline with `make pipeline` in CI, reusing persistent caches under `~/.cache/techpulse`, `~/.cache/uv`, and HuggingFace cache directories
-- applies the K3s bootstrap manifests with `make deploy` when a kubeconfig is present, or falls back to a client-side dry-run validation in CI when the runner does not have cluster access
+- applies the K3s bootstrap manifests with `make deploy` when a kubeconfig is present, or renders them with `kubectl kustomize` in CI when the runner does not have cluster access
 
 If `HF_TOKEN` is not configured, the pipeline script skips the HuggingFace-backed sources and still processes the public HTTP-backed ingests.
 Set `PIPELINE_SKIP_GH_ARCHIVE=1` and `PIPELINE_SKIP_HF=1` to force the fast CI-friendly pipeline path locally as well.
