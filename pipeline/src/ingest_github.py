@@ -37,7 +37,7 @@ CONFIG = {
 }
 
 
-def derive_canonical_name(df: pl.DataFrame) -> pl.Expression:
+def derive_canonical_name(df: pl.DataFrame) -> pl.Expr:
     """Create canonical_name from available columns."""
     if "canonical_name" in df.columns:
         return pl.col("canonical_name")
@@ -50,7 +50,7 @@ def derive_canonical_name(df: pl.DataFrame) -> pl.Expression:
     return pl.lit("unknown").alias("canonical_name")
 
 
-def derive_display_name(df: pl.DataFrame) -> pl.Expression:
+def derive_display_name(df: pl.DataFrame) -> pl.Expr:
     """Create display_name if missing."""
     if "display_name" in df.columns:
         return pl.col("display_name")
@@ -59,7 +59,7 @@ def derive_display_name(df: pl.DataFrame) -> pl.Expression:
     return pl.col("canonical_name").str.title()
 
 
-def derive_type(df: pl.DataFrame) -> pl.Expression:
+def derive_type(df: pl.DataFrame) -> pl.Expr:
     """Map programming language to technology type."""
     if "type" in df.columns:
         return pl.col("type")
@@ -69,7 +69,7 @@ def derive_type(df: pl.DataFrame) -> pl.Expression:
     return pl.lit("tool").alias("type")
 
 
-def derive_first_seen(df: pl.DataFrame) -> pl.Expression:
+def derive_first_seen(df: pl.DataFrame) -> pl.Expr:
     """Extract first_seen date."""
     if "first_seen" in df.columns:
         return pl.col("first_seen").cast(pl.Date)
