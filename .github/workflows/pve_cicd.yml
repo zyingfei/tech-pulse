@@ -29,7 +29,7 @@ jobs:
         run: make build
 
   ingest:
-    name: Batch ETL pipeline
+    name: Batch ETL smoke pipeline
     runs-on: self-hosted
     environment: Default
     needs:
@@ -41,6 +41,8 @@ jobs:
       - name: Run batch pipeline
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          PIPELINE_SKIP_GH_ARCHIVE: "1"
+          PIPELINE_SKIP_HF: "1"
           PIPELINE_GITHUB_MAX_ROWS: "5000"
           PIPELINE_HN_MAX_ROWS: "5000"
           PIPELINE_GH_ARCHIVE_MAX_EVENTS: "2000"

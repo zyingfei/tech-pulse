@@ -30,9 +30,16 @@ echo "[pipeline] starting TechPulse batch ingestion"
 OUTPUT_PATH="data/tech_entities_wikidata.parquet" run_requests_ingest pipeline/src/ingest_wikidata.py
 OUTPUT_PATH="data/survey_signals.parquet" run_requests_ingest pipeline/src/ingest_so.py
 OUTPUT_PATH="data/package_metadata.parquet" run_requests_ingest pipeline/src/ingest_deps.py
-OUTPUT_PATH="data/gh_archive_events.parquet" MAX_EVENTS="${PIPELINE_GH_ARCHIVE_MAX_EVENTS:-20000}" run_requests_ingest pipeline/src/ingest_gh_archive.py
 
-if [[ -n "${HF_TOKEN:-}" ]]; then
+if [[ "${PIPELINE_SKIP_GH_ARCHIVE:-0}" == "1" ]]; then
+  echo "[skip] PIPELINE_SKIP_GH_ARCHIVE=1; skipping GH Archive ingest."
+else
+  OUTPUT_PATH="data/gh_archive_events.parquet" MAX_EVENTS="${PIPELINE_GH_ARCHIVE_MAX_EVENTS:-20000}" run_requests_ingest pipeline/src/ingest_gh_archive.py
+fi
+
+if [[ "${PIPELINE_SKIP_HF:-0}" == "1" ]]; then
+  echo "[skip] PIPELINE_SKIP_HF=1; skipping HuggingFace-backed ingests."
+elif [[ -n "${HF_TOKEN:-}" ]]; then
   OUTPUT_PATH="data/technologies.parquet" MAX_ROWS="${PIPELINE_GITHUB_MAX_ROWS:-500000}" run_datasets_ingest pipeline/src/ingest_github.py
   OUTPUT_PATH="data/discussion_signals.parquet" MAX_ROWS="${PIPELINE_HN_MAX_ROWS:-100000}" run_datasets_ingest pipeline/src/ingest_hn.py
 else

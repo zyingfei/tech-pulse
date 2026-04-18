@@ -95,10 +95,11 @@ open http://localhost:5173
 Pushes to `main` trigger [`.github/workflows/pve_cicd.yml`](.github/workflows/pve_cicd.yml) on the self-hosted PVE runner. The workflow:
 
 - builds the JVM modules with `make build` (`./gradlew assemble`)
-- runs the batch ETL pipeline with `make pipeline`
+- runs the batch ETL smoke pipeline with `make pipeline` in CI
 - applies the K3s bootstrap manifests with `make deploy`
 
 If `HF_TOKEN` is not configured, the pipeline script skips the HuggingFace-backed sources and still processes the public HTTP-backed ingests.
+Set `PIPELINE_SKIP_GH_ARCHIVE=1` and `PIPELINE_SKIP_HF=1` to force the fast CI-friendly pipeline path locally as well.
 
 ## Documentation
 
