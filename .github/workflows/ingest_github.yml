@@ -12,6 +12,7 @@ jobs:
   ingest:
     # Run on the local Proxmox self-hosted runner!
     runs-on: self-hosted
+    environment: Default
 
     steps:
       - name: Checkout code
