@@ -13,10 +13,11 @@ import org.springframework.context.annotation.Bean;
  * Shared auto-configuration for resilience concerns across all TechPulse services.
  *
  * <p>Provides:
+ *
  * <ul>
- *   <li>Caffeine-backed local cache manager with sensible defaults</li>
- *   <li>Resilience4j is auto-configured by its own starter (pulled transitively)</li>
- *   <li>Bucket4j beans can be configured per-service in application.yml</li>
+ *   <li>Caffeine-backed local cache manager with sensible defaults
+ *   <li>Resilience4j is auto-configured by its own starter (pulled transitively)
+ *   <li>Bucket4j beans can be configured per-service in application.yml
  * </ul>
  */
 @AutoConfiguration
@@ -24,14 +25,14 @@ import org.springframework.context.annotation.Bean;
 @ConditionalOnClass(Caffeine.class)
 public class TechPulseResilienceAutoConfiguration {
 
-    @Bean
-    public CacheManager cacheManager() {
-        CaffeineCacheManager manager = new CaffeineCacheManager();
-        manager.setCaffeine(
-                Caffeine.newBuilder()
-                        .maximumSize(10_000)
-                        .expireAfterWrite(5, TimeUnit.MINUTES)
-                        .recordStats());
-        return manager;
-    }
+  @Bean
+  public CacheManager cacheManager() {
+    CaffeineCacheManager manager = new CaffeineCacheManager();
+    manager.setCaffeine(
+        Caffeine.newBuilder()
+            .maximumSize(10_000)
+            .expireAfterWrite(5, TimeUnit.MINUTES)
+            .recordStats());
+    return manager;
+  }
 }

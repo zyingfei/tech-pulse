@@ -1,0 +1,69 @@
+syntax = "proto3";
+
+package techpulse.trend;
+
+option java_multiple_files = true;
+option java_package = "com.techpulse.proto.trend";
+option java_outer_classname = "TrendProto";
+
+service TrendService {
+  rpc GetTrendSummary(GetTrendSummaryRequest) returns (GetTrendSummaryResponse);
+  rpc BatchGetTrendSummary(BatchGetTrendSummaryRequest) returns (BatchGetTrendSummaryResponse);
+  rpc GetTrendSeries(GetTrendSeriesRequest) returns (GetTrendSeriesResponse);
+  rpc GetFreshnessSignals(GetFreshnessSignalsRequest) returns (GetFreshnessSignalsResponse);
+}
+
+message TrendSummary {
+  string entity_id = 1;
+  float growth_score = 2;
+  float momentum_score = 3;
+  float breakout_score = 4;
+  string timestamp = 5;
+}
+
+message TrendDataPoint {
+  string timestamp = 1;
+  float value = 2;
+  string metric_type = 3;
+}
+
+message FreshnessSignal {
+  string entity_id = 1;
+  int32 recent_mentions = 2;
+  int32 recent_commits = 3;
+  string last_updated = 4;
+}
+
+message GetTrendSummaryRequest {
+  string entity_id = 1;
+}
+
+message GetTrendSummaryResponse {
+  TrendSummary summary = 1;
+}
+
+message BatchGetTrendSummaryRequest {
+  repeated string entity_ids = 1;
+}
+
+message BatchGetTrendSummaryResponse {
+  repeated TrendSummary summaries = 1;
+}
+
+message GetTrendSeriesRequest {
+  string entity_id = 1;
+  string start_date = 2;
+  string end_date = 3;
+}
+
+message GetTrendSeriesResponse {
+  repeated TrendDataPoint series = 1;
+}
+
+message GetFreshnessSignalsRequest {
+  string entity_id = 1;
+}
+
+message GetFreshnessSignalsResponse {
+  FreshnessSignal signal = 1;
+}

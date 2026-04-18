@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package techpulse.insight;
+
+option java_multiple_files = true;
+option java_package = "com.techpulse.proto.insight";
+option java_outer_classname = "InsightProto";
+
+service InsightService {
+  rpc ExplainRecommendation(ExplainRecommendationRequest) returns (ExplainRecommendationResponse);
+}
+
+message ExplainRecommendationRequest {
+  string entity_id = 1;
+  string visitor_id = 2;
+  string context = 3;
+}
+
+message ExplainRecommendationResponse {
+  string explanation = 1;
+  map<string, string> metadata = 2;
+}

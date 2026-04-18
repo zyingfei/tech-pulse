@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package techpulse.graph;
+
+option java_multiple_files = true;
+option java_package = "com.techpulse.proto.graph";
+option java_outer_classname = "GraphProto";
+
+service GraphService {
+  rpc GetRelatedTechnologies(GetRelatedTechnologiesRequest) returns (GetRelatedTechnologiesResponse);
+  rpc GetGraphSummary(GetGraphSummaryRequest) returns (GetGraphSummaryResponse);
+  rpc BatchGetGraphSummary(BatchGetGraphSummaryRequest) returns (BatchGetGraphSummaryResponse);
+}
+
+message Adjacency {
+  string to_entity_id = 1;
+  string relation_type = 2; // e.g., "depends_on", "used_with", "alternative_to"
+  float weight = 3;
+}
+
+message GraphSummary {
+  string entity_id = 1;
+  repeated Adjacency adjacent_entities = 2;
+  float centrality_score = 3;
+}
+
+message GetRelatedTechnologiesRequest {
+  string entity_id = 1;
+  int32 limit = 2;
+  repeated string relation_types = 3;
+}
+
+message GetRelatedTechnologiesResponse {
+  repeated Adjacency related = 1;
+}
+
+message GetGraphSummaryRequest {
+  string entity_id = 1;
+}
+
+message GetGraphSummaryResponse {
+  GraphSummary summary = 1;
+}
+
+message BatchGetGraphSummaryRequest {
+  repeated string entity_ids = 1;
+}
+
+message BatchGetGraphSummaryResponse {
+  repeated GraphSummary summaries = 1;
+}

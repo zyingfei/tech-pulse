@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package techpulse.catalog;
+
+option java_multiple_files = true;
+option java_package = "com.techpulse.proto.catalog";
+option java_outer_classname = "CatalogProto";
+
+service CatalogService {
+  rpc ResolveAlias(ResolveAliasRequest) returns (ResolveAliasResponse);
+  rpc GetEntity(GetEntityRequest) returns (EntityResponse);
+  rpc BatchGetEntities(BatchGetEntitiesRequest) returns (BatchEntityResponse);
+  rpc SearchEntities(SearchEntitiesRequest) returns (SearchEntitiesResponse);
+  rpc SemanticNearestNeighbors(SemanticNearestNeighborsRequest) returns (SemanticNearestNeighborsResponse);
+}
+
+message Entity {
+  string id = 1;
+  string name = 2;
+  repeated string aliases = 3;
+  string category = 4;
+  float quality_score = 5;
+  string embedding_version = 6;
+  string description = 7;
+}
+
+message ResolveAliasRequest {
+  string alias = 1;
+}
+
+message ResolveAliasResponse {
+  string canonical_id = 1;
+  bool found = 2;
+}
+
+message GetEntityRequest {
+  string id = 1;
+}
+
+message EntityResponse {
+  Entity entity = 1;
+}
+
+message BatchGetEntitiesRequest {
+  repeated string ids = 1;
+}
+
+message BatchEntityResponse {
+  repeated Entity entities = 1;
+}
+
+message SearchEntitiesRequest {
+  string query = 1;
+  int32 limit = 2;
+  int32 offset = 3;
+}
+
+message SearchEntitiesResponse {
+  repeated Entity results = 1;
+  int32 total_count = 2;
+}
+
+message SemanticNearestNeighborsRequest {
+  string id = 1;
+  int32 limit = 2;
+}
+
+message SemanticNearestNeighborsResponse {
+  repeated Entity neighbors = 1;
+}

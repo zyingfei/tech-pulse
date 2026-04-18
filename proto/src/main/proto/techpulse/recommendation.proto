@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package techpulse.recommendation;
+
+option java_multiple_files = true;
+option java_package = "com.techpulse.proto.recommendation";
+option java_outer_classname = "RecommendationProto";
+
+service RecommendationService {
+  rpc DiscoverTechnologies(DiscoverTechnologiesRequest) returns (DiscoverTechnologiesResponse);
+  rpc RankCandidates(RankCandidatesRequest) returns (RankCandidatesResponse);
+  rpc ExplainRanking(ExplainRankingRequest) returns (ExplainRankingResponse);
+}
+
+message Recommendation {
+  string entity_id = 1;
+  float score = 2;
+  string reason = 3;
+  map<string, float> feature_scores = 4;
+}
+
+message DiscoverTechnologiesRequest {
+  string query = 1;
+  string visitor_id = 2;
+  string session_id = 3;
+  int32 limit = 4;
+}
+
+message DiscoverTechnologiesResponse {
+  repeated Recommendation recommendations = 1;
+}
+
+message RankCandidatesRequest {
+  repeated string entity_ids = 1;
+  string visitor_id = 2;
+  string session_id = 3;
+}
+
+message RankCandidatesResponse {
+  repeated Recommendation ranked_results = 1;
+}
+
+message ExplainRankingRequest {
+  string entity_id = 1;
+  string visitor_id = 2;
+  string session_id = 3;
+}
+
+message ExplainRankingResponse {
+  string explanation = 1;
+  repeated string evidence_ids = 2;
+}

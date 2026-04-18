@@ -1,0 +1,11 @@
+plugins {
+    alias(libs.plugins.spring.boot)
+    alias(libs.plugins.spring.dependency.management)
+    java
+}
+
+dependencies {
+    implementation(project(":techpulse-starter"))
+    implementation(project(":proto"))
+    implementation("org.springframework.boot:spring-boot-starter-webflux")
+}
