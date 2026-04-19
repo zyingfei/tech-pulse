@@ -1,8 +1,10 @@
 # TechPulse — Technical Specification
 
 > **Status:** Draft — Seeking Feedback
-> **Last Updated:** 2026-04-17
+> **Last Updated:** 2026-04-18
 > **Related:** [PRD](./prd.md) · [MVP Plan](../operations/bootstrap-plan.md)
+
+> **Runtime baseline:** Java 21 is the MVP baseline for local development, CI, and deployment. Java 25 remains an experimental future target.
 
 ---
 
@@ -117,7 +119,7 @@ sequenceDiagram
 
 | Attribute | Value |
 |-----------|-------|
-| **Runtime** | Spring Boot 3.4+ + OpenJDK 25 |
+| **Runtime** | Spring Boot 3.4+ + OpenJDK 21 |
 | **Framework** | DGS (GraphQL Federation) |
 | **Concurrency** | Virtual threads + structured concurrency for parallel fan-out |
 | **GC** | Generational ZGC |
@@ -140,7 +142,7 @@ sequenceDiagram
 
 | Attribute | Value |
 |-----------|-------|
-| **Runtime** | Spring Boot 3.4+ + OpenJDK 25 |
+| **Runtime** | Spring Boot 3.4+ + OpenJDK 21 |
 | **Storage** | PostgreSQL + PGVector |
 | **Search** | Meilisearch (typo-tolerant, instant search-as-you-type) |
 | **API** | gRPC |
@@ -197,7 +199,7 @@ CREATE TABLE technology_embedding (
 
 | Attribute | Value |
 |-----------|-------|
-| **Runtime** | Spring Boot 3.4+ + OpenJDK 25 |
+| **Runtime** | Spring Boot 3.4+ + OpenJDK 21 |
 | **Storage** | PostgreSQL (trend tables) + Redis (hot windows) |
 | **API** | gRPC |
 
@@ -244,7 +246,7 @@ CREATE TABLE trend_summary (
 
 | Attribute | Value |
 |-----------|-------|
-| **Runtime** | Spring Boot 3.4+ + OpenJDK 25 |
+| **Runtime** | Spring Boot 3.4+ + OpenJDK 21 |
 | **Messaging** | Redpanda (Kafka-compatible) |
 | **Consumer** | **Spring Kafka** (`spring-kafka`) — not hand-rolled Kafka clients |
 | **Storage** | Redis (short-window counters) via **Spring Data Redis** |
@@ -282,7 +284,7 @@ This gives a fully deterministic streaming pipeline that can demo real-time rank
 
 | Attribute | Value |
 |-----------|-------|
-| **Runtime** | Spring Boot 3.4+ + OpenJDK 25 |
+| **Runtime** | Spring Boot 3.4+ + OpenJDK 21 |
 | **Storage** | PostgreSQL + Redis |
 | **API** | gRPC |
 
@@ -337,7 +339,7 @@ graph LR
 
 | Attribute | Value |
 |-----------|-------|
-| **Runtime** | Spring Boot + Java 21+ |
+| **Runtime** | Spring Boot + OpenJDK 21 |
 | **Storage** | PostgreSQL (relational graph edges) |
 | **API** | gRPC |
 
@@ -375,7 +377,7 @@ NetworkX is sufficient for <10k technology nodes. If graph grows larger, swap to
 
 | Attribute | Value |
 |-----------|-------|
-| **Runtime** | Spring Boot 3.4+ + OpenJDK 25 + Spring AI |
+| **Runtime** | Spring Boot 3.4+ + OpenJDK 21 + Spring AI |
 | **LLM** | OpenAI-compatible API (pluggable backend — Ollama, vLLM, OpenAI, etc.) |
 | **Pattern** | LLM as controller — tool-calls gRPC services for evidence |
 
@@ -684,4 +686,3 @@ Every library mentioned in this spec. No custom algorithms where these exist.
 | Meilisearch | `getmeili/meilisearch` | Full-text search engine |
 | Prometheus | `prom/prometheus` | Metrics collection |
 | Grafana | `grafana/grafana` | Dashboards |
-

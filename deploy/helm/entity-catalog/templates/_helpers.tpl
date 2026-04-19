@@ -47,3 +47,14 @@ Selector labels
 app.kubernetes.io/name: {{ include "entity-catalog.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
+
+{{/*
+Postgres secret configuration
+*/}}
+{{- define "entity-catalog.postgresqlSecretName" -}}
+{{- default "entity-catalog-db" .Values.postgresql.existingSecret -}}
+{{- end }}
+
+{{- define "entity-catalog.postgresqlSecretKey" -}}
+{{- default "password" .Values.postgresql.passwordKey -}}
+{{- end }}

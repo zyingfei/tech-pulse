@@ -10,6 +10,8 @@ This document outlines the three primary paths for executing the TechPulse codeb
 - **Critical Command:**
   ```bash
   make infra  # Start local backing services
+  make pipeline
+  make seed-postgres
   make dev    # Start all services (infra + app)
   make smoke  # Run local integration/smoke checks
   ```
@@ -38,4 +40,4 @@ This document outlines the three primary paths for executing the TechPulse codeb
 ### Environment Independence
 1. **No Cross-Pollination:** The Local Development environment is entirely independent of the Non-Local Integration environment. Local services should never depend on remote services.
 2. **Secrets Management:** Non-local integration credentials (e.g., `HF_TOKEN`) are managed via GitHub Repository Secrets.
-3. **Database Seeds:** The local environment uses `pipeline/src/load_postgres.py` to seed a local Postgres instance from Parquet files. The non-local integration environment maintains its own persistent storage and deployment strategy.
+3. **Database Seeds:** The local environment uses `make pipeline` followed by `make seed-postgres` to seed a local Postgres instance from Parquet files. The non-local integration environment maintains its own persistent storage and deployment strategy.

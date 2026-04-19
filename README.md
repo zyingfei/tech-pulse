@@ -19,7 +19,7 @@ Instead of recommending movies, the system recommends:
 - **gRPC** for internal service contracts and low-latency fan-out
 - **Spring Boot 3.4+** with a paved-road starter for common concerns
 - **Virtual threads + structured concurrency** for parallel data fetching
-- **Generational ZGC** (OpenJDK 25) for stable tail latency
+- **Generational ZGC** on OpenJDK 21 for stable tail latency
 - **Spring AI** with structured output for explainability
 - **PostgreSQL + PGVector + Redis** for storage, semantic retrieval, and caching
 - **Redpanda** for streaming signal processing
@@ -68,11 +68,17 @@ TechPulse follows a three-path execution model to ensure consistency across loca
 ### 1. Local Development (Workstation)
 Uses Docker Compose for a fully self-contained experience.
 ```bash
-# Setup workstation (JDK 25, Docker, Python, etc.)
+# Setup workstation (JDK 21, Docker, Python, etc.)
 ./scripts/setup.sh
 
 # Start backing services (Postgres, Redpanda, Redis)
 make infra
+
+# Build and generate the Parquet snapshots
+make pipeline
+
+# Seed local Postgres from the generated snapshots
+make seed-postgres
 
 # Start application services
 make dev
@@ -80,6 +86,7 @@ make dev
 # Run integration/smoke checks
 make smoke
 ```
+Expected order: `make infra -> make pipeline -> make seed-postgres -> make dev -> make smoke`.
 
 ### 2. Pull Request Validation (CI)
 Automated validation for all contributors.
@@ -107,7 +114,7 @@ Set `PIPELINE_SKIP_GH_ARCHIVE=1` and `PIPELINE_SKIP_HF=1` to force the fast CI-f
 |-------|-----------|
 | API Gateway | Spring Boot + DGS (GraphQL Federation) |
 | Internal RPC | gRPC + Protobuf |
-| Runtime | OpenJDK 25 (with Virtual Threads) |
+| Runtime | OpenJDK 21 (with Virtual Threads) |
 | GC | Generational ZGC |
 | LLM | Spring AI (OpenAI-compatible, pluggable) |
 | Database | PostgreSQL 16 + PGVector |
@@ -117,6 +124,8 @@ Set `PIPELINE_SKIP_GH_ARCHIVE=1` and `PIPELINE_SKIP_HF=1` to force the fast CI-f
 | ML | XGBoost + ONNX Runtime + sentence-transformers |
 | Observability | Micrometer + Prometheus + Grafana |
 | Frontend | Vite + Cloudflare Pages |
+
+Java 25 remains a future experimental target. It is not required for the MVP runtime or CI workflow.
 
 ## License
 
