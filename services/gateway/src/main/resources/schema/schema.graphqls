@@ -1,8 +1,10 @@
-"""
-Public GraphQL schema for TechPulse data plane.
-Version: v1 (explicit, registry-backed)
-Registry-backed refs: taxonomyType, relationType, reasonCode use taxonomy_term IDs
-"""
+# Public GraphQL schema for TechPulse data plane.
+# Version: v1 (explicit, registry-backed)
+# Registry-backed refs: taxonomyType, relationType, reasonCode use taxonomy_term IDs
+
+"""ISO-8601 date-time string (e.g. 2026-04-19T13:00:00Z)"""
+scalar DateTime
+
 type Query {
   healthCheck: String
   searchTechnologies(query: String!, limit: Int = 10): TechnologySearchResult
@@ -122,18 +124,30 @@ type ScoreComponent {
 type Explanation {
   summary: String!
   bullets: [String!]!
+  """
+  Registry-backed evidence items. typeKey uses taxonomy_term term_key
+  (e.g., 'trend_spike', 'ecosystem_dep').
+  """
+  evidence: [ExplanationEvidence!]
+}
+
+type ExplanationEvidence {
+  typeKey: String!   # taxonomy_term.term_key
+  key: String!
+  value: String!
+  sourceUrl: String
 }
 
 type DiscoveryMetadata {
   requestId: ID!
   rankingPolicyVersion: String
   featureSetVersion: String   # registry-backed via active_feature_set
-  generatedAt: String!
+  generatedAt: DateTime!
 }
 
 input TrendWindowInput {
-  from: String!
-  to: String!
+  from: DateTime!
+  to: DateTime!
   granularity: String!
 }
 
@@ -144,8 +158,9 @@ type TrendSeriesResult {
 }
 
 type TrendPoint {
-  ts: String!
+  ts: DateTime!
   value: Float!
+  metricKey: String
 }
 
 input RelatedTechInput {

@@ -112,6 +112,9 @@ message BatchGetTrendSeriesRequest {
   google.protobuf.Timestamp start_at = 2;
   google.protobuf.Timestamp end_at = 3;
   string granularity_key = 4;
+  // Opaque metric keys to fetch (e.g., "commits", "mentions"). Registry-governed.
+  // Mirrors metric_keys in GetTrendSeriesRequest.
+  repeated string metric_keys = 5;
   techpulse.common.RequestContext context = 10;
 }
 
