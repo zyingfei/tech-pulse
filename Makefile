@@ -11,6 +11,12 @@ endif
 # Fallback defaults in case .env doesn't define them
 TEST_ENV_USER ?= ubuntu
 TEST_ENV_HOST ?= localhost
+POSTGRES_USER ?= techpulse
+POSTGRES_PASSWORD ?= techpulse
+POSTGRES_DB ?= techpulse
+POSTGRES_PORT := $(or $(PG_PORT),5432)
+POSTGRES_TARGET_HOST := $(if $(filter localhost 127.0.0.1,$(TEST_ENV_HOST)),localhost,$(TEST_ENV_HOST))
+SEED_DATABASE_URL := postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_TARGET_HOST):$(POSTGRES_PORT)/$(POSTGRES_DB)
 
 # Docker Context logic
 ifeq ($(TEST_ENV_HOST), localhost)
@@ -59,10 +65,10 @@ fmt: ## Format codebase
 pipeline: ## Run the batch ETL pipeline
 	./scripts/run_pipeline.sh
 
-seed-postgres: ## Seed local Postgres from Parquet snapshots
-	cd pipeline && uv run --frozen python src/load_postgres.py
+seed-postgres: ## Seed Postgres from Parquet snapshots on the active test host
+	cd pipeline && DATABASE_URL="$${DATABASE_URL:-$(SEED_DATABASE_URL)}" uv run --frozen python src/load_postgres.py
 
-load-postgres: seed-postgres ## Backwards-compatible alias for seeding local Postgres
+load-postgres: seed-postgres ## Backwards-compatible alias for seeding Postgres on the active test host
 
 deploy: ## Apply the K3s bootstrap manifests
 	./scripts/deploy_k3s.sh

@@ -34,6 +34,7 @@ This document outlines the three primary paths for executing the TechPulse codeb
     - **Ingest:** Runs the batch ETL pipeline (Prefect + Parquet) using self-hosted worker resources.
     - **Deploy:** Applies K3s manifests or Helm charts directly to the cluster bound to the runner context.
 - **Environment:** Defined via GitHub Environments and Secrets. No private IP addresses or hostnames are maintained in the repository source.
+- **Remote test host support:** The same compose-based development and smoke commands can target a non-local Docker host by setting `TEST_ENV_HOST` and `TEST_ENV_USER` in a local `.env` file. `make seed-postgres` seeds the active Postgres target, and `make smoke` checks the active host instead of hard-coding `localhost`.
 
 ---
 

@@ -69,7 +69,7 @@ services:
         GRADLE_TASK: ":services:trend-signal:bootJar"
     ports:
       - "8082:8082"
-      - "9092:9092"
+      - "${TREND_SIGNAL_PORT:-9097}:9092"
     healthcheck:
       test:
         [
