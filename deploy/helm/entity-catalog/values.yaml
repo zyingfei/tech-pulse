@@ -1,0 +1,28 @@
+replicaCount: 1
+
+image:
+  repository: techpulse/entity-catalog
+  pullPolicy: IfNotPresent
+  tag: "1.0.0"
+
+service:
+  type: ClusterIP
+  httpPort: 8081
+  grpcPort: 9091
+
+postgresql:
+  url: "jdbc:postgresql://postgres:5432/techpulse"
+  username: "techpulse"
+  password: "techpulse"
+
+probes:
+  livenessPath: /actuator/health/liveness
+  readinessPath: /actuator/health/readiness
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 512Mi
+  requests:
+    cpu: 100m
+    memory: 256Mi
