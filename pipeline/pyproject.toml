@@ -12,6 +12,7 @@ dependencies = [
     "requests>=2.31",
     "datasets>=2.18",
     "prefect>=3.0,<4",
+    "psycopg2-binary>=2.9.9",
 ]
 
 [project.optional-dependencies]
