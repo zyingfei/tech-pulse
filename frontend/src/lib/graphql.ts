@@ -11,7 +11,21 @@ export type SearchExecution = {
 };
 
 function endpoint(): string {
-  return import.meta.env.VITE_GRAPHQL_ENDPOINT?.trim() || 'http://localhost:8080/graphql';
+  const envEndpoint = import.meta.env.VITE_GRAPHQL_ENDPOINT?.trim();
+  
+  // If we have a full URL, use it
+  if (envEndpoint && (envEndpoint.startsWith('http://') || envEndpoint.startsWith('https://'))) {
+    return envEndpoint;
+  }
+  
+  // Fallback to relative path or default, but make it absolute for the URL constructor if needed
+  const path = envEndpoint || '/graphql';
+  
+  if (typeof window !== 'undefined') {
+    return new URL(path, window.location.origin).href;
+  }
+  
+  return `http://localhost:8080${path.startsWith('/') ? '' : '/'}${path}`;
 }
 
 export async function searchTechnologies(

@@ -11,6 +11,16 @@ endif
 # Fallback defaults in case .env doesn't define them
 TEST_ENV_USER ?= ubuntu
 TEST_ENV_HOST ?= localhost
+POSTGRES_USER ?= techpulse
+POSTGRES_PASSWORD ?= techpulse
+POSTGRES_DB ?= techpulse
+POSTGRES_PORT := $(or $(PG_PORT),5432)
+POSTGRES_TARGET_HOST := $(if $(filter localhost 127.0.0.1,$(TEST_ENV_HOST)),localhost,$(TEST_ENV_HOST))
+SEED_DATABASE_URL := postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_TARGET_HOST):$(POSTGRES_PORT)/$(POSTGRES_DB)
+LOCAL_FRONTEND_ORIGIN_PATTERNS := http://localhost:*,http://127.0.0.1:*
+REMOTE_FRONTEND_ORIGIN_PATTERNS = http://$(TEST_ENV_HOST):*,$(LOCAL_FRONTEND_ORIGIN_PATTERNS)
+UI_PREVIEW_GRAPHQL_ENDPOINT ?= $(if $(filter localhost 127.0.0.1,$(TEST_ENV_HOST)),http://localhost:8080/graphql,http://$(TEST_ENV_HOST):8080/graphql)
+UI_PREVIEW_ALLOWED_ORIGIN_PATTERNS ?= $(if $(filter localhost 127.0.0.1,$(TEST_ENV_HOST)),$(LOCAL_FRONTEND_ORIGIN_PATTERNS),$(REMOTE_FRONTEND_ORIGIN_PATTERNS))
 
 # Docker Context logic
 ifeq ($(TEST_ENV_HOST), localhost)
@@ -19,7 +29,7 @@ else
     DC := DOCKER_HOST="ssh://$(TEST_ENV_USER)@$(TEST_ENV_HOST)" docker compose
 endif
 
-.PHONY: help infra dev clean build test fmt pipeline seed-postgres load-postgres deploy smoke
+.PHONY: help infra dev clean build test fmt pipeline seed-postgres load-postgres deploy smoke ui-preview
 
 help: ## Show this help message
 	@echo "TechPulse Make Commands"
@@ -59,10 +69,13 @@ fmt: ## Format codebase
 pipeline: ## Run the batch ETL pipeline
 	./scripts/run_pipeline.sh
 
-seed-postgres: ## Seed local Postgres from Parquet snapshots
-	cd pipeline && uv run --frozen python src/load_postgres.py
+seed-postgres: ## Seed Postgres from Parquet snapshots on the active test host
+	cd pipeline && DATABASE_URL="$${DATABASE_URL:-$(SEED_DATABASE_URL)}" uv run --frozen python src/load_postgres.py
 
-load-postgres: seed-postgres ## Backwards-compatible alias for seeding local Postgres
+load-postgres: seed-postgres ## Backwards-compatible alias for seeding Postgres on the active test host
 
 deploy: ## Apply the K3s bootstrap manifests
 	./scripts/deploy_k3s.sh
+
+ui-preview: ## Start the local docker-compose frontend preview
+	VITE_GRAPHQL_ENDPOINT="$(UI_PREVIEW_GRAPHQL_ENDPOINT)" TECHPULSE_FRONTEND_ALLOWED_ORIGIN_PATTERNS="$(UI_PREVIEW_ALLOWED_ORIGIN_PATTERNS)" $(DC) -f deploy/docker-compose.infra.yml -f deploy/docker-compose.yml --profile ui-preview up -d --build frontend-preview

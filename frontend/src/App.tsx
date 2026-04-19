@@ -135,7 +135,12 @@ export function App() {
   }
 
   const schemaVersion = result?.schemaVersion ?? null;
-  const endpoint = import.meta.env.VITE_GRAPHQL_ENDPOINT?.trim() || 'http://localhost:8080/graphql';
+  const rawEndpoint = import.meta.env.VITE_GRAPHQL_ENDPOINT?.trim() || '/graphql';
+  const displayEndpoint = (rawEndpoint.startsWith('http://') || rawEndpoint.startsWith('https://')) 
+    ? rawEndpoint 
+    : (typeof window !== 'undefined' ? new URL(rawEndpoint, window.location.origin).href : rawEndpoint);
+  
+  const endpoint = displayEndpoint;
   const mockFallbackEnabled = import.meta.env.DEV && import.meta.env.VITE_ENABLE_MOCK_FALLBACK === 'true';
   const connectionBadgeLabel =
     status === 'loading'

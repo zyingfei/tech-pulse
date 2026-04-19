@@ -85,7 +85,7 @@ make dev
 
 # Start the local UI in a separate terminal
 cd frontend
-npm install
+npm ci
 npm run dev
 
 # Back at the repo root, run smoke checks
@@ -105,6 +105,10 @@ Automated validation for all contributors.
 The production-aligned execution path on self-hosted resources.
 - **Trigger:** Push to `main` or manual dispatch.
 - **Action:** Full build -> Ingestion -> Cluster deployment via [`.github/workflows/integration.yml`](.github/workflows/integration.yml).
+
+For a remote Docker target, set `TEST_ENV_HOST` and `TEST_ENV_USER` in your local `.env` file. The `make` targets will use that host for `infra`, `dev`, `seed-postgres`, and `smoke`, while leaving the repository free of private hostnames.
+
+The browser-facing test environment is deployed by the `Non-Local Integration` GitHub Actions workflow. It builds the frontend shell image, loads it into k3s on the self-hosted runner, and serves the UI on `http://<TEST_ENV_HOST>:4173` with same-origin `/graphql` proxying to the Gateway.
 
 If `HF_TOKEN` is not configured, the pipeline script skips the HuggingFace-backed sources and still processes the public HTTP-backed ingests.
 Set `PIPELINE_SKIP_GH_ARCHIVE=1` and `PIPELINE_SKIP_HF=1` to force the fast CI-friendly pipeline path locally as well.

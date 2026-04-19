@@ -10,7 +10,7 @@ It talks directly to the Gateway GraphQL endpoint with generated types from the 
    - `make dev`
 2. Install frontend dependencies.
    - `cd frontend`
-   - `npm install`
+   - `npm ci`
 3. Configure the GraphQL endpoint if you want to override the default.
    - `VITE_GRAPHQL_ENDPOINT=http://localhost:8080/graphql`
 4. Start the UI.
@@ -31,3 +31,14 @@ If the Gateway is unavailable during local development, set:
 - `VITE_ENABLE_MOCK_FALLBACK=true`
 
 This keeps the UI visible with clearly marked mock data while preserving the live GraphQL path as the default.
+
+## Test Env Deployment (k3s)
+
+The browser-facing test environment is deployed by the `Non-Local Integration` GitHub Actions workflow.
+
+1. The workflow builds the frontend image from `frontend/Dockerfile`.
+2. It loads that image into the self-hosted k3s cluster and applies `deploy/k3s`.
+3. The resulting shell is served on `http://<TEST_ENV_HOST>:4173`.
+4. The container serves static assets and proxies same-origin `/graphql` to the Gateway, so the browser does not need repo-embedded private hostnames.
+
+If you want to reproduce the k3s deploy manually on the runner host, run `./scripts/build_and_load_frontend_k3s_image.sh` before `make deploy`.

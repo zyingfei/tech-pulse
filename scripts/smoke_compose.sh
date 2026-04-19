@@ -5,6 +5,13 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+if [[ -f .env ]]; then
+  # shellcheck disable=SC1091
+  set -a
+  source ./.env
+  set +a
+fi
+
 require() {
   if ! command -v "$1" >/dev/null 2>&1; then
     echo "smoke_compose.sh: missing required command: $1" >&2
@@ -21,8 +28,19 @@ require make
 require curl
 require python3
 
-infra_compose=(docker compose -f deploy/docker-compose.infra.yml)
-dev_compose=(docker compose -f deploy/docker-compose.infra.yml -f deploy/docker-compose.yml)
+TEST_ENV_HOST="${TEST_ENV_HOST:-localhost}"
+TEST_ENV_USER="${TEST_ENV_USER:-ubuntu}"
+
+docker_compose=(docker compose)
+smoke_host="$TEST_ENV_HOST"
+if [[ "$TEST_ENV_HOST" != "localhost" && "$TEST_ENV_HOST" != "127.0.0.1" ]]; then
+  docker_compose=(env DOCKER_HOST="ssh://${TEST_ENV_USER}@${TEST_ENV_HOST}" docker compose)
+fi
+
+infra_compose=("${docker_compose[@]}" -f deploy/docker-compose.infra.yml)
+dev_compose=("${docker_compose[@]}" -f deploy/docker-compose.infra.yml -f deploy/docker-compose.yml)
+
+service_base_url="http://${smoke_host}"
 
 "${infra_compose[@]}" config >/dev/null
 "${dev_compose[@]}" config >/dev/null
@@ -32,7 +50,8 @@ cleanup() {
     return
   fi
 
-  make clean >/dev/null 2>&1 || true
+  "${dev_compose[@]}" down -v >/dev/null 2>&1 || true
+  "${infra_compose[@]}" down -v >/dev/null 2>&1 || true
 }
 
 trap cleanup EXIT INT TERM
@@ -90,7 +109,7 @@ graphql_health_response="$(
   curl -fsS \
     -H 'Content-Type: application/json' \
     -d '{"query":"query { healthCheck }"}' \
-    http://localhost:8080/graphql
+    "${service_base_url}:8080/graphql"
 )"
 
 graphql_health_value="$(
@@ -114,7 +133,7 @@ graphql_search_response="$(
   curl -fsS \
     -H 'Content-Type: application/json' \
     -d '{"query":"query { searchTechnologies(query: \"kubernetes\") { totalCount items { technology { canonicalName aliases maturity } } } }"}' \
-    http://localhost:8080/graphql
+    "${service_base_url}:8080/graphql"
 )"
 
 python3 - "$graphql_search_response" <<'PY'
@@ -135,7 +154,7 @@ assert tech["maturity"] == "mature", tech
 PY
 
 prometheus_targets="$(
-  curl -fsS "http://localhost:9090/api/v1/query?query=up"
+  curl -fsS "${service_base_url}:9090/api/v1/query?query=up"
 )"
 
 python3 - "$prometheus_targets" <<'PY'
