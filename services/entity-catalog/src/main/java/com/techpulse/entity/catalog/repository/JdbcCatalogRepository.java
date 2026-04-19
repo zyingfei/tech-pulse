@@ -175,12 +175,13 @@ public class JdbcCatalogRepository implements CatalogRepository {
   }
 
   private Entity mapRow(ResultSet rs, int rowNum) throws SQLException {
+    String categoryId = Objects.toString(rs.getString("category_id"), "");
     Entity.Builder builder =
         Entity.newBuilder()
             .setId(rs.getString("id"))
-            .setName(firstNonBlank(rs.getString("name"), rs.getString("id")))
+            .setCanonicalName(firstNonBlank(rs.getString("name"), rs.getString("id")))
             .setDescription(Objects.toString(rs.getString("description"), ""))
-            .setCategory(Objects.toString(rs.getString("category_id"), ""))
+            .setCategoryRef(CatalogFixtures.taxonomyRef(categoryId))
             .setQualityScore(rs.getFloat("quality_score"))
             .addAllAliases(readAliases(rs));
     return CatalogFixtures.mergeSeedDefaults(builder.build());

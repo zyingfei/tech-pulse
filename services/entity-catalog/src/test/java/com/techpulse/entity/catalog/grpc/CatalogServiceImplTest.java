@@ -28,7 +28,7 @@ class CatalogServiceImplTest {
     assertThat(entity.getId()).isEqualTo("kubernetes");
     assertThat(entity.getCanonicalName()).isEqualTo("Kubernetes");
     assertThat(entity.getAliasesList()).containsExactly("k8s");
-    assertThat(entity.getMaturity()).isEqualTo("mature");
+    assertThat(entity.getMaturityRef().getKey()).isEqualTo("mature");
     assertThat(observer.value.get().getTotalCount()).isEqualTo(1);
   }
 

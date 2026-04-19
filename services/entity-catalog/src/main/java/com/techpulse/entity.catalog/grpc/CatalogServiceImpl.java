@@ -87,7 +87,7 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
       StreamObserver<SemanticNearestNeighborsResponse> responseObserver) {
     Entity target =
         catalogRepository.getEntity(request.getId()).orElse(Entity.getDefaultInstance());
-    String targetCategory = target.getCategory();
+    String targetCategory = target.getCategoryRef().getKey();
     int limit = request.getLimit() > 0 ? request.getLimit() : 3;
 
     List<Entity> allEntities = catalogRepository.searchEntities("", Integer.MAX_VALUE, 0).entities();
@@ -113,13 +113,14 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
   }
 
   private static int semanticNeighborScore(Entity candidate, String targetCategory) {
-    if (!targetCategory.isEmpty() && targetCategory.equals(candidate.getCategory())) {
+    String candidateCategory = candidate.getCategoryRef().getKey();
+    if (!targetCategory.isEmpty() && targetCategory.equals(candidateCategory)) {
       return 0;
     }
-    if ("infrastructure".equals(candidate.getCategory())) {
+    if ("infrastructure".equals(candidateCategory)) {
       return 1;
     }
-    if ("backend".equals(candidate.getCategory())) {
+    if ("backend".equals(candidateCategory)) {
       return 2;
     }
     return 3;
