@@ -94,11 +94,16 @@ jobs:
         run: |
           echo "Current user: $(whoami) (id: $(id -u))"
           echo "PATH: $PATH"
-          echo "Docker search:"
-          ls -F /usr/bin/docker* /usr/local/bin/docker* /snap/bin/docker* 2>/dev/null || echo "No docker found in common paths"
-          which -a docker || echo "docker not in PATH"
-          # Check for docker-compose as well
-          which -a docker-compose || echo "docker-compose not in PATH"
+          echo "Tool search:"
+          for cmd in docker docker-compose nerdctl podman buildah k3s kubectl ctr; do
+            which -a $cmd || echo "$cmd not in PATH"
+          done
+          echo "Common locations check:"
+          ls -F /usr/bin/docker* /usr/local/bin/docker* /snap/bin/docker* /usr/local/bin/nerdctl* 2>/dev/null || true
+          if command -v k3s >/dev/null 2>&1; then
+            echo "k3s version:"
+            k3s --version
+          fi
       - name: Build and load frontend image
         run: ./scripts/build_and_load_frontend_k3s_image.sh
       - name: Install kubectl
