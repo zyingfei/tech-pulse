@@ -10,8 +10,10 @@ import com.techpulse.gateway.generated.types.TechnologyHit;
 import com.techpulse.gateway.generated.types.TechnologySearchResult;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
 import com.techpulse.proto.catalog.CatalogServiceGrpc;
+import com.techpulse.proto.catalog.Entity;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
 import com.techpulse.proto.catalog.SearchEntitiesResponse;
+import com.techpulse.proto.catalog.SearchHit;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -46,24 +48,31 @@ public class SearchTechnologiesDatafetcher {
     List<TechnologyHit> hits =
         response.getResultsList().stream()
             .map(
-                entity -> {
+                (SearchHit searchHit) -> {
+                  Entity entity = searchHit.getEntity();
                   TechnologyHit hit = new TechnologyHit();
                   Technology tech = new Technology();
                   tech.setId(entity.getId());
-                  tech.setName(entity.getName());
+                  tech.setName(entity.getCanonicalName());
                   tech.setCanonicalName(
                       entity.getCanonicalName().isEmpty()
-                          ? entity.getName()
+                          ? entity.getId()
                           : entity.getCanonicalName());
                   tech.setAliases(entity.getAliasesList());
-                  tech.setCategory(entity.getCategory());
-                  tech.setMaturity(entity.getMaturity());
+                  tech.setCategory(
+                      entity.getCategoryRef().getKey().isEmpty()
+                          ? entity.getCategory()
+                          : entity.getCategoryRef().getKey());
+                  tech.setMaturity(
+                      entity.getMaturityRef().getKey().isEmpty()
+                          ? entity.getMaturity()
+                          : entity.getMaturityRef().getKey());
                   tech.setQualityScore((double) entity.getQualityScore());
                   tech.setDescription(entity.getDescription());
                   hit.setTechnology(tech);
-                  hit.setLexicalScore(0.5d); // TODO: from catalog response
-                  hit.setSemanticScore(0.5d); // TODO: from catalog response
-                  hit.setMatchedAliases(entity.getAliasesList());
+                  hit.setLexicalScore((double) searchHit.getLexicalScore());
+                  hit.setSemanticScore((double) searchHit.getSemanticScore());
+                  hit.setMatchedAliases(searchHit.getMatchedAliasesList());
                   return hit;
                 })
             .toList();

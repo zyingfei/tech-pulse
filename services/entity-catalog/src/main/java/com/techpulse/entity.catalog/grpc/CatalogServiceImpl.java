@@ -11,6 +11,8 @@ import com.techpulse.proto.catalog.ResolveAliasRequest;
 import com.techpulse.proto.catalog.ResolveAliasResponse;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
 import com.techpulse.proto.catalog.SearchEntitiesResponse;
+import com.techpulse.proto.catalog.SearchHit;
+import com.techpulse.proto.catalog.SemanticNeighbor;
 import com.techpulse.proto.catalog.SemanticNearestNeighborsRequest;
 import com.techpulse.proto.catalog.SemanticNearestNeighborsResponse;
 import io.grpc.stub.StreamObserver;
@@ -66,9 +68,14 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
     int limit = request.getLimit() > 0 ? request.getLimit() : Integer.MAX_VALUE;
     CatalogSearchResult result = catalogRepository.searchEntities(request.getQuery(), limit, offset);
 
+    List<SearchHit> hits =
+        result.entities().stream()
+            .map(e -> SearchHit.newBuilder().setEntity(e).build())
+            .toList();
+
     responseObserver.onNext(
         SearchEntitiesResponse.newBuilder()
-            .addAllResults(result.entities())
+            .addAllResults(hits)
             .setTotalCount(result.totalCount())
             .build());
     responseObserver.onCompleted();
@@ -95,8 +102,13 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
             .limit(limit)
             .toList();
 
+    List<SemanticNeighbor> semanticNeighbors =
+        neighbors.stream()
+            .map(e -> SemanticNeighbor.newBuilder().setEntity(e).build())
+            .toList();
+
     responseObserver.onNext(
-        SemanticNearestNeighborsResponse.newBuilder().addAllNeighbors(neighbors).build());
+        SemanticNearestNeighborsResponse.newBuilder().addAllNeighbors(semanticNeighbors).build());
     responseObserver.onCompleted();
   }
 

@@ -9,6 +9,7 @@ import com.techpulse.proto.catalog.CatalogServiceGrpc;
 import com.techpulse.proto.catalog.Entity;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
 import com.techpulse.proto.catalog.SearchEntitiesResponse;
+import com.techpulse.proto.catalog.SearchHit;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
@@ -58,7 +59,7 @@ class SearchTechnologiesGraphQlTest {
                     responseObserver.onNext(
                         SearchEntitiesResponse.newBuilder()
                             .setTotalCount(1)
-                            .addResults(kubernetes)
+                            .addResults(SearchHit.newBuilder().setEntity(kubernetes).build())
                             .build());
                     responseObserver.onCompleted();
                   }
