@@ -50,7 +50,7 @@ class JdbcCatalogRepositoryIntegrationTest {
       assertThat(kubernetes.getId()).isEqualTo("kubernetes");
       assertThat(kubernetes.getCanonicalName()).isEqualTo("Kubernetes");
       assertThat(kubernetes.getAliasesList()).containsExactly("k8s");
-      assertThat(kubernetes.getMaturity()).isEqualTo("mature");
+      assertThat(kubernetes.getMaturityRef().getKey()).isEqualTo("mature");
 
       assertThat(repository.resolveAlias("k8s")).contains("kubernetes");
       assertThat(repository.getEntity("java")).isPresent();
