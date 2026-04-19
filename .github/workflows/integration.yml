@@ -105,6 +105,22 @@ jobs:
       - name: Wait for frontend rollout
         working-directory: .
         run: kubectl -n techpulse rollout status deployment/frontend --timeout=180s
+      - name: Start application services
+        run: |
+          make dev
+      - name: Wait for services
+        run: |
+          echo "Waiting for gateway health actuator..."
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:8080/actuator/health | grep -q 'UP'; then
+              echo "Gateway is UP!"
+              exit 0
+            fi
+            echo "Still waiting ($i/30)..."
+            sleep 10
+          done
+          echo "Timed out waiting for gateway"
+          exit 1
       - name: Smoke the frontend shell
         working-directory: .
         run: |
