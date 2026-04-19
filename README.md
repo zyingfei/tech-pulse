@@ -85,7 +85,7 @@ make dev
 
 # Start the local UI in a separate terminal
 cd frontend
-npm install
+npm ci
 npm run dev
 
 # Back at the repo root, run smoke checks

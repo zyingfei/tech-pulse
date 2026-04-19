@@ -10,7 +10,7 @@ It talks directly to the Gateway GraphQL endpoint with generated types from the 
    - `make dev`
 2. Install frontend dependencies.
    - `cd frontend`
-   - `npm install`
+   - `npm ci`
 3. Configure the GraphQL endpoint if you want to override the default.
    - `VITE_GRAPHQL_ENDPOINT=http://localhost:8080/graphql`
 4. Start the UI.
