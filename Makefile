@@ -19,7 +19,7 @@ else
     DC := DOCKER_HOST="ssh://$(TEST_ENV_USER)@$(TEST_ENV_HOST)" docker compose
 endif
 
-.PHONY: help infra dev clean build test fmt pipeline deploy
+.PHONY: help infra dev clean build test fmt pipeline deploy smoke
 
 help: ## Show this help message
 	@echo "TechPulse Make Commands"
@@ -34,7 +34,10 @@ infra: ## Start infrastructure only (Postgres, Redis, Redpanda, Meilisearch, etc
 	$(DC) -f deploy/docker-compose.infra.yml up -d
 
 dev: infra ## Start all services (infra + application services)
-	$(DC) -f deploy/docker-compose.infra.yml -f deploy/docker-compose.yml up -d
+	$(DC) -f deploy/docker-compose.infra.yml -f deploy/docker-compose.yml up -d --build
+
+smoke: ## Run compose smoke checks
+	./scripts/smoke_compose.sh
 
 clean: ## Stop everything and remove volumes
 	$(DC) -f deploy/docker-compose.yml down -v

@@ -1,4 +1,4 @@
-name: PVE Self-Hosted CI/CD
+name: Non-Local Integration
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: techpulse-pve-main
+  group: techpulse-integration-main
   cancel-in-progress: true
 
 jobs:
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "25"
+          java-version: "21"
           cache: gradle
       - name: Verify JVM build
         run: make build
@@ -57,7 +57,7 @@ jobs:
           if-no-files-found: warn
 
   deploy:
-    name: Apply K3s bootstrap manifests
+    name: Self-hosted deployment
     runs-on: self-hosted
     environment: Default
     needs:
