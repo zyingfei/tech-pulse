@@ -1,7 +1,7 @@
-name: Pull Request Validation
+name: Main Validation
 
 on:
-  pull_request:
+  push:
     branches:
       - main
 
@@ -9,12 +9,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: techpulse-pr-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  validate:
-    name: Build & Test
+  frontend:
+    name: Frontend
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,6 +38,12 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+  java:
+    name: Java
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
       - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
@@ -45,8 +51,11 @@ jobs:
           java-version: "21"
           cache: gradle
 
-      - name: Verify build
+      - name: Generate protobuf classes
+        run: ./gradlew :proto:generateProto
+
+      - name: Assemble
         run: ./gradlew assemble
 
-      - name: Run tests
+      - name: Test
         run: ./gradlew test

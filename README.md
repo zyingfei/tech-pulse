@@ -100,15 +100,19 @@ make smoke
 ```
 Expected order: `make infra -> make pipeline -> make seed-postgres -> make dev -> make smoke`.
 
-### 2. Pull Request Validation (CI)
-Automated validation for all contributors.
-- **Trigger:** Pull Request to `main`.
-- **Action:** Build and Test on standard GitHub runners via [`.github/workflows/pull_request.yml`](.github/workflows/pull_request.yml).
+### 2. Hosted Validation (CI)
+Automated validation for all contributors and merges.
+- **Trigger:** Pull requests to `main` via [`.github/workflows/pr-validation.yml`](.github/workflows/pr-validation.yml) and pushes to `main` via [`.github/workflows/main-validation.yml`](.github/workflows/main-validation.yml).
+- **Action:** Frontend install/codegen/build plus protobuf generation, Java assemble, and Java test on standard GitHub runners.
 
-### 3. Non-Local Integration (Deployment)
+### 3. Non-Local Integration (Manual)
 The production-aligned execution path on self-hosted resources.
-- **Trigger:** Push to `main` or manual dispatch.
-- **Action:** Full build -> Ingestion -> Cluster deployment via [`.github/workflows/integration.yml`](.github/workflows/integration.yml).
+- **Trigger:** Manual dispatch via [`.github/workflows/non-local-integration.yml`](.github/workflows/non-local-integration.yml).
+- **Action:** Optional batch pipeline, Postgres seed, K3s deploy, shell smoke checks, and browser-facing query checks depending on the selected inputs.
+
+For a remote Docker target, set `TEST_ENV_HOST` and `TEST_ENV_USER` in your local `.env` file. The `make` targets will use that host for `infra`, `dev`, `seed-postgres`, `ui-preview`, and `smoke`, while leaving the repository free of private hostnames.
+
+The browser-facing test environment is driven by the manual `Non-Local Integration` workflow. When `deploy` is enabled it loads the frontend shell image into k3s on the self-hosted runner; when `deploy` is disabled, it can still bring up the compose-based preview shell for smoke and query checks. In both cases the UI is served on `http://<TEST_ENV_HOST>:4173` with same-origin `/graphql` proxying to the Gateway.
 
 For a remote Docker target, set `TEST_ENV_HOST` and `TEST_ENV_USER` in your local `.env` file. The `make` targets will use that host for `infra`, `dev`, `seed-postgres`, and `smoke`, while leaving the repository free of private hostnames.
 

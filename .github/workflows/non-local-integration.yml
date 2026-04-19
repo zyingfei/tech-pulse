@@ -1,0 +1,162 @@
+name: Non-Local Integration
+
+on:
+  workflow_dispatch:
+    inputs:
+      corpus_profile:
+        description: Corpus profile for pipeline run
+        type: choice
+        options:
+          - smoke
+          - homelab_small
+          - homelab_full
+        default: smoke
+      run_pipeline:
+        description: Run batch pipeline
+        type: boolean
+        default: true
+      seed_postgres:
+        description: Seed active Postgres target
+        type: boolean
+        default: true
+      deploy:
+        description: Deploy to non-local K3s environment
+        type: boolean
+        default: false
+      run_smoke:
+        description: Run remote smoke checks
+        type: boolean
+        default: true
+      run_e2e:
+        description: Run browser E2E checks
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: non-local-integration
+  cancel-in-progress: false
+
+jobs:
+  integration:
+    name: Non-Local Integration
+    runs-on: self-hosted
+    environment: Default
+    defaults:
+      run:
+        working-directory: repo
+    env:
+      TEST_ENV_HOST: ${{ vars.TEST_ENV_HOST || 'localhost' }}
+      TEST_ENV_USER: ${{ vars.TEST_ENV_USER || 'ubuntu' }}
+    steps:
+      - name: Harden runner workspace
+        working-directory: .
+        run: sudo chown -R "$(id -u)":"$(id -g)" . || true
+
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Verify JVM build
+        run: ./gradlew assemble
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Run batch pipeline
+        if: ${{ inputs.run_pipeline }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          TECHPULSE_CORPUS_PROFILE: ${{ inputs.corpus_profile }}
+        run: make pipeline
+
+      - name: Upload parquet snapshots
+        if: ${{ inputs.run_pipeline }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: techpulse-parquet-snapshots
+          path: data/*.parquet
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Start application services
+        if: ${{ inputs.seed_postgres || inputs.deploy }}
+        run: make dev
+
+      - name: Seed active Postgres target
+        if: ${{ inputs.seed_postgres }}
+        run: make seed-postgres
+
+      - name: Build and load frontend image
+        if: ${{ inputs.deploy }}
+        run: ./scripts/build_and_load_frontend_k3s_image.sh
+
+      - name: Install kubectl
+        if: ${{ inputs.deploy }}
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.31.0
+
+      - name: Apply K3s manifests
+        if: ${{ inputs.deploy }}
+        run: make deploy
+
+      - name: Restart frontend rollout
+        if: ${{ inputs.deploy }}
+        run: kubectl -n techpulse rollout restart deployment/frontend
+
+      - name: Wait for frontend rollout
+        if: ${{ inputs.deploy }}
+        run: kubectl -n techpulse rollout status deployment/frontend --timeout=180s
+
+      - name: Start UI preview
+        if: ${{ !inputs.deploy && (inputs.run_smoke || inputs.run_e2e) }}
+        run: make ui-preview
+
+      - name: Run remote smoke checks
+        if: ${{ inputs.run_smoke }}
+        run: |
+          smoke_host="${TEST_ENV_HOST:-localhost}"
+          curl -fsS "http://${smoke_host}:4173/healthz"
+          curl -fsS "http://${smoke_host}:8080/actuator/health" | grep -q '"status":"UP"'
+
+      - name: Run browser shell query checks
+        if: ${{ inputs.run_e2e }}
+        run: |
+          smoke_host="${TEST_ENV_HOST:-localhost}"
+          response="$(
+            curl -fsS \
+              -H 'Content-Type: application/json' \
+              -d '{"query":"query { searchTechnologies(query: \"kubernetes\") { totalCount items { technology { canonicalName aliases maturity } } } }"}' \
+              "http://${smoke_host}:4173/graphql"
+          )"
+          python3 - "$response" <<'PY'
+          import json
+          import sys
+
+          payload = json.loads(sys.argv[1])
+          if payload.get("errors"):
+              raise SystemExit(payload["errors"])
+
+          search = payload["data"]["searchTechnologies"]
+          assert search["totalCount"] == 1, search
+          assert len(search["items"]) == 1, search
+          tech = search["items"][0]["technology"]
+          assert tech["canonicalName"] == "Kubernetes", tech
+          assert tech["aliases"] == ["k8s"], tech
+          assert tech["maturity"] == "mature", tech
+          PY
