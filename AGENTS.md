@@ -135,6 +135,12 @@ For more details, see README.md and docs/QUICKSTART.md.
 
 **When ending a work session**, you MUST complete ALL steps below. Work is NOT complete until `git push` succeeds.
 
+## Pull Request Requirement
+
+- Every request must be delivered through a pull request, even for small or documentation-only changes.
+- Work on a feature branch, push it, and open a PR before handing off.
+- Do not treat a pushed branch as complete unless the PR has been opened.
+
 **MANDATORY WORKFLOW:**
 
 1. **File issues for remaining work** - Create issues for anything that needs follow-up
