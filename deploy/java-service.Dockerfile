@@ -14,6 +14,8 @@ COPY proto proto
 COPY techpulse-starter techpulse-starter
 COPY services services
 
+ENV GRADLE_OPTS="-Xmx768m -Xms256m"
+
 RUN chmod +x gradlew \
     && ./gradlew --no-daemon ${GRADLE_TASK} -x test
 
