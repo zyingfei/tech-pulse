@@ -14,7 +14,9 @@ import com.techpulse.proto.catalog.Entity;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
 import com.techpulse.proto.catalog.SearchEntitiesResponse;
 import com.techpulse.proto.catalog.SearchHit;
+import com.techpulse.proto.common.RequestContext;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 
 @DgsComponent
@@ -38,8 +40,14 @@ public class SearchTechnologiesDatafetcher {
       @InputArgument("query") String query,
       @InputArgument("limit") Integer limit) {
     int effectiveLimit = (limit != null) ? limit : 10;
+    RequestContext context =
+        RequestContext.newBuilder().setRequestId(UUID.randomUUID().toString()).build();
     SearchEntitiesRequest request =
-        SearchEntitiesRequest.newBuilder().setQuery(query).setLimit(effectiveLimit).build();
+        SearchEntitiesRequest.newBuilder()
+            .setQuery(query)
+            .setLimit(effectiveLimit)
+            .setContext(context)
+            .build();
 
     CatalogServiceGrpc.CatalogServiceBlockingStub stub =
         grpcClients != null ? grpcClients.getCatalogServiceStub() : catalogServiceStub;
