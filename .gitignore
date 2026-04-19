@@ -52,3 +52,17 @@ docker-compose.override.yml
 
 # Build artifacts
 techpulse-starter/bin/
+
+# Beads local state (data lives in separate dolt-repo)
+.beads/issues.jsonl
+.beads/embeddeddolt/
+.beads/backup/
+.beads/export-state.json
+.beads/push-state.json
+.beads/interactions.jsonl
+.beads/last-touched
+.beads/.local_version
+.beads/metadata.json
+.beads/.gitignore
+.beads/README.md
+.beads/hooks/
