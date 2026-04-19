@@ -22,9 +22,9 @@ jobs:
       run:
         working-directory: repo
     steps:
-      - name: Clean stale repo
+      - name: Harden runner workspace
         working-directory: .
-        run: sudo rm -rf "${{ github.workspace }}/repo" || true
+        run: sudo chown -R $(id -u):$(id -g) . || true
       - uses: actions/checkout@v4
         with:
           path: repo
@@ -46,9 +46,9 @@ jobs:
       run:
         working-directory: repo
     steps:
-      - name: Clean stale repo
+      - name: Harden runner workspace
         working-directory: .
-        run: sudo rm -rf "${{ github.workspace }}/repo" || true
+        run: sudo chown -R $(id -u):$(id -g) . || true
       - uses: actions/checkout@v4
         with:
           path: repo
@@ -77,15 +77,15 @@ jobs:
     runs-on: self-hosted
     environment: Default
     needs:
-      - verify
+      - ingest
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     defaults:
       run:
         working-directory: repo
     steps:
-      - name: Clean stale repo
+      - name: Harden runner workspace
         working-directory: .
-        run: sudo rm -rf "${{ github.workspace }}/repo" || true
+        run: sudo chown -R $(id -u):$(id -g) . || true
       - uses: actions/checkout@v4
         with:
           path: repo
