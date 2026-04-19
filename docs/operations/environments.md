@@ -16,26 +16,32 @@ This document outlines the three primary paths for executing the TechPulse codeb
   make smoke  # Run local integration/smoke checks
   ```
 
-## 2. Pull Request Validation
+## 2. Hosted Validation
 - **Target:** Standard GitHub Actions runners (`ubuntu-latest`).
-- **Trigger:** On `pull_request` to the `main` branch.
-- **Workflow:** `Pull Request Validation`.
+- **Trigger:** Pull requests to `main` via [`pr-validation.yml`](../../.github/workflows/pr-validation.yml) and pushes to `main` via [`main-validation.yml`](../../.github/workflows/main-validation.yml).
 - **Scope:**
-    - Verifies JVM builds (`./gradlew assemble`).
-    - Runs unit and component tests (`./gradlew test`).
+    - Frontend install, GraphQL codegen, and production build.
+    - Protobuf generation, Java assemble, and Java test execution.
 - **Self-Contained:** Does not require access to private infrastructure or self-hosted runners.
 
 ## 3. Non-Local Integration Path
-- **Target:** The self-hosted deployment environment (Integration).
-- **Trigger:** On `push` to `main` or manual `workflow_dispatch`.
-- **Workflow:** `Non-Local Integration`.
+- **Target:** The self-hosted integration runner.
+- **Trigger:** Manual `workflow_dispatch` via [`non-local-integration.yml`](../../.github/workflows/non-local-integration.yml) by default. Optional schedule, release, or label triggers can be added later if they remain cheap and predictable.
+- **Workflow Inputs:**
+    - `corpus_profile`: `smoke`, `homelab_small`, or `homelab_full`.
+    - `run_pipeline`: run the batch Prefect pipeline.
+    - `seed_postgres`: seed the active Postgres target.
+    - `deploy`: deploy the k3s frontend shell.
+    - `run_smoke`: run remote smoke checks against the shell and gateway.
+    - `run_e2e`: run browser-facing query checks through the shell proxy.
 - **Scope:**
-    - **Verify:** Full JVM build verification.
-    - **Ingest:** Runs the batch ETL pipeline (Prefect + Parquet) using self-hosted worker resources.
-    - **Deploy:** Applies K3s manifests or Helm charts directly to the cluster bound to the runner context.
+    - `run_pipeline` executes `TECHPULSE_CORPUS_PROFILE=<profile> make pipeline`.
+    - `seed_postgres` runs `make seed-postgres` against the active target.
+    - `deploy` builds and loads the frontend image, applies the k3s manifests, and restarts the frontend rollout.
+    - When `deploy` is disabled, the workflow can use `make ui-preview` to stand up the compose-based browser shell without touching k3s.
+    - `run_smoke` and `run_e2e` validate the shell on port `4173` and the gateway on port `8080`.
 - **Environment:** Defined via GitHub Environments and Secrets. No private IP addresses or hostnames are maintained in the repository source.
-- **Remote test host support:** The same compose-based development and smoke commands can target a non-local Docker host by setting `TEST_ENV_HOST` and `TEST_ENV_USER` in a local `.env` file. `make seed-postgres` seeds the active Postgres target, and `make smoke` checks the active host instead of hard-coding `localhost`.
-- **Browser E2E deployment:** The `Non-Local Integration` workflow builds the frontend image, loads it into k3s on the self-hosted runner, and exposes the shell on `http://<TEST_ENV_HOST>:4173`. The frontend container proxies same-origin `/graphql` to the Gateway on the runner host, so the repo never needs to carry private IPs or hostnames.
+- **Remote test host support:** The same compose-based development and preview commands can target a non-local Docker host by setting `TEST_ENV_HOST` and `TEST_ENV_USER` in a local `.env` file. `make seed-postgres` seeds the active Postgres target, and `make smoke` checks the active host instead of hard-coding `localhost`.
 
 ---
 
@@ -63,3 +69,8 @@ data/seeds/                 # committed seed lists
 2. **Secrets Management:** Non-local integration credentials (e.g., `HF_TOKEN`) are managed via GitHub Repository Secrets.
 3. **Database Seeds:** The local environment uses `make pipeline` followed by `make seed-postgres` to seed a local Postgres instance from curated Parquet files. The non-local integration environment maintains its own persistent storage and deployment strategy.
 4. **Corpus profiles:** Use `TECHPULSE_CORPUS_PROFILE=smoke` for fast local iteration. The pipeline skips large source downloads for the smoke profile while still exercising the raw/curated/serving artifact layout.
+
+### Branch Protection
+1. Require hosted validation checks only: `PR Validation` for pull requests and `Main Validation` for pushes to `main`.
+2. Do not require `Non-Local Integration` for ordinary merges.
+3. Treat deployment, smoke, and E2E checks as opt-in quality gates for manual or release-time verification.
