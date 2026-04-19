@@ -1,6 +1,7 @@
 # Project Instructions for AI Agents
 
 This file provides instructions and context for AI coding agents working on this project.
+The bd source of truth lives in the separate `zyingfei/dolt-repo` repository.
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:ca08a54f -->
 ## Beads Issue Tracker

@@ -1,6 +1,7 @@
 # Agent Instructions
 
 This project uses **bd** (beads) for issue tracking. Run `bd prime` for full workflow context.
+The bd source of truth lives in the separate `zyingfei/dolt-repo` repository.
 
 ## Quick Reference
 
