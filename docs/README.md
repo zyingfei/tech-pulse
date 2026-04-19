@@ -30,8 +30,11 @@ docs/
 
 - **Separation of concerns**: The architecture is split into a **data plane** (user-facing, low-latency serving) and a **control plane** (governance, batch, model training, configuration). See `architecture/data-plane.md` and `architecture/control-plane.md`.
 - **Paved road**: All services use the shared `techpulse-starter` module for common concerns (security, tracing, metrics, resilience).
-- **Deterministic hot path**: Ranking and serving are deterministic; LLMs are used only for explanations.
-- **Batch + Stream**: Batch pipelines compute durable facts; streaming pipelines provide real-time freshness signals only.
+- **Event/lake-first foundation**: Raw source records and user behavior events are preserved before canonical and serving projections are derived.
+- **Projection-based serving**: User-facing APIs read from Postgres, pgvector, search, Redis, and cache projections — not directly from raw artifacts.
+- **Deterministic hot path**: Candidate generation and ranking do not require LLM calls.
+- **Batch + stream + feedback**: Batch builds durable catalog/features; streaming and nearline paths update freshness, user behavior, session profile, and feedback-derived features.
+- **Contract-first**: GraphQL, proto, OpenAPI, and Flyway sources of truth must be updated before generated docs or clients.
 
 ## Key Documents
 
@@ -51,9 +54,9 @@ docs/
 
 Mermaid diagrams are embedded throughout the architecture docs and render automatically on GitHub or in Markdown viewers that support Mermaid:
 
-- [`architecture/deployment.mermaid`](../architecture/deployment.mermaid) — Infrastructure topology
-- [`architecture/seq-discoverTechnologies.mermaid`](../architecture/seq-discoverTechnologies.mermaid) — Discovery API flow
-- [`architecture/seq-stream-freshness.mermaid`](../architecture/seq-stream-freshness.mermaid) — Streaming pipeline
+- [`architecture/deployment.mermaid`](architecture/deployment.mermaid) — Infrastructure topology
+- [`architecture/seq-discoverTechnologies.mermaid`](architecture/seq-discoverTechnologies.mermaid) — Discovery API flow
+- [`architecture/seq-stream-freshness.mermaid`](architecture/seq-stream-freshness.mermaid) — Streaming pipeline
 
 To view diagrams locally, use a Mermaid-compatible viewer (e.g., [Mermaid CLI](https://github.com/mermaid-js/mermaid-cli) or VS Code extension).
 

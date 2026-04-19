@@ -31,3 +31,5 @@ TechPulse uses a contract-first approach so schema and IDL changes stay explicit
 - No product enums: keep taxonomy, registry, and version identifiers as data.
 - Keep hostnames, private IPs, and environment-specific endpoints out of source-controlled contract docs.
 - Generated sources are build artifacts only; handwritten source remains the canonical repository content.
+- If a generated API document such as `docs/api/public-graphql.md` conflicts with the authoritative schema/IDL source, update the authoritative source first and regenerate or rewrite the generated snapshot second.
+- User behavior/event contracts must remain evolvable. Prefer registry refs, string event keys, schema versions, and payload envelopes over closed product enums.

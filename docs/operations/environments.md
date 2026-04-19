@@ -39,7 +39,27 @@ This document outlines the three primary paths for executing the TechPulse codeb
 
 ---
 
+### Artifact Layout
+
+`make pipeline` produces raw and curated artifacts using the selected corpus profile:
+
+```bash
+TECHPULSE_CORPUS_PROFILE=smoke make pipeline          # minimal fast path (default for local dev)
+TECHPULSE_CORPUS_PROFILE=homelab_small make pipeline  # modest dataset for homelab
+TECHPULSE_CORPUS_PROFILE=homelab_full make pipeline   # full dataset for homelab
+```
+
+Artifacts are written to (see [system-architecture.md §4.1](../architecture/system-architecture.md) for named file list):
+
+```
+data/raw/<source>/...       # preserved source records (gitignored)
+data/curated/               # curated datasets (gitignored)
+data/serving/               # pre-built serving projections if used on disk (gitignored)
+data/seeds/                 # committed seed lists
+```
+
 ### Environment Independence
 1. **No Cross-Pollination:** The Local Development environment is entirely independent of the Non-Local Integration environment. Local services should never depend on remote services.
 2. **Secrets Management:** Non-local integration credentials (e.g., `HF_TOKEN`) are managed via GitHub Repository Secrets.
-3. **Database Seeds:** The local environment uses `make pipeline` followed by `make seed-postgres` to seed a local Postgres instance from Parquet files. The non-local integration environment maintains its own persistent storage and deployment strategy.
+3. **Database Seeds:** The local environment uses `make pipeline` followed by `make seed-postgres` to seed a local Postgres instance from curated Parquet files. The non-local integration environment maintains its own persistent storage and deployment strategy.
+4. **Corpus profiles:** Use `TECHPULSE_CORPUS_PROFILE=smoke` for fast local iteration. The pipeline skips large source downloads for the smoke profile while still exercising the raw/curated/serving artifact layout.

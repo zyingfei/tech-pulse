@@ -76,14 +76,24 @@ Constraint:
 
 This service is event-driven first, not request-first.
 
-Optional ops/debug gRPC:
-
 ```proto
 service StreamingSignalService {
+  // Ops/debug methods
   rpc GetConsumerStatus(GetConsumerStatusRequest) returns (GetConsumerStatusResponse);
   rpc ReplayTopicWindow(ReplayTopicWindowRequest) returns (ReplayTopicWindowResponse);
+
+  // Product feedback input
+  rpc RecordUserEvent(RecordUserEventRequest) returns (RecordUserEventResponse);
 }
 ```
+
+#### RecordUserEvent
+
+Accepts first-party behavior events from the gateway/frontend analytics path. Events are appended to raw/event storage and can update hot/session/profile projections. This path must not mutate canonical entity truth directly.
+
+`UserEventEnvelope` fields: `visitor_id`, `session_id`, `event_type` (string ref, not enum), `entity_id`, `query`, `position`, `source`, `occurred_at`, `schema_version`, `payload_json`.
+
+`GetConsumerStatus` and `ReplayTopicWindow` are ops/debug methods. `RecordUserEvent` is the product feedback input.
 
 ---
 

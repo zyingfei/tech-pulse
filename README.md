@@ -13,6 +13,10 @@ Instead of recommending movies, the system recommends:
 - Rising alternatives to an incumbent stack
 - Content collections (repos, papers, discussions, package ecosystems)
 
+## Architecture Shape
+
+TechPulse is intentionally small enough to run in a homelab, but it follows the shape of a large-scale recommendation platform. Source records and user behavior events are preserved first, then transformed into curated canonical datasets and low-latency serving projections. The recommendation API reads from serving stores, generates candidates from multiple providers, ranks them deterministically, and captures feedback for future session/profile-aware recommendations.
+
 ## Architecture
 
 - **GraphQL federation** (DGS) for a unified discovery API
@@ -58,7 +62,10 @@ techpulse/
 ├── pipeline/                   # Python batch ETL
 ├── frontend/                   # Web UI (Vite + React + TypeScript)
 ├── deploy/                     # Docker Compose & K3s manifests
-└── data/                       # Data seeds & snapshots
+└── data/
+    ├── raw/                    # downloaded source artifacts (gitignored)
+    ├── curated/                # canonical datasets (gitignored)
+    └── seeds/                  # manual entity seed lists (committed)
 ```
 
 ## 🛠️ Execution Pathways

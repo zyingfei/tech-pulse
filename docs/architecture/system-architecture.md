@@ -12,6 +12,38 @@
 
 This document describes the technical architecture for TechPulse — a multi-stage technology recommendation engine. It covers service decomposition, data flow, storage choices, API contracts, and key trade-offs.
 
+### Research Goal
+
+> TechPulse demonstrates modern recommendation-system architecture at MVP scale: event/lake-first data foundation, multi-stage retrieval and ranking, feedback-driven session/profile learning, and serving projections optimized for product latency.
+
+See [PRD §1](../architecture/prd.md) for the full product framing and source-agnostic platform rationale.
+
+The system emulates hyperscale recommender architecture without requiring production lakehouse infrastructure:
+
+```
+raw source records + user behavior events
+        ↓
+metadata envelope
+        ↓
+raw artifact / event log  (data/raw/)
+        ↓
+curated datasets  (data/curated/)
+        ↓
+feature / embedding / profile derivation
+        ↓
+serving projections  (Postgres / pgvector / Meilisearch / Redis)
+        ↓
+candidate generation
+        ↓
+deterministic ranking
+        ↓
+explanation / debug trace
+        ↓
+GraphQL API + UI
+        ↓
+feedback loop
+```
+
 ### Design Principles
 
 1. **Deterministic hot path** — Core ranking runs without LLM calls; results are reproducible
@@ -20,6 +52,9 @@ This document describes the technical architecture for TechPulse — a multi-sta
 4. **Full-cycle ownership** — Each service is owned end-to-end: design → build → deploy → operate
 5. **Structured output** — LLM responses use native structured output (JSON schema enforcement) for reliability
 6. **Use mature libraries** — No custom algorithms where production-proven OSS exists; prefer well-maintained dependencies over hand-rolled code
+7. **Raw-first data foundation** — Preserve raw source records and behavior events before deriving canonical or serving projections
+8. **Serving projections, not serving from the lake** — Online APIs read from low-latency stores (Postgres/pgvector/Meilisearch/Redis) derived from raw/curated artifacts
+9. **Feedback loop from day one** — User behavior events must be captured generically and become ranking/profile features over time
 
 ---
 
@@ -290,7 +325,7 @@ This gives a fully deterministic streaming pipeline that can demo real-time rank
 | **Storage** | PostgreSQL + Redis |
 | **API** | gRPC |
 
-**Multi-Stage Pipeline:**
+**Multi-Stage Pipeline** (simplified — see [data-plane.md](../architecture/data-plane.md#52-online-ranking-stages) for detailed stage breakdown):
 
 ```mermaid
 graph LR
@@ -319,10 +354,11 @@ graph LR
 | package_centrality | 0.08 | Graph Service |
 | hype_penalty | -0.07 | Computed |
 
-**Stage 3 — Fine Ranking:**
+**Stage 3 — Fine Ranking (MVP: deterministic only):**
 - MVP: Weighted heuristic ensemble (configurable weights in `application.yml`)
-- Later: `XGBRanker` with `rank:ndcg` objective, served via **ONNX Runtime Java** (`com.microsoft.onnxruntime:onnxruntime`)
-- Model conversion: `onnxmltools.convert_xgboost()` in Python → `.onnx` file → loaded as singleton `OrtSession` in Spring
+- Active `feature_set` and `ranking_policy` govern which features and weights are used
+- Optional LLM-backed explanation is called *after* ranking, never inside it
+- Later milestone: `XGBRanker` with `rank:ndcg` objective, served via **ONNX Runtime Java** (`com.microsoft.onnxruntime:onnxruntime`)
 
 **Stage 4 — Diversification:**
 - MMR (Maximal Marginal Relevance) — use implementation from **LangChain's** `maximal_marginal_relevance` or port the ~20-line standard algorithm
@@ -477,9 +513,11 @@ graph LR
 
 ### 4.1 Batch Pipeline
 
+The pipeline follows a raw-first layered layout. Source records are preserved before canonical entity projection, and serving projections are derived separately from curated artifacts.
+
 ```mermaid
 graph LR
-    subgraph "Sources"
+    subgraph "Sources (example — not fixed product identity)"
         GH["GitHub Metadata<br/>Snapshot"]
         HN["HN Snapshot"]
         SO["SO Survey CSVs"]
@@ -487,16 +525,20 @@ graph LR
         WD["Wikidata<br/>Tech Subset"]
     end
 
-    subgraph "ETL - Python + Polars"
-        INGEST["Ingest and Parse"]
-        NORM["Entity<br/>Normalization"]
-        FEAT["Feature<br/>Generation"]
-        EMB["Embedding<br/>Generation"]
+    subgraph "Ingest — raw artifact with metadata envelope"
+        INGEST["Source ingestion<br/>data/raw/<source>/..."]
     end
 
-    subgraph "Storage"
-        PQ["Parquet Files<br/>(versioned)"]
-        PG2["PostgreSQL"]
+    subgraph "Curate — canonical projection"
+        NORM["Entity normalization<br/>data/curated/entity_snapshot.parquet"]
+        FEAT["Feature computation<br/>data/curated/recommendation_features.parquet"]
+        EMB["Embedding generation<br/>data/curated/embeddings"]
+    end
+
+    subgraph "Serve — load/index publish"
+        PG2["PostgreSQL<br/>(canonical + trend tables)"]
+        VEC["PGVector<br/>(embeddings)"]
+        SEARCH["Meilisearch<br/>(search index)"]
     end
 
     GH --> INGEST
@@ -506,11 +548,30 @@ graph LR
     WD --> INGEST
 
     INGEST --> NORM
-    NORM --> PQ
     NORM --> FEAT
-    FEAT --> PG2
     NORM --> EMB
-    EMB --> PG2
+    FEAT --> PG2
+    EMB --> VEC
+    NORM --> SEARCH
+```
+
+**MVP artifact layout:**
+
+```
+data/raw/<source>/...                              # preserved source records
+data/curated/entity_snapshot.parquet               # canonical entity projection
+data/curated/entity_aliases.parquet
+data/curated/trend_metric.parquet
+data/curated/tech_adjacency.parquet
+data/curated/recommendation_features.parquet
+data/serving/                                      # or Postgres-loaded serving projections
+```
+
+**Metadata envelope fields (preserved on every raw artifact):**
+
+```
+source_id, source_type, external_id, raw_uri, fetched_at,
+source_updated_at, content_hash, ingestion_version, payload_format
 ```
 
 **Pipeline Runtime:**
@@ -520,7 +581,7 @@ graph LR
 - **datasets** (HuggingFace) for downloading snapshots
 - **SPARQLWrapper** for Wikidata queries
 
-**Versioning:** All parquet outputs tagged with `dataset_date` and `pipeline_version`
+**Versioning:** All parquet outputs tagged with `dataset_date` and `pipeline_version`. Pipeline summary prints per-source row counts, artifact paths, and output sizes.
 
 ---
 

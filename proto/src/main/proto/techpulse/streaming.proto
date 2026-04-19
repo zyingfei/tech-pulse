@@ -7,8 +7,13 @@ option java_package = "com.techpulse.proto.streaming";
 option java_outer_classname = "StreamingProto";
 
 service StreamingSignalService {
+  // Internal operational controls — not part of the product event intake path.
   rpc GetConsumerStatus(GetConsumerStatusRequest) returns (GetConsumerStatusResponse);
   rpc ReplayTopicWindow(ReplayTopicWindowRequest) returns (ReplayTopicWindowResponse);
+
+  // Product feedback input — appends first-party behavior events from the gateway/frontend analytics path.
+  // Must not mutate canonical entity truth directly.
+  rpc RecordUserEvent(RecordUserEventRequest) returns (RecordUserEventResponse);
 }
 
 message GetConsumerStatusRequest {
@@ -30,4 +35,28 @@ message ReplayTopicWindowRequest {
 message ReplayTopicWindowResponse {
   string job_id = 1;
   string status = 2;
+}
+
+message RecordUserEventRequest {
+  UserEventEnvelope event = 1;
+}
+
+message RecordUserEventResponse {
+  string event_id = 1;
+  string status = 2;
+}
+
+// Generic behavior event envelope. event_type is a string ref (not a closed enum)
+// to allow schema evolution without proto changes.
+message UserEventEnvelope {
+  string visitor_id = 1;
+  string session_id = 2;
+  string event_type = 3;    // e.g. 'search', 'click', 'view' — registry-backed string ref
+  string entity_id = 4;
+  string query = 5;
+  int32 position = 6;
+  string source = 7;
+  string occurred_at = 8;   // ISO-8601
+  string schema_version = 9;
+  string payload_json = 10; // additional structured payload
 }

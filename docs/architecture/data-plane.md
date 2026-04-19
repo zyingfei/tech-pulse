@@ -114,6 +114,11 @@ Responsibilities:
 - Resolve incoming records to canonical entity IDs
 - Update short-window Redis counters
 - Publish normalized derived events if needed
+- Frontend analytics event intake (`RecordUserEvent` gRPC)
+- Visitor/session identity propagation
+- Raw user event append to event storage
+- Session/profile projection update from behavior events
+- Feedback-aware recommendation feature enrichment
 
 Data dependencies:
 - Redpanda
@@ -182,15 +187,17 @@ Later approach:
 
 ## 5.3 Streaming path
 
-Streaming events are not allowed to mutate durable canonical truth directly in the online path.
+Streaming events are not allowed to mutate durable canonical entity truth directly.
 
-They may only:
+They may:
+- append raw behavior/source events to event storage
 - increment short-window counters
-- publish normalized events
+- publish normalized derived events
 - enrich freshness-related features
-- feed later durable compaction into batch tables
+- update session/profile projections
+- feed later durable compaction into batch/control-plane tables
 
-This prevents the stream processor from becoming an ungoverned source of truth.
+This prevents the stream processor from becoming an ungoverned source of truth for canonical entities.
 
 ## 5.4 Data-plane storage map
 
@@ -228,5 +235,16 @@ Use for:
 - normalized platform events
 - user interaction events
 - optional internal derived event topics
+
+### Session/Profile Projection
+
+Use Postgres or Redis for:
+- recent searches
+- recent clicked/viewed entities
+- recent dismissed/saved entities when available
+- session interest vector or topic/source affinity
+- profile freshness metadata
+
+Session/profile projections may be updated from streaming behavior events. They are derived state — canonical entity truth remains governed by batch/control-plane stores.
 
 ---
