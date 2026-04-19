@@ -56,7 +56,7 @@ techpulse/
 │   ├── insight/                # Insight/Explanation Service (Spring AI)
 │   └── streaming-signal/       # Streaming Signal Service
 ├── pipeline/                   # Python batch ETL
-├── frontend/                   # Web UI
+├── frontend/                   # Web UI (Vite + React + TypeScript)
 ├── deploy/                     # Docker Compose & K3s manifests
 └── data/                       # Data seeds & snapshots
 ```
@@ -82,6 +82,14 @@ make seed-postgres
 
 # Start application services
 make dev
+
+# Start the local UI in a separate terminal
+cd frontend
+npm install
+npm run dev
+
+# Back at the repo root, run smoke checks
+cd ..
 
 # Run integration/smoke checks
 make smoke
@@ -124,9 +132,11 @@ Set `PIPELINE_SKIP_GH_ARCHIVE=1` and `PIPELINE_SKIP_HF=1` to force the fast CI-f
 | ETL | Python 3.11 + Polars + Prefect |
 | ML | XGBoost + ONNX Runtime + sentence-transformers |
 | Observability | Micrometer + Prometheus + Grafana |
-| Frontend | Vite + Cloudflare Pages |
+| Frontend | Vite + React + TypeScript |
 
 Java 25 remains a future experimental target. It is not required for the MVP runtime or CI workflow.
+
+For the local UI shell, see [frontend/README.md](frontend/README.md).
 
 ## License
 

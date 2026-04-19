@@ -75,10 +75,10 @@ techpulse/
 │   ├── src/
 │   └── tests/
 │
-├── frontend/                   # Web UI (Cloudflare Pages)
+├── frontend/                   # Web UI (Vite + React + TypeScript)
 │   ├── package.json
 │   ├── src/
-│   └── functions/              # Pages Functions (BFF)
+│   └── functions/              # Optional local dev hooks
 │
 ├── deploy/
 │   ├── docker-compose.yml      # full local dev stack
@@ -156,14 +156,14 @@ Minimal but functional UI from day one — enables analytics event capture and A
 
 | Component | Scope |
 |-----------|-------|
-| App shell | Vite + vanilla JS/TS |
-| Search bar | Calls `searchTechnologies` GraphQL query |
-| Results list | Renders technology cards |
+| App shell | Vite + React + TypeScript |
+| Search bar | Generated GraphQL client for `searchTechnologies` |
+| Results list | Renders schema-backed technology cards |
 | Detail page | Technology profile stub |
-| Analytics events | JS snippet: `search`, `click`, `view` events to `POST /api/events` |
+| Analytics events | Console logs for `search`, `click`, `view` events |
 | Visitor identity | First-party cookie (`tp_vid`) — anonymous UUID |
 | Session tracking | Session cookie (`tp_sid`) — 30-min timeout |
-| BFF | Pages Functions proxy to GraphQL gateway |
+| Gateway link | Direct GraphQL endpoint via `VITE_GRAPHQL_ENDPOINT`; dev mock fallback only if needed |
 
 **Why bootstrap early:** Analytics events start flowing immediately. If the event pipeline breaks or the schema is wrong, we find out before building personalization on top of it.
 
@@ -172,7 +172,7 @@ Minimal but functional UI from day one — enables analytics event capture and A
 - [ ] `./gradlew build` passes for all modules
 - [ ] `docker compose up` starts infra + all services
 - [ ] GraphQL Playground at `localhost:8080/graphiql` returns health check
-- [ ] Frontend shell loads and search bar calls the GraphQL API
+- [ ] Frontend shell loads and search bar calls the GraphQL API through the generated GraphQL client
 - [ ] Analytics events fire on search/click (logged to console; Redpanda ingestion wired in M1)
 - [ ] Prometheus scrapes all services; Grafana dashboard shows UP status
 - [ ] README has setup instructions and `make dev` or equivalent
@@ -370,7 +370,7 @@ Analytics events (wired since M0) now power real personalization:
 | Step | What |
 |------|------|
 | Event schema | `{visitor_id, session_id, event_type, entity_id, query, timestamp, metadata}` |
-| Event flow | Frontend → BFF → Redpanda `user_events` → consumer → Postgres |
+| Event flow | Frontend → analytics sink → Redpanda `user_events` → consumer → Postgres |
 | Profile builder | Batch job: aggregate events → `visitor_profile` table |
 | Profile features | Interest clusters, ecosystem affinity, intent mode, maturity preference |
 
