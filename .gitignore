@@ -54,3 +54,6 @@ docker-compose.override.yml
 .dolt/
 *.db
 .beads-credential-key
+
+# Build artifacts
+techpulse-starter/bin/
