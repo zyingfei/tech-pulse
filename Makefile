@@ -77,5 +77,5 @@ load-postgres: seed-postgres ## Backwards-compatible alias for seeding Postgres 
 deploy: ## Apply the K3s bootstrap manifests
 	./scripts/deploy_k3s.sh
 
-ui-preview: ## Start the browser-facing frontend preview on the active test host
+ui-preview: ## Start the local docker-compose frontend preview
 	VITE_GRAPHQL_ENDPOINT="$(UI_PREVIEW_GRAPHQL_ENDPOINT)" TECHPULSE_FRONTEND_ALLOWED_ORIGIN_PATTERNS="$(UI_PREVIEW_ALLOWED_ORIGIN_PATTERNS)" $(DC) -f deploy/docker-compose.infra.yml -f deploy/docker-compose.yml --profile ui-preview up -d --build frontend-preview

@@ -106,9 +106,9 @@ The production-aligned execution path on self-hosted resources.
 - **Trigger:** Push to `main` or manual dispatch.
 - **Action:** Full build -> Ingestion -> Cluster deployment via [`.github/workflows/integration.yml`](.github/workflows/integration.yml).
 
-For a remote Docker target, set `TEST_ENV_HOST` and `TEST_ENV_USER` in your local `.env` file. The `make` targets will use that host for `infra`, `dev`, `seed-postgres`, `smoke`, and `ui-preview`, while leaving the repository free of private hostnames.
+For a remote Docker target, set `TEST_ENV_HOST` and `TEST_ENV_USER` in your local `.env` file. The `make` targets will use that host for `infra`, `dev`, `seed-postgres`, and `smoke`, while leaving the repository free of private hostnames.
 
-For browser-based E2E on that same test host, run `make pipeline` and `make seed-postgres` first if you need fresh catalog data, then run `make ui-preview`. It builds the frontend shell into a static container, serves it on `http://<TEST_ENV_HOST>:4173`, and points it at the live Gateway GraphQL endpoint. The preview target derives `UI_PREVIEW_GRAPHQL_ENDPOINT` and `UI_PREVIEW_ALLOWED_ORIGIN_PATTERNS` from `TEST_ENV_HOST` unless you override them in `.env`.
+The browser-facing test environment is deployed by the `Non-Local Integration` GitHub Actions workflow. It builds the frontend shell image, loads it into k3s on the self-hosted runner, and serves the UI on `http://<TEST_ENV_HOST>:4173` with same-origin `/graphql` proxying to the Gateway.
 
 If `HF_TOKEN` is not configured, the pipeline script skips the HuggingFace-backed sources and still processes the public HTTP-backed ingests.
 Set `PIPELINE_SKIP_GH_ARCHIVE=1` and `PIPELINE_SKIP_HF=1` to force the fast CI-friendly pipeline path locally as well.

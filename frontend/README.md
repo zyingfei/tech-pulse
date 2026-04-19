@@ -32,14 +32,13 @@ If the Gateway is unavailable during local development, set:
 
 This keeps the UI visible with clearly marked mock data while preserving the live GraphQL path as the default.
 
-## Test Env Preview
+## Test Env Deployment (k3s)
 
-For the browser-facing test environment or E2E runs:
+The browser-facing test environment is deployed by the `Non-Local Integration` GitHub Actions workflow.
 
-1. Set `TEST_ENV_HOST` in the repo root `.env` to the remote Docker host.
-2. If you need fresh catalog data, run `make pipeline` and `make seed-postgres` from the repo root first.
-3. Optionally override `UI_PREVIEW_GRAPHQL_ENDPOINT` in the root `.env` if the live Gateway is published on a different URL.
-4. Run `make ui-preview` from the repo root.
-5. Open `http://<TEST_ENV_HOST>:4173`.
+1. The workflow builds the frontend image from `frontend/Dockerfile`.
+2. It loads that image into the self-hosted k3s cluster and applies `deploy/k3s`.
+3. The resulting shell is served on `http://<TEST_ENV_HOST>:4173`.
+4. The container serves static assets and proxies same-origin `/graphql` to the Gateway, so the browser does not need repo-embedded private hostnames.
 
-The preview target builds the app in a Node 22 container, serves the compiled assets, and wires the browser to the live Gateway GraphQL endpoint. The Gateway allow-list is driven by `UI_PREVIEW_ALLOWED_ORIGIN_PATTERNS`; `make ui-preview` derives a safe default from `TEST_ENV_HOST` when you do not override it.
+If you want to reproduce the k3s deploy manually on the runner host, run `./scripts/build_and_load_frontend_k3s_image.sh` before `make deploy`.

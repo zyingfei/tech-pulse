@@ -5,8 +5,12 @@ namespace: techpulse
 
 resources:
   - namespace.yaml
+  - frontend.yaml
 
-commonLabels:
-  app.kubernetes.io/name: techpulse
-  app.kubernetes.io/part-of: techpulse
-  app.kubernetes.io/managed-by: kustomize
+labels:
+  - pairs:
+      app.kubernetes.io/name: techpulse
+      app.kubernetes.io/part-of: techpulse
+      app.kubernetes.io/managed-by: kustomize
+    includeSelectors: true
+    includeTemplates: true

@@ -10,15 +10,18 @@ COPY frontend/src ./src
 COPY frontend/public ./public
 COPY services/gateway/src/main/resources/schema/schema.graphqls /workspace/services/gateway/src/main/resources/schema/schema.graphqls
 
-ARG VITE_GRAPHQL_ENDPOINT=http://localhost:8080/graphql
+ARG VITE_GRAPHQL_ENDPOINT=/graphql
 ENV VITE_GRAPHQL_ENDPOINT=${VITE_GRAPHQL_ENDPOINT}
 
 RUN npm run build
 
 FROM nginx:1.27-alpine
 
-RUN apk add --no-cache curl
+RUN apk add --no-cache curl gettext
 
 COPY --from=build /workspace/frontend/dist /usr/share/nginx/html
+COPY frontend/nginx/default.conf.template /etc/nginx/templates/default.conf.template
 
-EXPOSE 80
+ENV GATEWAY_PROXY_TARGET=http://127.0.0.1:8080
+
+EXPOSE 4173

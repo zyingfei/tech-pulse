@@ -35,7 +35,7 @@ This document outlines the three primary paths for executing the TechPulse codeb
     - **Deploy:** Applies K3s manifests or Helm charts directly to the cluster bound to the runner context.
 - **Environment:** Defined via GitHub Environments and Secrets. No private IP addresses or hostnames are maintained in the repository source.
 - **Remote test host support:** The same compose-based development and smoke commands can target a non-local Docker host by setting `TEST_ENV_HOST` and `TEST_ENV_USER` in a local `.env` file. `make seed-postgres` seeds the active Postgres target, and `make smoke` checks the active host instead of hard-coding `localhost`.
-- **Browser E2E preview:** Run `make pipeline` and `make seed-postgres` first if you need fresh catalog data, then run `make ui-preview` to build and serve the frontend shell on `http://<TEST_ENV_HOST>:4173`. The preview target derives `UI_PREVIEW_GRAPHQL_ENDPOINT` and `UI_PREVIEW_ALLOWED_ORIGIN_PATTERNS` from `TEST_ENV_HOST` unless you override them in `.env`, so the browser can talk to the live Gateway without private hostnames in the repo.
+- **Browser E2E deployment:** The `Non-Local Integration` workflow builds the frontend image, loads it into k3s on the self-hosted runner, and exposes the shell on `http://<TEST_ENV_HOST>:4173`. The frontend container proxies same-origin `/graphql` to the Gateway on the runner host, so the repo never needs to carry private IPs or hostnames.
 
 ---
 

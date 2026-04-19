@@ -65,9 +65,19 @@ jobs:
     if: github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v4
+      - name: Build and load frontend image
+        run: ./scripts/build_and_load_frontend_k3s_image.sh
       - name: Install kubectl
         uses: azure/setup-kubectl@v4
         with:
           version: v1.31.0
       - name: Apply K3s manifests
         run: make deploy
+      - name: Restart frontend rollout
+        run: kubectl -n techpulse rollout restart deployment/frontend
+      - name: Wait for frontend rollout
+        run: kubectl -n techpulse rollout status deployment/frontend --timeout=180s
+      - name: Smoke the frontend shell
+        run: |
+          curl -fsS http://127.0.0.1:4173/healthz
+          curl -fsS http://127.0.0.1:4173 >/dev/null
