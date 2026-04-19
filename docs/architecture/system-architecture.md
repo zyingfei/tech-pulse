@@ -30,7 +30,7 @@ This document describes the technical architecture for TechPulse — a multi-sta
 ```mermaid
 graph TB
     subgraph "Edge Layer"
-        CF["Cloudflare Pages<br/>Frontend + BFF"]
+        FE["Frontend Shell<br/>Vite + React + TypeScript"]
     end
 
     subgraph "API Gateway"
@@ -58,7 +58,7 @@ graph TB
         EVAL["Evaluation<br/>Worker"]
     end
 
-    CF --> GW
+    FE --> GW
     GW -->|gRPC| CAT
     GW -->|gRPC| TREND
     GW -->|gRPC| REC
@@ -89,13 +89,15 @@ graph TB
 ```mermaid
 sequenceDiagram
     participant User
+    participant Frontend as Vite + React Shell
     participant Gateway as GraphQL Gateway
     participant Catalog as Entity Catalog
     participant Trend as Trend Signal
     participant Rec as Recommendation
     participant Insight as Insight Service
 
-    User->>Gateway: discoverTechnologies(query, context)
+    User->>Frontend: searchTechnologies(query)
+    Frontend->>Gateway: searchTechnologies(query)
     
     par Structured Concurrency Fan-out
         Gateway->>Catalog: searchEntities(query)

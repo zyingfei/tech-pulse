@@ -1,0 +1,39 @@
+query SearchTechnologies($query: String!, $limit: Int = 10) {
+  searchTechnologies(query: $query, limit: $limit) {
+    totalCount
+    schemaVersion {
+      version
+      activeFeatureSet
+      activeTaxonomyVersion
+    }
+    items {
+      lexicalScore
+      semanticScore
+      matchedAliases
+      technology {
+        id
+        name
+        canonicalName
+        aliases
+        category
+        maturity
+        description
+        homepageUrl
+        repositoryUrl
+        qualityScore
+        trendSummary {
+          breakoutScore
+          momentumScore
+          freshnessScore
+          growthScore
+        }
+        graphSummary {
+          pagerank
+          bridgeScore
+          communityId
+          relatedCount
+        }
+      }
+    }
+  }
+}

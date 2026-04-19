@@ -24,7 +24,7 @@ Primary characteristics:
 
 ## 4.1 Data-plane services
 
-### A. API Gateway / BFF
+### A. API Gateway
 **Suggested name:** `gateway-service`
 
 Responsibilities:
@@ -230,4 +230,3 @@ Use for:
 - optional internal derived event topics
 
 ---
-
