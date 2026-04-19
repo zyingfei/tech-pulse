@@ -1,0 +1,41 @@
+# Execution Environments
+
+This document outlines the three primary paths for executing the TechPulse codebase.
+
+## 1. Local Development Environment
+- **Target:** Developer workstation (macOS/Linux).
+- **Core Technology:** Docker Compose.
+- **Goal:** Rapid iteration, local testing, and offline development.
+- **Backing Services:** Fully self-contained infra stack (Postgres, Redis, Redpanda) running locally.
+- **Critical Command:**
+  ```bash
+  make infra  # Start local backing services
+  make dev    # Start all services (infra + app)
+  make smoke  # Run local integration/smoke checks
+  ```
+
+## 2. Pull Request Validation
+- **Target:** Standard GitHub Actions runners (`ubuntu-latest`).
+- **Trigger:** On `pull_request` to the `main` branch.
+- **Workflow:** `Pull Request Validation`.
+- **Scope:**
+    - Verifies JVM builds (`./gradlew assemble`).
+    - Runs unit and component tests (`./gradlew test`).
+- **Self-Contained:** Does not require access to private infrastructure or self-hosted runners.
+
+## 3. Non-Local Integration Path
+- **Target:** The self-hosted deployment environment (Integration).
+- **Trigger:** On `push` to `main` or manual `workflow_dispatch`.
+- **Workflow:** `Non-Local Integration`.
+- **Scope:**
+    - **Verify:** Full JVM build verification.
+    - **Ingest:** Runs the batch ETL pipeline (Prefect + Parquet) using self-hosted worker resources.
+    - **Deploy:** Applies K3s manifests or Helm charts directly to the cluster bound to the runner context.
+- **Environment:** Defined via GitHub Environments and Secrets. No private IP addresses or hostnames are maintained in the repository source.
+
+---
+
+### Environment Independence
+1. **No Cross-Pollination:** The Local Development environment is entirely independent of the Non-Local Integration environment. Local services should never depend on remote services.
+2. **Secrets Management:** Non-local integration credentials (e.g., `HF_TOKEN`) are managed via GitHub Repository Secrets.
+3. **Database Seeds:** The local environment uses `pipeline/src/load_postgres.py` to seed a local Postgres instance from Parquet files. The non-local integration environment maintains its own persistent storage and deployment strategy.

@@ -1,6 +1,6 @@
 # Proxmox PVE Guest VM Provisioning
 
-This document outlines the standard operating procedure for spinning up isolated Virtual Machines (Guests) on the Proxmox hypervisor (`pve.lan` / `192.168.10.136`). 
+This document outlines the standard operating procedure for spinning up isolated Virtual Machines (Guests) on the Proxmox hypervisor (`<HYPERVISOR_HOST>` / `<HYPERVISOR_IP>`). 
 
 We specifically utilize **Ubuntu 24.04 Cloud-Init** instances baked with **UEFI (OVMF)** support to properly isolate TechPulse application workloads (like GitHub Runners, K3s test nodes, and ETL batch processes) away from the hypervisor root filesystem.
 
@@ -8,7 +8,7 @@ We specifically utilize **Ubuntu 24.04 Cloud-Init** instances baked with **UEFI 
 The user executing this must have their SSH token located at `/root/.ssh/authorized_keys` on the Proxmox host, as it will be securely injected into the child VM during initial bootstrapping.
 
 ## The Provisioning Script
-To rebuild the `tp-worker-01` node (VM ID `200`) from scratch, connect to the Proxmox host and execute the following batch logic. This automatically allocates 8GB RAM, 4 CPU cores, and 100GB of Local-LVM disk.
+To rebuild the `tp-worker-xx` node (VM ID `200`) from scratch, connect to the Proxmox host and execute the following batch logic. This automatically allocates 8GB RAM, 4 CPU cores, and 100GB of Local-LVM disk.
 
 ```bash
 # 1. Destroy any existing VM with ID 200
@@ -43,7 +43,7 @@ EOF
 > **CRITICAL ARCHITECTURE REQUIREMENT:** You MUST pass `--cpu host` to the VM creation command to natively expose the hypervisor's CPU instruction sets (AVX, AVX2, SSSE3) to the guest OS. 
 > Proxmox defaults to the `kvm64` processor layout, which silently drops AVX extensions. If this flag is omitted, modern Python data science pipelines utilizing `numpy`, `polars`, or `pyarrow` will instantly throw `Illegal Instruction (SIGILL)` faults during SIMD vector operations.
 
-qm create 200 --name tp-worker-01 --memory 8192 --net0 virtio,bridge=vmbr0 --bios ovmf --scsihw virtio-scsi-pci --cpu host
+qm create 200 --name tp-worker-xx --memory 8192 --net0 virtio,bridge=vmbr0 --bios ovmf --scsihw virtio-scsi-pci --cpu host
 
 # 4. Attach EFI Storage and Disable Pre-Enrolled Keys
 qm set 200 --efidisk0 local-lvm:0,pre-enrolled-keys=0
