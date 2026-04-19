@@ -1,7 +1,0 @@
-{
-  "database": "dolt",
-  "backend": "dolt",
-  "dolt_mode": "embedded",
-  "dolt_database": "tech_pulse",
-  "project_id": "3bde0290-fb04-4193-b294-f97ff38e091e"
-}
