@@ -2,6 +2,8 @@ package com.techpulse.gateway.datafetchers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.techpulse.gateway.generated.types.TechnologyHit;
+import com.techpulse.gateway.generated.types.TechnologySearchResult;
 import com.techpulse.proto.catalog.CatalogServiceGrpc;
 import com.techpulse.proto.catalog.Entity;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
@@ -66,12 +68,11 @@ class SearchTechnologiesDatafetcherTest {
     SearchTechnologiesDatafetcher fetcher =
         new SearchTechnologiesDatafetcher(CatalogServiceGrpc.newBlockingStub(channel));
 
-    SearchTechnologiesDatafetcher.TechnologySearchResult result =
-        fetcher.searchTechnologies("kubernetes", 5);
+    TechnologySearchResult result = fetcher.searchTechnologies("kubernetes", 5);
 
     assertThat(result.getTotalCount()).isEqualTo(1);
     assertThat(result.getItems()).hasSize(1);
-    SearchTechnologiesDatafetcher.TechnologyHit hit = result.getItems().get(0);
+    TechnologyHit hit = result.getItems().get(0);
     assertThat(hit.getTechnology().getId()).isEqualTo("kubernetes");
     assertThat(hit.getTechnology().getCanonicalName()).isEqualTo("Kubernetes");
     assertThat(hit.getTechnology().getAliases()).containsExactly("k8s");

@@ -10,6 +10,7 @@ docs/
 ├── architecture/          # System design and architecture
 │   ├── prd.md             # Product Requirements Document
 │   ├── system-architecture.md  # Overall system architecture and service specs
+│   ├── contract-first.md  # Contract-first development rules
 │   ├── data-plane.md      # Data-plane services and responsibilities
 │   ├── control-plane.md   # Control-plane services and governance
 │   └── *.mermaid          # Architecture diagrams (rendered via Mermaid)
@@ -38,6 +39,7 @@ docs/
 |----------|---------|----------|
 | [`prd.md`](architecture/prd.md) | What we're building and why | Product, stakeholders |
 | [`system-architecture.md`](architecture/system-architecture.md) | Complete technical architecture | Engineers, architects |
+| [`contract-first.md`](architecture/contract-first.md) | Source-of-truth rules for GraphQL, proto, OpenAPI, and Flyway | Engineers, agents |
 | [`data-plane.md`](architecture/data-plane.md) | Data-plane service design | Service owners |
 | [`control-plane.md`](architecture/control-plane.md) | Control-plane governance | Platform team |
 | [`public-graphql.md`](api/public-graphql.md) | GraphQL schema reference | Frontend, gateway |
@@ -61,9 +63,10 @@ When adding or updating documentation:
 
 1. Place new architecture diagrams in `docs/architecture/`.
 2. Define new API contracts in `docs/api/` (use Protocol Buffers for gRPC, SDL for GraphQL).
-3. Update this README if you add a new top-level section.
-4. Ensure all links are relative and avoid absolute paths.
-5. Keep diagrams in sync with the code — a diagram drift is worse than no diagram.
+3. Keep `docs/architecture/contract-first.md` in sync when schema or IDL sources change.
+4. Update this README if you add a new top-level section.
+5. Ensure all links are relative and avoid absolute paths.
+6. Keep diagrams in sync with the code — a diagram drift is worse than no diagram.
 
 ## Related
 

@@ -5,6 +5,7 @@ springDependencyManagement = "1.1.7"
 springCloud = "2024.0.0"
 springAi = "1.0.0-M5"
 netflixDgs = "9.2.2"
+dgsCodegen = "8.4.3"
 
 grpc = "1.69.0"
 protobuf = "3.25.5"
@@ -76,3 +77,4 @@ spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
 spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "springDependencyManagement" }
 protobuf = { id = "com.google.protobuf", version = "0.9.4" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+dgs-codegen = { id = "com.netflix.dgs.codegen", version.ref = "dgsCodegen" }

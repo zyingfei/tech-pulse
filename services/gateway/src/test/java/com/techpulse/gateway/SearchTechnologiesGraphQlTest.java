@@ -23,7 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest(classes = Application.class)
+@SpringBootTest(classes = Application.class, properties = "grpc.server.port=0")
 class SearchTechnologiesGraphQlTest {
   @Autowired private DgsQueryExecutor dgsQueryExecutor;
 

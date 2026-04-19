@@ -105,6 +105,7 @@ Set `PIPELINE_SKIP_GH_ARCHIVE=1` and `PIPELINE_SKIP_HF=1` to force the fast CI-f
 
 - [Product Requirements](docs/architecture/prd.md)
 - [Technical Specification](docs/architecture/system-architecture.md)
+- [Contract-First Policy](docs/architecture/contract-first.md)
 - [API Reference](docs/api/public-graphql.md) · [gRPC Contracts](docs/api/internal-grpc.md)
 - [Bootstrap Plan](docs/operations/bootstrap-plan.md)
 

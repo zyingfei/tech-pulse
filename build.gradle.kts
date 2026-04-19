@@ -34,3 +34,11 @@ subprojects {
         useJUnitPlatform()
     }
 }
+
+tasks.named("assemble") {
+    dependsOn(":proto:generateProto", ":services:gateway:generateJava")
+}
+
+tasks.named("test") {
+    dependsOn(":proto:generateProto", ":services:gateway:generateJava")
+}
