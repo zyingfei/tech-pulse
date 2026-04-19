@@ -12,6 +12,81 @@
 
 This document describes the technical architecture for TechPulse — a multi-stage technology recommendation engine. It covers service decomposition, data flow, storage choices, API contracts, and key trade-offs.
 
+### Research Goal
+
+> TechPulse demonstrates modern recommendation-system architecture at MVP scale: event/lake-first data foundation, multi-stage retrieval and ranking, feedback-driven session/profile learning, and serving projections optimized for product latency.
+
+See [PRD §1](../architecture/prd.md) for the full product framing and source-agnostic platform rationale.
+
+### Published Pattern Mapping
+
+TechPulse design choices map to documented patterns from hyperscale recommendation systems:
+
+| Published Pattern | TechPulse Design Choice |
+|---|---|
+| **YouTube / Google**: candidate generation + ranking as separate passes | Recommendation service separates candidate providers from the deterministic ranker; gateway orchestrates, service ranks. |
+| **Meta / Facebook Feed**: inventory → signals → scoring → ranking passes with debug trace | Data plane models recommendations as a multi-pass pipeline; `RankingDebugInfo` exposes score breakdown per result. |
+| **Uber Michelangelo**: data lake + streams + feature platform feeding shared serving stores | Raw artifacts feed curated features and serving projections; control plane governs feature and model versions. |
+| **LinkedIn**: Kafka streams mirrored to offline storage; nearline serving | Redpanda/user/source events feed both hot projections (Redis) and replayable history; streaming must not mutate canonical truth. |
+| **Netflix**: online / nearline / offline personalization split | Online serving from projections, nearline session/profile updates from streaming, offline feature/profile jobs in batch. |
+| **ByteDance**: recent feedback and interaction drift matter for real-time reranking | MVP captures session behavior (search, click, view) and updates session/profile projections; online training is future scope. |
+
+MVP does not require production lakehouse infrastructure. The design is intentionally achievable with JSONL/Parquet/Postgres/pgvector/Redis/Redpanda.
+
+The system emulates hyperscale recommender architecture without requiring production lakehouse infrastructure:
+
+```
+raw source records + user behavior events
+        ↓
+metadata envelope
+        ↓
+raw artifact / event log  (data/raw/)
+        ↓
+curated datasets  (data/curated/)
+        ↓
+feature / embedding / profile derivation
+        ↓
+serving projections  (Postgres / pgvector / Meilisearch / Redis)
+        ↓
+candidate generation
+        ↓
+deterministic ranking
+        ↓
+explanation / debug trace
+        ↓
+GraphQL API + UI
+        ↓
+feedback loop
+```
+
+### Data Layering Model
+
+| Layer | Purpose | Schema Strictness | MVP Representation |
+|---|---|---|---|
+| Raw | Preserve original source records and user behavior events | Loose | `data/raw/<source>/...`, JSONL/Parquet, append-only event log |
+| Envelope / Bronze | Add provenance, identity, timestamps, ingestion version, payload format | Medium | metadata fields attached to raw records/events |
+| Curated / Silver | Normalize into canonical item/action/profile concepts | Stronger | `data/curated/*.parquet`, canonical entity/profile/feature snapshots |
+| Serving / Gold | Build recommendation-ready low-latency views | Strict | Postgres, pgvector, search index, Redis/session/profile projections |
+
+Raw and curated layers are data-truth layers for replay, schema evolution, and offline derivation; user-facing APIs read from serving projections.
+
+### Hyperscale-to-MVP Mapping
+
+| Hyperscale Concept | MVP Substitute |
+|---|---|
+| S3 / HDFS data lake | local filesystem, object storage path, or MinIO |
+| Iceberg / Hudi / Delta | JSONL/Parquet with versioned folders |
+| Kafka / Pulsar | Redpanda or simple append-only event log |
+| Flink / Samza | simple consumer worker / Spring Kafka consumer |
+| Feature store | Postgres tables plus Redis/Caffeine caches |
+| Vector retrieval infrastructure | Postgres + pgvector |
+| Search infrastructure | Postgres FTS or Meilisearch, depending current repo direction |
+| Learned ranker | deterministic weighted/rule ranker first |
+| Online training | session profile update first |
+| Full ML platform | debug-friendly ranking pipeline and offline evaluation later |
+
+The MVP emulates hyperscale architecture shape without implementing hyperscale infrastructure prematurely.
+
 ### Design Principles
 
 1. **Deterministic hot path** — Core ranking runs without LLM calls; results are reproducible
@@ -20,6 +95,9 @@ This document describes the technical architecture for TechPulse — a multi-sta
 4. **Full-cycle ownership** — Each service is owned end-to-end: design → build → deploy → operate
 5. **Structured output** — LLM responses use native structured output (JSON schema enforcement) for reliability
 6. **Use mature libraries** — No custom algorithms where production-proven OSS exists; prefer well-maintained dependencies over hand-rolled code
+7. **Raw-first data foundation** — Preserve raw source records and behavior events before deriving canonical or serving projections
+8. **Serving projections, not serving from the lake** — Online APIs read from low-latency stores (Postgres/pgvector/Meilisearch/Redis) derived from raw/curated artifacts
+9. **Feedback loop from day one** — User behavior events must be captured generically and become ranking/profile features over time
 
 ---
 
@@ -54,6 +132,8 @@ graph TB
 
     subgraph "Offline Pipeline"
         BATCH["Batch Ingestion<br/>Python + Polars/DuckDB"]
+        RAW["Raw Artifacts + Event Log<br/>data/raw/ (JSONL/Parquet)"]
+        CURATED["Curated Datasets<br/>data/curated/ (Parquet)"]
         TRAIN["Model Training<br/>XGBoost/LightGBM"]
         EVAL["Evaluation<br/>Worker"]
     end
@@ -79,7 +159,10 @@ graph TB
     STREAM --> REDIS
     RP --> STREAM
 
-    BATCH --> PG
+    BATCH --> RAW
+    RAW --> CURATED
+    CURATED --> PG
+    CURATED --> TRAIN
     TRAIN --> PG
     EVAL --> PG
 ```
@@ -152,14 +235,15 @@ sequenceDiagram
 **Schema — Core Entity:**
 
 ```sql
+-- type_key and maturity_key reference taxonomy_term(term_key); no hard-coded product enums.
 CREATE TABLE technology (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     canonical_name  TEXT NOT NULL UNIQUE,
     display_name    TEXT NOT NULL,
     description     TEXT,
     category_id     UUID REFERENCES category(id),
-    type            TEXT CHECK (type IN ('language','framework','tool','database','platform','library','protocol')),
-    maturity_band   TEXT CHECK (maturity_band IN ('emerging','growing','mature','declining')),
+    type_key        TEXT REFERENCES taxonomy_term(term_key),
+    maturity_key    TEXT REFERENCES taxonomy_term(term_key),
     first_seen      DATE,
     created_at      TIMESTAMPTZ DEFAULT now(),
     updated_at      TIMESTAMPTZ DEFAULT now()
@@ -290,7 +374,7 @@ This gives a fully deterministic streaming pipeline that can demo real-time rank
 | **Storage** | PostgreSQL + Redis |
 | **API** | gRPC |
 
-**Multi-Stage Pipeline:**
+**Multi-Stage Pipeline** (simplified — see [data-plane.md](../architecture/data-plane.md#52-online-ranking-stages) for detailed stage breakdown):
 
 ```mermaid
 graph LR
@@ -319,10 +403,11 @@ graph LR
 | package_centrality | 0.08 | Graph Service |
 | hype_penalty | -0.07 | Computed |
 
-**Stage 3 — Fine Ranking:**
+**Stage 3 — Fine Ranking (MVP: deterministic only):**
 - MVP: Weighted heuristic ensemble (configurable weights in `application.yml`)
-- Later: `XGBRanker` with `rank:ndcg` objective, served via **ONNX Runtime Java** (`com.microsoft.onnxruntime:onnxruntime`)
-- Model conversion: `onnxmltools.convert_xgboost()` in Python → `.onnx` file → loaded as singleton `OrtSession` in Spring
+- Active `feature_set` and `ranking_policy` govern which features and weights are used
+- Optional LLM-backed explanation is called *after* ranking, never inside it
+- Later milestone: `XGBRanker` with `rank:ndcg` objective, served via **ONNX Runtime Java** (`com.microsoft.onnxruntime:onnxruntime`)
 
 **Stage 4 — Diversification:**
 - MMR (Maximal Marginal Relevance) — use implementation from **LangChain's** `maximal_marginal_relevance` or port the ~20-line standard algorithm
@@ -477,9 +562,11 @@ graph LR
 
 ### 4.1 Batch Pipeline
 
+The pipeline follows a raw-first layered layout. Source records are preserved before canonical entity projection, and serving projections are derived separately from curated artifacts.
+
 ```mermaid
 graph LR
-    subgraph "Sources"
+    subgraph "Sources (example — not fixed product identity)"
         GH["GitHub Metadata<br/>Snapshot"]
         HN["HN Snapshot"]
         SO["SO Survey CSVs"]
@@ -487,16 +574,20 @@ graph LR
         WD["Wikidata<br/>Tech Subset"]
     end
 
-    subgraph "ETL - Python + Polars"
-        INGEST["Ingest and Parse"]
-        NORM["Entity<br/>Normalization"]
-        FEAT["Feature<br/>Generation"]
-        EMB["Embedding<br/>Generation"]
+    subgraph "Ingest — raw artifact with metadata envelope"
+        INGEST["Source ingestion<br/>data/raw/<source>/..."]
     end
 
-    subgraph "Storage"
-        PQ["Parquet Files<br/>(versioned)"]
-        PG2["PostgreSQL"]
+    subgraph "Curate — canonical projection"
+        NORM["Entity normalization<br/>data/curated/entity_snapshot.parquet"]
+        FEAT["Feature computation<br/>data/curated/recommendation_features.parquet"]
+        EMB["Embedding generation<br/>data/curated/embeddings"]
+    end
+
+    subgraph "Serve — load/index publish"
+        PG2["PostgreSQL<br/>(canonical + trend tables)"]
+        VEC["PGVector<br/>(embeddings)"]
+        SEARCH["Meilisearch<br/>(search index)"]
     end
 
     GH --> INGEST
@@ -506,11 +597,30 @@ graph LR
     WD --> INGEST
 
     INGEST --> NORM
-    NORM --> PQ
     NORM --> FEAT
-    FEAT --> PG2
     NORM --> EMB
-    EMB --> PG2
+    FEAT --> PG2
+    EMB --> VEC
+    NORM --> SEARCH
+```
+
+**MVP artifact layout:**
+
+```
+data/raw/<source>/...                              # preserved source records
+data/curated/entity_snapshot.parquet               # canonical entity projection
+data/curated/entity_aliases.parquet
+data/curated/trend_metric.parquet
+data/curated/tech_adjacency.parquet
+data/curated/recommendation_features.parquet
+data/serving/                                      # or Postgres-loaded serving projections
+```
+
+**Metadata envelope fields (preserved on every raw artifact):**
+
+```
+source_id, source_type, external_id, raw_uri, fetched_at,
+source_updated_at, content_hash, ingestion_version, payload_format
 ```
 
 **Pipeline Runtime:**
@@ -520,7 +630,7 @@ graph LR
 - **datasets** (HuggingFace) for downloading snapshots
 - **SPARQLWrapper** for Wikidata queries
 
-**Versioning:** All parquet outputs tagged with `dataset_date` and `pipeline_version`
+**Versioning:** All parquet outputs tagged with `dataset_date` and `pipeline_version`. Pipeline summary prints per-source row counts, artifact paths, and output sizes.
 
 ---
 

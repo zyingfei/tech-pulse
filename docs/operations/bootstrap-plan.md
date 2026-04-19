@@ -173,7 +173,7 @@ Minimal but functional UI from day one — enables analytics event capture and A
 - [ ] `docker compose up` starts infra + all services
 - [ ] GraphQL Playground at `localhost:8080/graphiql` returns health check
 - [ ] Frontend shell loads and search bar calls the GraphQL API through the generated GraphQL client
-- [ ] Analytics events fire on search/click (logged to console; Redpanda ingestion wired in M1)
+- [ ] Analytics events fire on search/click (logged to console; Redpanda ingestion wired in M1 or M3)
 - [ ] Prometheus scrapes all services; Grafana dashboard shows UP status
 - [ ] README has setup instructions and `make dev` or equivalent
 
@@ -181,7 +181,7 @@ Minimal but functional UI from day one — enables analytics event capture and A
 
 ## Milestone 1: Data Ingestion & Entity Catalog
 
-> **Deliverable:** 500+ real technology entities in Postgres with aliases, categories, embeddings, and basic trend data. Searchable via GraphQL and visible in the UI.
+> **Deliverable:** Raw-first data foundation with 500+ real technology entities. Source records preserved under `data/raw/`. Curated canonical entities and embeddings derived under `data/curated/`. Entities searchable via GraphQL and visible in the UI.
 
 ### 1.1 Batch Pipeline (`pipeline/`)
 
@@ -196,17 +196,17 @@ Minimal but functional UI from day one — enables analytics event capture and A
 
 | Step | Source → Output | Key Library |
 |------|----------------|-------------|
-| **Ingest GitHub** | HuggingFace dataset → `technologies.parquet` | `datasets` |
-| **Ingest Wikidata** | SPARQL query → `aliases.parquet` | `SPARQLWrapper` |
-| **Ingest SO Survey** | CSV parsing (5yr) → `so_trends.parquet` | `polars` |
-| **Ingest HN** | HN dataset → `hn_signals.parquet` | `datasets` / `polars` |
-| **Ingest PyPI** | Download stats → `pypi_trends.parquet` | `polars` |
-| **Ingest Deps.dev** | API/dump → `dependencies.parquet` | `httpx` + `polars` |
-| **Entity resolution** | Merge all sources → deduped entities | `splink` (DuckDB backend) + `rapidfuzz` |
-| **Embedding generation** | Vector per entity → PGVector | `sentence-transformers` |
-| **Feature generation** | Growth, momentum, breakout → trend tables | `scipy.stats.zscore`, `sklearn.linear_model` |
+| **Ingest GitHub** | HuggingFace dataset → `data/raw/github/...` | `datasets` |
+| **Ingest Wikidata** | SPARQL query → `data/raw/wikidata/...` | `SPARQLWrapper` |
+| **Ingest SO Survey** | CSV parsing (5yr) → `data/raw/so_survey/...` | `polars` |
+| **Ingest HN** | HN dataset → `data/raw/hn/...` | `datasets` / `polars` |
+| **Ingest PyPI** | Download stats → `data/raw/pypi/...` | `polars` |
+| **Ingest Deps.dev** | API/dump → `data/raw/deps_dev/...` | `httpx` + `polars` |
+| **Entity resolution** | `data/raw/` → `data/curated/entity_snapshot.parquet` | `splink` + `rapidfuzz` |
+| **Embedding generation** | Curated entities → PGVector | `sentence-transformers` |
+| **Feature generation** | `data/curated/` → `data/curated/recommendation_features.parquet` | `scipy.stats.zscore`, `sklearn.linear_model` |
 | **Trend inflection** | Change-point detection on time-series | `ruptures` (PELT algorithm) |
-| **Load to Postgres** | Parquet → SQL inserts | `psycopg` + `polars` |
+| **Load to Postgres** | Curated parquet → serving projections | `psycopg` + `polars` |
 
 ### 1.2 Entity Resolution Quality Gate
 
@@ -236,23 +236,27 @@ Entity resolution is the highest-risk task. Don't proceed to M2 until:
 
 - Search results show real entities from the catalog
 - Technology detail page shows real trend data
-- Analytics events now flow through Redpanda → Postgres (basic event ingestion pipeline)
+- Analytics events fire on search/click/view (already wired in M0 — stored in M1 or designed as event sink for M3)
 
 ### M1 Done Criteria
 
 - [ ] `searchTechnologies("kubernetes")` returns real entity with trend data via GraphQL
 - [ ] ≥ 500 canonical technologies with aliases resolved
 - [ ] Entity resolution precision > 80% (quality gate passed)
+- [ ] Batch ingestion preserves raw source artifacts under `data/raw/<source>/...`
+- [ ] Curated canonical artifacts written under `data/curated/`
+- [ ] `entity_snapshot` is treated as a derived canonical projection, not the only source of truth
+- [ ] Pipeline summary prints per-source row counts, artifact paths, and output sizes
 - [ ] Embeddings generated and stored in PGVector
 - [ ] Trend features computed for all entities with sufficient data
 - [ ] Frontend shows real search results and tech detail pages
-- [ ] Analytics events stored in Postgres via Redpanda pipeline
+- [ ] Analytics event sink design documented (Redpanda ingestion owned by M3 if not wired here)
 
 ---
 
 ## Milestone 2: Recommendation Engine
 
-> **Deliverable:** Multi-stage recommendation pipeline returning ranked, explained results via GraphQL. Visible in the UI.
+> **Deliverable:** Deterministic multi-stage recommendation pipeline — candidate generation, heuristic ranking, debug trace, minimal session feedback signal — returning ranked results via GraphQL. ONNX/learned ranker is deferred to M5.
 
 ### 2.1 Candidate Generation
 
@@ -313,18 +317,22 @@ Entity resolution is the highest-risk task. Don't proceed to M2 until:
 
 ### M2 Done Criteria
 
-- [ ] `discoverTechnologies("workflow orchestration")` returns top-10 ranked results with explanations
-- [ ] `compareTechnologies(["temporal", "airflow"])` returns side-by-side comparison
+- [ ] `discoverTechnologies("workflow orchestration")` returns top-10 ranked results
+- [ ] Candidate generation and ranking are separate code paths
+- [ ] At least two candidate providers implemented or stubbed behind provider interfaces
+- [ ] Ranker uses active `ranking_policy` and `feature_set` contract
+- [ ] Recommendation output includes reason refs and optional debug trace (`debug: true`)
 - [ ] Heuristic ranker beats popularity-only baseline on 20 curated test queries
+- [ ] At least one session/behavior signal (e.g., recent search) affects recommendation output
 - [ ] Structured concurrency in gateway: parallel fan-out measured and logged
-- [ ] LLM usage tracked: tokens, cost, throttle events visible in Grafana
-- [ ] Frontend renders discovery results, comparison view, and explanations
+- [ ] LLM explanation wired but async/optional; tokens and throttle events visible in Grafana
+- [ ] Frontend renders discovery results and explanations
 
 ---
 
-## Milestone 3: Streaming & Freshness
+## Milestone 3: Streaming, Freshness & Feedback Loop
 
-> **Deliverable:** Replayed historical events cause visible ranking changes. Streaming pipeline end-to-end.
+> **Deliverable:** Source event replay updates hot freshness counters. User behavior events are ingested as first-class events. Session/profile projection updated from behavior events. At least one visible ranking change driven by freshness or user feedback.
 
 ### 3.1 Event Replay Producers (Python)
 
@@ -352,16 +360,19 @@ Configurable: replay speed, time window, event filtering.
 
 ### M3 Done Criteria
 
-- [ ] Replay 1000 GH Archive events → visible ranking shift
+- [ ] Replay 1000 GH Archive events → visible ranking shift via freshness counters
+- [ ] User behavior events ingested as first-class events (search, click, view)
+- [ ] Session/profile projection updated from at least one behavior event type
+- [ ] Canonical entity and ranking truth remain governed by batch/control-plane stores
+- [ ] Redis/session/profile updates can be replayed or reconstructed from event history
 - [ ] Consumer lag stays under 60s during replay
 - [ ] Dashboard shows ingestion rate and recommendation delta
-- [ ] Entity resolution cache hit rate > 90% during replay
 
 ---
 
-## Milestone 4: Session-Aware Personalization
+## Milestone 4: Durable Session Profile & Behavioral Personalization
 
-> **Deliverable:** Returning visitors get personalized recommendations based on behavioral signals.
+> **Deliverable:** Durable multi-session profile. Behavioral embeddings. Profile inspection/debug. Deeper personalization visible in recommendations.
 
 ### 4.1 User Behavior Pipeline (Full)
 
@@ -391,16 +402,18 @@ How the model personalizes per user's portfolio:
 
 ### M4 Done Criteria
 
+- [ ] Durable multi-session profile stored and inspectable
+- [ ] Behavioral embedding computed and used in ranking
 - [ ] Visitor searches 3 times → 4th search shows personalized results different from anonymous baseline
+- [ ] Profile inspection/debug API or UI shows session-derived score contributions
 - [ ] Intent detection correctly classifies "learn" vs "compare" on 10 test scenarios
 - [ ] Event pipeline end-to-end: click → event → profile update → reranked results
-- [ ] Behavioral embedding computed and used in ranking
 
 ---
 
-## Milestone 5: Self-Supervised Ranking & Evaluation
+## Milestone 5: Learned Ranker & Offline Evaluation
 
-> **Deliverable:** ML-based ranker trained on external + self-supervised signals demonstrably beats heuristic baseline.
+> **Deliverable:** XGBoost/ONNX learned ranker trained on external + self-supervised signals demonstrably beats deterministic heuristic baseline. Offline eval pipeline automated.
 
 ### 5.1 Pseudo-Label Generation
 

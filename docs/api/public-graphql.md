@@ -1,99 +1,65 @@
-> Stale/generated snapshot. The authoritative public GraphQL schema lives in
+> **Generated snapshot.** The authoritative public GraphQL schema lives in
 > [services/gateway/src/main/resources/schema/schema.graphqls](../../services/gateway/src/main/resources/schema/schema.graphqls).
-> If this document drifts, regenerate it or update it from that schema before
-> relying on it for implementation.
+> If this document drifts, update the authoritative source first, then regenerate or rewrite this snapshot.
 
-## 8.2 GraphQL schema draft
+## Public GraphQL API
+
+TechPulse exposes a single public GraphQL endpoint at `/graphql` (proxied via the DGS Gateway).
+
+### Queries
 
 ```graphql
 type Query {
-  searchEntities(input: SearchEntitiesInput!): SearchEntitiesResult!
-  getEntity(id: ID!): Entity
-  discoverTechnologies(input: DiscoverTechnologiesInput!): RecommendationResult!
-  getTrendSeries(entityId: ID!, window: TrendWindowInput!): TrendSeries!
-  getRelatedTechnologies(entityId: ID!, first: Int = 10): RelatedTechnologyConnection!
-  getExplanation(input: ExplanationInput!): ExplanationResult!
+  healthCheck: String
+  searchTechnologies(query: String!, limit: Int = 10): TechnologySearchResult
+  discoverTechnologies(input: DiscoverInput): DiscoveryResult
+  getTrendSeries(entityId: ID!, window: TrendWindowInput!): TrendSeriesResult
+  getRelatedTechnologies(entityId: ID!, first: Int = 10): RelatedTechResult
+}
+```
+
+### Schema Version
+
+```graphql
+type SchemaVersion {
+  version: String!
+  activeFeatureSet: String!
+  activeTaxonomyVersion: String!
+}
+```
+
+### Search
+
+```graphql
+type TechnologySearchResult {
+  items: [TechnologyHit!]!
+  totalCount: Int!
+  schemaVersion: SchemaVersion
 }
 
-input SearchEntitiesInput {
-  query: String!
-  limit: Int = 10
-  includeSemantic: Boolean = true
-  categories: [String!]
-}
-
-input DiscoverTechnologiesInput {
-  query: String
-  entityIds: [ID!]
-  userContext: UserContextInput
-  limit: Int = 20
-  explain: Boolean = false
-  debug: Boolean = false
-}
-
-input UserContextInput {
-  sessionId: String
-  recentSearches: [String!]
-  recentEntityIds: [ID!]
-  preferredCategories: [String!]
-}
-
-input TrendWindowInput {
-  from: DateTime!
-  to: DateTime!
-  granularity: TrendGranularity!
-}
-
-input ExplanationInput {
-  entityId: ID!
-  recommendationContext: RecommendationContextInput!
-}
-
-input RecommendationContextInput {
-  query: String
-  comparedEntityIds: [ID!]
-}
-
-type SearchEntitiesResult {
-  items: [EntitySearchHit!]!
-}
-
-type EntitySearchHit {
-  entity: Entity!
+type TechnologyHit {
+  technology: Technology!
   lexicalScore: Float
   semanticScore: Float
   matchedAliases: [String!]
 }
+```
 
-type RecommendationResult {
-  items: [RecommendedTechnology!]!
-  metadata: RecommendationMetadata!
-}
+### Technology Entity
 
-type RecommendedTechnology {
-  entity: Entity!
-  score: Float!
-  rank: Int!
-  reasonCodes: [String!]!
-  explanation: StructuredExplanation
-  debug: RankingDebugInfo
-}
-
-type RecommendationMetadata {
-  requestId: ID!
-  rankingPolicyVersion: String!
-  modelVersion: String
-  generatedAt: DateTime!
-}
-
-type Entity {
+```graphql
+# category and maturity are taxonomy_term.term_key refs, not hard-coded enums
+type Technology {
   id: ID!
+  name: String!
   canonicalName: String!
   aliases: [String!]!
   category: String
+  maturity: String
   description: String
   homepageUrl: String
   repositoryUrl: String
+  qualityScore: Float
   trendSummary: TrendSummary
   graphSummary: GraphSummary
 }
@@ -102,7 +68,7 @@ type TrendSummary {
   breakoutScore: Float
   momentumScore: Float
   freshnessScore: Float
-  discussionVelocity: Float
+  growthScore: Float
 }
 
 type GraphSummary {
@@ -111,41 +77,56 @@ type GraphSummary {
   communityId: String
   relatedCount: Int
 }
+```
 
-type TrendSeries {
-  entityId: ID!
-  points: [TrendPoint!]!
+### Discovery / Recommendation
+
+```graphql
+input DiscoverInput {
+  query: String
+  entityIds: [ID!]
+  limit: Int = 20
+  includeExplanation: Boolean = false
+  debug: Boolean = false
+  # Optional: derived from request cookies in production; use for local testing
+  visitorId: String
+  sessionId: String
 }
 
-type TrendPoint {
-  ts: DateTime!
-  value: Float!
+type DiscoveryResult {
+  items: [RecommendedTech!]!
+  metadata: DiscoveryMetadata!
 }
 
-type RelatedTechnologyConnection {
-  items: [RelatedTechnology!]!
+type RecommendedTech {
+  technology: Technology!
+  score: Float!
+  rank: Int!
+  # reasonCodes: registry-backed taxonomy_term term_key refs (e.g., 'trending', 'popular', 'semantic_match')
+  reasonCodes: [String!]!
+  explanation: Explanation
+  # Only populated when DiscoverInput.debug = true
+  debug: RankingDebugInfo
 }
 
-type RelatedTechnology {
-  entity: Entity!
-  relationType: String!
-  strength: Float!
-}
-
-type StructuredExplanation {
+type Explanation {
   summary: String!
   bullets: [String!]!
-  evidence: [ExplanationEvidence!]!
 }
 
-type ExplanationEvidence {
-  type: String!
-  key: String!
-  value: String!
+type DiscoveryMetadata {
+  requestId: ID!
+  rankingPolicyVersion: String
+  featureSetVersion: String
+  generatedAt: String!
 }
+```
 
+### Debug Trace
+
+```graphql
 type RankingDebugInfo {
-  candidateSource: [String!]!
+  candidateSources: [String!]!
   featureValues: [FeatureValue!]!
   scoreBreakdown: [ScoreComponent!]!
 }
@@ -159,5 +140,42 @@ type ScoreComponent {
   name: String!
   weight: Float!
   contribution: Float!
+}
+```
+
+### Trend Series
+
+```graphql
+input TrendWindowInput {
+  from: String!
+  to: String!
+  granularity: String!
+}
+
+type TrendSeriesResult {
+  entityId: ID!
+  points: [TrendPoint!]!
+  schemaVersion: SchemaVersion
+}
+
+type TrendPoint {
+  ts: String!
+  value: Float!
+}
+```
+
+### Related Technologies
+
+```graphql
+type RelatedTechResult {
+  items: [RelatedTech!]!
+  schemaVersion: SchemaVersion
+}
+
+# relationType uses taxonomy_term term_key (e.g., 'depends_on', 'used_with')
+type RelatedTech {
+  technology: Technology!
+  relationType: String!
+  strength: Float!
 }
 ```

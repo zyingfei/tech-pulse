@@ -1,3 +1,50 @@
+## 10.0 Source run governance
+
+### Register source run
+`POST /internal/admin/source-runs`
+
+Request:
+```json
+{
+  "source": "github",
+  "ingestionVersion": "ingest_github_v1",
+  "startedAt": "2026-04-19T00:00:00Z",
+  "notes": "homelab_small profile"
+}
+```
+
+Response:
+```json
+{
+  "sourceRunId": "pipe_2026_04_19_001",
+  "status": "REGISTERED"
+}
+```
+
+### Register artifact
+`POST /internal/admin/artifacts`
+
+Request:
+```json
+{
+  "sourceRunId": "pipe_2026_04_19_001",
+  "layer": "raw",
+  "source": "github",
+  "uri": "data/raw/github_repos/dataset_date=2026-04-19/part-000.parquet",
+  "format": "parquet",
+  "rowCount": 1000000,
+  "checksum": "sha256:abc123...",
+  "ingestionVersion": "ingest_github_v1"
+}
+```
+
+Local file paths are acceptable for MVP. S3/object storage URIs are supported when available.
+
+### Get source run artifacts
+`GET /internal/admin/source-runs/{sourceRunId}/artifacts`
+
+---
+
 ## 10.1 Entity governance
 
 ### Publish canonical entity snapshot

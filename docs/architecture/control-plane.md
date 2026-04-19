@@ -167,6 +167,27 @@ Workflows:
 - publish version
 - services reload safely
 
+### F. Raw artifact governance
+
+Artifacts:
+- source run metadata
+- raw source artifact path
+- raw behavior event artifact path
+- source URI
+- payload format
+- ingestion version
+- row/event counts
+- content hash/checksum
+- derived snapshot lineage
+
+For MVP, raw artifacts are versioned JSONL or Parquet files under `data/raw` or local/object storage paths. The control plane tracks source runs, artifact locations, row counts, checksums, and which curated/serving snapshots were derived from them. Iceberg, Hudi, and Delta are future upgrade paths, not MVP requirements.
+
+Workflows:
+- register source run
+- register artifact with checksum and row count
+- link artifact to derived curated/serving snapshots
+- query lineage: which serving projections came from this source run?
+
 ## 6.2 Control-plane consistency model
 
 Recommended model:
@@ -177,6 +198,7 @@ Recommended model:
 Examples:
 - `active_entity_snapshot_version`
 - `active_feature_snapshot_version`
+- `active_profile_snapshot_version`
 - `active_search_index_version`
 - `active_model_version`
 - `active_ranking_policy_version`

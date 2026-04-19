@@ -70,6 +70,16 @@ input DiscoverInput {
   entityIds: [ID!]
   limit: Int = 20
   includeExplanation: Boolean = false
+  """
+  When true, populates debug: RankingDebugInfo on each RecommendedTech result.
+  """
+  debug: Boolean = false
+  """
+  Optional: pass visitor/session context for session-aware reranking.
+  In production these are derived from request cookies; use these fields for local testing.
+  """
+  visitorId: String
+  sessionId: String
 }
 
 type DiscoveryResult {
@@ -86,6 +96,27 @@ type RecommendedTech {
   """
   reasonCodes: [String!]!
   explanation: Explanation
+  """
+  Only populated when DiscoverInput.debug = true
+  """
+  debug: RankingDebugInfo
+}
+
+type RankingDebugInfo {
+  candidateSources: [String!]!
+  featureValues: [FeatureValue!]!
+  scoreBreakdown: [ScoreComponent!]!
+}
+
+type FeatureValue {
+  name: String!
+  value: Float!
+}
+
+type ScoreComponent {
+  name: String!
+  weight: Float!
+  contribution: Float!
 }
 
 type Explanation {

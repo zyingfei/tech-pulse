@@ -2,11 +2,17 @@
 
 > **Status:** Draft — Seeking Feedback
 > **Last Updated:** 2026-04-17
-> **Related:** [Technical Spec](./02_Technical_Spec.md) · [MVP Plan](./03_MVP_Bootstrap_Plan.md)
+> **Related:** [Technical Spec](./system-architecture.md) · [MVP Plan](../operations/bootstrap-plan.md)
 
 ---
 
 ## 1. Context & Problem Statement
+
+### Research Goal
+
+> Define TechPulse as a small-scale, interview-friendly version of a hyperscale recommendation platform for technical content discovery. The project should demonstrate modern recommendation-system architecture: event/lake-first data foundation, multi-stage retrieval and ranking, feedback-driven session/profile learning, and serving projections optimized for product latency.
+
+TechPulse is a **source-agnostic, adaptive technology recommendation platform**. GitHub, Hacker News, Stack Overflow, package registries, and similar sources are example inputs — not fixed product boundaries. The architecture emulates hyperscale recommender systems at MVP scale: raw source records and user behavior events are preserved first, canonical entities and features are derived next, and serving projections are kept separate from raw/curated artifacts to support low-latency recommendation serving.
 
 ### The Problem
 
@@ -126,25 +132,31 @@ The system must detect and adapt to distinct intent modes:
 
 ### In Scope (MVP)
 
-- Canonical entity catalog from curated public datasets
-- Multi-stage recommendation pipeline (candidate gen → pre-rank → fine-rank)
-- Heuristic ranking with hand-crafted features
-- GraphQL API for discovery queries
-- Web UI with search, browse, compare, and analytics event capture (bootstrapped early for fail-fast)
-- Source-backed explanation for each recommendation (structured output via Spring AI)
-- Batch ingestion pipeline for GitHub, HN, SO, package ecosystems
-- OpenAI-compatible LLM integration with throttle and usage metrics
+- Source-agnostic ingestion of public technical ecosystem signals.
+- Raw source artifact preservation before canonical normalization.
+- Canonical technology/entity catalog derived from curated public datasets.
+- Serving projections for search, vector retrieval, trend lookup, graph lookup, and recommendation ranking.
+- Multi-stage recommendation pipeline: candidate generation, deterministic ranking, diversification, and traceable reasons.
+- Minimal first-party behavior capture: search, click/view, and session identity.
+- Session-aware feedback loop where at least one behavior signal affects later recommendations.
+- GraphQL API for discovery queries.
+- Web UI with search, browse, compare, recommendation, and analytics event capture.
+- Source-backed explanations, optional and outside the ranking hot path.
+- OpenAI-compatible LLM integration for explanation (throttled, async, not in ranking path).
 
 ### Explicitly Out of Scope (MVP)
 
-- User accounts / authentication (anonymous-first)
-- Full-text search over Stack Overflow posts
-- Job posting data integration
-- Mobile-native apps
-- Multi-tenant SaaS features
-- Real-time collaborative features
-- Production-grade A/B testing infrastructure
-- Accessibility / i18n (portfolio project scope)
+- Chatbot-first recommendation experience.
+- Production lakehouse implementation (Iceberg, Hudi, Delta Lake).
+- Learned ranker or online model training in the initial deterministic MVP.
+- User accounts / authentication (anonymous-first).
+- Full-text search over Stack Overflow posts.
+- Job posting data integration.
+- Mobile-native apps.
+- Multi-tenant SaaS features.
+- Real-time collaborative features.
+- Production-grade A/B testing infrastructure.
+- Accessibility / i18n (portfolio project scope).
 
 ---
 
