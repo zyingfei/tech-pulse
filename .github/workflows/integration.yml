@@ -89,21 +89,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: repo
-      - name: Debug environment
-        working-directory: .
-        run: |
-          echo "Current user: $(whoami) (id: $(id -u))"
-          echo "PATH: $PATH"
-          echo "Tool search:"
-          for cmd in docker docker-compose nerdctl podman buildah k3s kubectl ctr; do
-            which -a $cmd || echo "$cmd not in PATH"
-          done
-          echo "Common locations check:"
-          ls -F /usr/bin/docker* /usr/local/bin/docker* /snap/bin/docker* /usr/local/bin/nerdctl* 2>/dev/null || true
-          if command -v k3s >/dev/null 2>&1; then
-            echo "k3s version:"
-            k3s --version
-          fi
       - name: Build and load frontend image
         run: ./scripts/build_and_load_frontend_k3s_image.sh
       - name: Install kubectl
