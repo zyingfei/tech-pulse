@@ -59,6 +59,34 @@ GraphQL API + UI
 feedback loop
 ```
 
+### Data Layering Model
+
+| Layer | Purpose | Schema Strictness | MVP Representation |
+|---|---|---|---|
+| Raw | Preserve original source records and user behavior events | Loose | `data/raw/<source>/...`, JSONL/Parquet, append-only event log |
+| Envelope / Bronze | Add provenance, identity, timestamps, ingestion version, payload format | Medium | metadata fields attached to raw records/events |
+| Curated / Silver | Normalize into canonical item/action/profile concepts | Stronger | `data/curated/*.parquet`, canonical entity/profile/feature snapshots |
+| Serving / Gold | Build recommendation-ready low-latency views | Strict | Postgres, pgvector, search index, Redis/session/profile projections |
+
+Raw and curated layers are data-truth layers for replay, schema evolution, and offline derivation; user-facing APIs read from serving projections.
+
+### Hyperscale-to-MVP Mapping
+
+| Hyperscale Concept | MVP Substitute |
+|---|---|
+| S3 / HDFS data lake | local filesystem, object storage path, or MinIO |
+| Iceberg / Hudi / Delta | JSONL/Parquet with versioned folders |
+| Kafka / Pulsar | Redpanda or simple append-only event log |
+| Flink / Samza | simple consumer worker / Spring Kafka consumer |
+| Feature store | Postgres tables plus Redis/Caffeine caches |
+| Vector retrieval infrastructure | Postgres + pgvector |
+| Search infrastructure | Postgres FTS or Meilisearch, depending current repo direction |
+| Learned ranker | deterministic weighted/rule ranker first |
+| Online training | session profile update first |
+| Full ML platform | debug-friendly ranking pipeline and offline evaluation later |
+
+The MVP emulates hyperscale architecture shape without implementing hyperscale infrastructure prematurely.
+
 ### Design Principles
 
 1. **Deterministic hot path** — Core ranking runs without LLM calls; results are reproducible
