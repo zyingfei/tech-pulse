@@ -20,22 +20,28 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: http
-              containerPort: 8080
+              containerPort: 8081
+              protocol: TCP
+            - name: grpc
+              containerPort: 9091
               protocol: TCP
           env:
             - name: SPRING_DATASOURCE_URL
-              value: {{ .Values.env.spring.datasource.url | quote }}
+              value: {{ .Values.postgresql.url | quote }}
             - name: SPRING_DATASOURCE_USERNAME
-              value: {{ .Values.env.spring.datasource.username | quote }}
+              value: {{ .Values.postgresql.username | quote }}
             - name: SPRING_DATASOURCE_PASSWORD
-              value: {{ .Values.env.spring.datasource.password | quote }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "entity-catalog.fullname" . }}-db
+                  key: password
           livenessProbe:
             httpGet:
-              path: /actuator/health/liveness
+              path: {{ .Values.probes.livenessPath }}
               port: http
           readinessProbe:
             httpGet:
-              path: /actuator/health/readiness
+              path: {{ .Values.probes.readinessPath }}
               port: http
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
