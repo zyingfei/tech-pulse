@@ -52,11 +52,14 @@ docs/
 
 ## Diagrams
 
-Mermaid diagrams are embedded throughout the architecture docs and render automatically on GitHub or in Markdown viewers that support Mermaid:
+Mermaid diagrams are embedded directly in the architecture docs and render automatically on GitHub or in any Mermaid-compatible Markdown viewer:
 
-- [`architecture/deployment.mermaid`](architecture/deployment.mermaid) — Infrastructure topology
-- [`architecture/seq-discoverTechnologies.mermaid`](architecture/seq-discoverTechnologies.mermaid) — Discovery API flow
-- [`architecture/seq-stream-freshness.mermaid`](architecture/seq-stream-freshness.mermaid) — Streaming pipeline
+- [High-level component diagram](architecture/system-architecture.md#21-high-level-component-diagram) — Service topology and data layer
+- [Discovery request flow](architecture/system-architecture.md#22-request-flow--discovery-query) — End-to-end GraphQL discovery sequence
+- [Batch pipeline architecture](architecture/system-architecture.md#41-batch-pipeline) — Raw → curated → serving projection flow
+- [Recommendation pipeline](architecture/system-architecture.md#35-recommendation-service) — Multi-stage candidate generation and ranking
+
+Standalone `.mermaid` files (`deployment.mermaid`, `seq-discoverTechnologies.mermaid`, `seq-stream-freshness.mermaid`) are planned for a future infrastructure pass.
 
 To view diagrams locally, use a Mermaid-compatible viewer (e.g., [Mermaid CLI](https://github.com/mermaid-js/mermaid-cli) or VS Code extension).
 

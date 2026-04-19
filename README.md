@@ -39,10 +39,7 @@ techpulse/
 │   │   ├── prd.md              # Product Requirements
 │   │   ├── system-architecture.md
 │   │   ├── data-plane.md
-│   │   ├── control-plane.md
-│   │   └── deployment.mermaid  # Infrastructure diagrams
-│   │   └── seq-discoverTechnologies.mermaid
-│   │   └── seq-stream-freshness.mermaid
+│   │   └── control-plane.md    # Diagrams embedded in docs; standalone .mermaid files planned
 │   ├── api/
 │   │   ├── public-graphql.md   # GraphQL schema
 │   │   ├── internal-grpc.md    # gRPC contracts

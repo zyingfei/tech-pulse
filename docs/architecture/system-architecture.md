@@ -18,6 +18,21 @@ This document describes the technical architecture for TechPulse — a multi-sta
 
 See [PRD §1](../architecture/prd.md) for the full product framing and source-agnostic platform rationale.
 
+### Published Pattern Mapping
+
+TechPulse design choices map to documented patterns from hyperscale recommendation systems:
+
+| Published Pattern | TechPulse Design Choice |
+|---|---|
+| **YouTube / Google**: candidate generation + ranking as separate passes | Recommendation service separates candidate providers from the deterministic ranker; gateway orchestrates, service ranks. |
+| **Meta / Facebook Feed**: inventory → signals → scoring → ranking passes with debug trace | Data plane models recommendations as a multi-pass pipeline; `RankingDebugInfo` exposes score breakdown per result. |
+| **Uber Michelangelo**: data lake + streams + feature platform feeding shared serving stores | Raw artifacts feed curated features and serving projections; control plane governs feature and model versions. |
+| **LinkedIn**: Kafka streams mirrored to offline storage; nearline serving | Redpanda/user/source events feed both hot projections (Redis) and replayable history; streaming must not mutate canonical truth. |
+| **Netflix**: online / nearline / offline personalization split | Online serving from projections, nearline session/profile updates from streaming, offline feature/profile jobs in batch. |
+| **ByteDance**: recent feedback and interaction drift matter for real-time reranking | MVP captures session behavior (search, click, view) and updates session/profile projections; online training is future scope. |
+
+MVP does not require production lakehouse infrastructure. The design is intentionally achievable with JSONL/Parquet/Postgres/pgvector/Redis/Redpanda.
+
 The system emulates hyperscale recommender architecture without requiring production lakehouse infrastructure:
 
 ```
