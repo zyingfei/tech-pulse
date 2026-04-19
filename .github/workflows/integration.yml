@@ -89,6 +89,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: repo
+      - name: Debug environment
+        working-directory: .
+        run: |
+          echo "Current user: $(whoami) (id: $(id -u))"
+          echo "PATH: $PATH"
+          echo "Docker search:"
+          ls -F /usr/bin/docker* /usr/local/bin/docker* /snap/bin/docker* 2>/dev/null || echo "No docker found in common paths"
+          which -a docker || echo "docker not in PATH"
+          # Check for docker-compose as well
+          which -a docker-compose || echo "docker-compose not in PATH"
       - name: Build and load frontend image
         run: ./scripts/build_and_load_frontend_k3s_image.sh
       - name: Install kubectl
