@@ -104,6 +104,8 @@ graph TB
 
     subgraph "Offline Pipeline"
         BATCH["Batch Ingestion<br/>Python + Polars/DuckDB"]
+        RAW["Raw Artifacts + Event Log<br/>data/raw/ (JSONL/Parquet)"]
+        CURATED["Curated Datasets<br/>data/curated/ (Parquet)"]
         TRAIN["Model Training<br/>XGBoost/LightGBM"]
         EVAL["Evaluation<br/>Worker"]
     end
@@ -129,7 +131,10 @@ graph TB
     STREAM --> REDIS
     RP --> STREAM
 
-    BATCH --> PG
+    BATCH --> RAW
+    RAW --> CURATED
+    CURATED --> PG
+    CURATED --> TRAIN
     TRAIN --> PG
     EVAL --> PG
 ```
@@ -202,14 +207,15 @@ sequenceDiagram
 **Schema — Core Entity:**
 
 ```sql
+-- type_key and maturity_key reference taxonomy_term(term_key); no hard-coded product enums.
 CREATE TABLE technology (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     canonical_name  TEXT NOT NULL UNIQUE,
     display_name    TEXT NOT NULL,
     description     TEXT,
     category_id     UUID REFERENCES category(id),
-    type            TEXT CHECK (type IN ('language','framework','tool','database','platform','library','protocol')),
-    maturity_band   TEXT CHECK (maturity_band IN ('emerging','growing','mature','declining')),
+    type_key        TEXT REFERENCES taxonomy_term(term_key),
+    maturity_key    TEXT REFERENCES taxonomy_term(term_key),
     first_seen      DATE,
     created_at      TIMESTAMPTZ DEFAULT now(),
     updated_at      TIMESTAMPTZ DEFAULT now()

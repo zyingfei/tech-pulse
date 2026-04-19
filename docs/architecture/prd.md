@@ -2,7 +2,7 @@
 
 > **Status:** Draft — Seeking Feedback
 > **Last Updated:** 2026-04-17
-> **Related:** [Technical Spec](./02_Technical_Spec.md) · [MVP Plan](./03_MVP_Bootstrap_Plan.md)
+> **Related:** [Technical Spec](./system-architecture.md) · [MVP Plan](../operations/bootstrap-plan.md)
 
 ---
 
