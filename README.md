@@ -61,42 +61,35 @@ techpulse/
 └── data/                       # Data seeds & snapshots
 ```
 
-## Quick Start
+## 🛠️ Execution Pathways
 
-### 1. Environment Setup
+TechPulse follows a three-path execution model to ensure consistency across local development, validation, and integration. For technical details, see the [Environment Documentation](docs/operations/environments.md).
 
-To begin developing, run the idempotent setup script to automatically provision OpenJDK 25, OrbStack, Node.js, Python 3.11, and `uv`:
-
+### 1. Local Development (Workstation)
+Uses Docker Compose for a fully self-contained experience.
 ```bash
-# Verify and install dependencies
+# Setup workstation (JDK 25, Docker, Python, etc.)
 ./scripts/setup.sh
-```
 
-### 2. Local Usage
-
-Once configured, use the unified `Makefile` logic to bootstrap and interact with the cluster securely:
-
-```bash
-# Start infrastructure (Postgres, Redis, Meilisearch, Redpanda)
+# Start backing services (Postgres, Redpanda, Redis)
 make infra
 
-# Start all services
+# Start application services
 make dev
 
-# Run batch pipeline
-make pipeline
-
-# Open UI
-open http://localhost:5173
+# Run integration/smoke checks
+make smoke
 ```
 
-### 3. Self-Hosted CI/CD
+### 2. Pull Request Validation (CI)
+Automated validation for all contributors.
+- **Trigger:** Pull Request to `main`.
+- **Action:** Build and Test on standard GitHub runners via [`.github/workflows/pull_request.yml`](.github/workflows/pull_request.yml).
 
-Pushes to `main` trigger [`.github/workflows/pve_cicd.yml`](.github/workflows/pve_cicd.yml) on the self-hosted PVE runner. The workflow:
-
-- builds the JVM modules with `make build` (`./gradlew assemble`)
-- runs the batch ETL smoke pipeline with `make pipeline` in CI through a Prefect flow, reusing persistent caches under `~/.cache/techpulse`, `~/.cache/uv`, and HuggingFace cache directories
-- applies the K3s bootstrap manifests with `make deploy` when a kubeconfig is present, or renders them with `kubectl kustomize` in CI when the runner does not have cluster access
+### 3. Non-Local Integration (Deployment)
+The production-aligned execution path on self-hosted resources.
+- **Trigger:** Push to `main` or manual dispatch.
+- **Action:** Full build -> Ingestion -> Cluster deployment via [`.github/workflows/integration.yml`](.github/workflows/integration.yml).
 
 If `HF_TOKEN` is not configured, the pipeline script skips the HuggingFace-backed sources and still processes the public HTTP-backed ingests.
 Set `PIPELINE_SKIP_GH_ARCHIVE=1` and `PIPELINE_SKIP_HF=1` to force the fast CI-friendly pipeline path locally as well.
