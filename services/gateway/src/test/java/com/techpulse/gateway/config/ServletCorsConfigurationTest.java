@@ -19,7 +19,10 @@ import org.springframework.http.ResponseEntity;
 @SpringBootTest(
     classes = Application.class,
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = "grpc.server.port=0")
+    properties = {
+      "grpc.server.port=0",
+      "techpulse.frontend.allowed-origin-patterns=http://localhost:*,http://127.0.0.1:*,http://test-env.example:*"
+    })
 class ServletCorsConfigurationTest {
 
   @LocalServerPort private int port;
@@ -43,6 +46,26 @@ class ServletCorsConfigurationTest {
 
     assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
     assertThat(response.getHeaders().getAccessControlAllowOrigin()).isEqualTo("http://localhost:5173");
+    assertThat(response.getHeaders().getAccessControlAllowCredentials()).isTrue();
+    assertThat(response.getHeaders().getFirst(HttpHeaders.VARY)).contains("Origin");
+  }
+
+  @Test
+  void graphqlPreflightAllowsConfiguredTestEnvOrigin() {
+    HttpHeaders headers = new HttpHeaders();
+    headers.setOrigin("http://test-env.example:4173");
+    headers.add(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST");
+
+    ResponseEntity<String> response =
+        restTemplate.exchange(
+            URI.create("http://localhost:" + port + "/graphql"),
+            HttpMethod.OPTIONS,
+            new HttpEntity<>(headers),
+            String.class);
+
+    assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
+    assertThat(response.getHeaders().getAccessControlAllowOrigin())
+        .isEqualTo("http://test-env.example:4173");
     assertThat(response.getHeaders().getAccessControlAllowCredentials()).isTrue();
     assertThat(response.getHeaders().getFirst(HttpHeaders.VARY)).contains("Origin");
   }
