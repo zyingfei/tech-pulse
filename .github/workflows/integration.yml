@@ -82,6 +82,8 @@ jobs:
     defaults:
       run:
         working-directory: repo
+    env:
+      KUBECONFIG: /etc/rancher/k3s/k3s.yaml
     steps:
       - name: Harden runner workspace
         working-directory: .
