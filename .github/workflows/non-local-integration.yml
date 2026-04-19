@@ -50,6 +50,7 @@ jobs:
     env:
       TEST_ENV_HOST: ${{ vars.TEST_ENV_HOST || 'localhost' }}
       TEST_ENV_USER: ${{ vars.TEST_ENV_USER || 'ubuntu' }}
+      FRONTEND_PORT: ${{ inputs.deploy && '4173' || '4174' }}
     steps:
       - name: Harden runner workspace
         working-directory: .
@@ -131,18 +132,20 @@ jobs:
         if: ${{ inputs.run_smoke }}
         run: |
           smoke_host="${TEST_ENV_HOST:-localhost}"
-          curl -fsS "http://${smoke_host}:4173/healthz"
+          frontend_port="${FRONTEND_PORT:-4173}"
+          curl -fsS "http://${smoke_host}:${frontend_port}/healthz"
           curl -fsS "http://${smoke_host}:8080/actuator/health" | grep -q '"status":"UP"'
 
       - name: Run browser shell query checks
         if: ${{ inputs.run_e2e }}
         run: |
           smoke_host="${TEST_ENV_HOST:-localhost}"
+          frontend_port="${FRONTEND_PORT:-4173}"
           response="$(
             curl -fsS \
               -H 'Content-Type: application/json' \
               -d '{"query":"query { searchTechnologies(query: \"kubernetes\") { totalCount items { technology { canonicalName aliases maturity } } } }"}' \
-              "http://${smoke_host}:4173/graphql"
+              "http://${smoke_host}:${frontend_port}/graphql"
           )"
           python3 - "$response" <<'PY'
           import json
