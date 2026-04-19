@@ -2,39 +2,91 @@ syntax = "proto3";
 
 package techpulse.streaming;
 
+import "google/protobuf/timestamp.proto";
+import "techpulse/common.proto";
+
 option java_multiple_files = true;
 option java_package = "com.techpulse.proto.streaming";
 option java_outer_classname = "StreamingProto";
 
+// Streaming signal service is event-driven first. This gRPC surface is an
+// ops/debug facade — never a read-path dependency for user-facing queries.
 service StreamingSignalService {
   // Internal operational controls — not part of the product event intake path.
   rpc GetConsumerStatus(GetConsumerStatusRequest) returns (GetConsumerStatusResponse);
+  rpc ListConsumers(ListConsumersRequest) returns (ListConsumersResponse);
   rpc ReplayTopicWindow(ReplayTopicWindowRequest) returns (ReplayTopicWindowResponse);
+  rpc GetReplayJobStatus(GetReplayJobStatusRequest) returns (GetReplayJobStatusResponse);
 
   // Product feedback input — appends first-party behavior events from the gateway/frontend analytics path.
   // Must not mutate canonical entity truth directly.
   rpc RecordUserEvent(RecordUserEventRequest) returns (RecordUserEventResponse);
 }
 
+message ConsumerStatus {
+  string consumer_id = 1;
+  string consumer_group = 2;
+  string topic = 3;
+  // Status key (opaque): "running" | "paused" | "error" | "stopped".
+  string status_key = 4;
+  int64 lag = 5;
+  int64 messages_processed = 6;
+  google.protobuf.Timestamp last_committed_at = 7;
+}
+
 message GetConsumerStatusRequest {
   string consumer_id = 1;
+  string consumer_group = 2;
+  techpulse.common.RequestContext context = 10;
 }
 
 message GetConsumerStatusResponse {
-  string status = 1;
-  int64 lag = 2;
-  int64 messages_processed = 3;
+  ConsumerStatus status = 1;
+  techpulse.common.ResponseMetadata metadata = 10;
+}
+
+message ListConsumersRequest {
+  string topic_filter = 1;
+  techpulse.common.PageRequest page = 2;
+  techpulse.common.RequestContext context = 10;
+}
+
+message ListConsumersResponse {
+  repeated ConsumerStatus consumers = 1;
+  techpulse.common.PageResponse page = 2;
+  techpulse.common.ResponseMetadata metadata = 10;
 }
 
 message ReplayTopicWindowRequest {
   string topic = 1;
-  string start_timestamp = 2;
-  string end_timestamp = 3;
+  google.protobuf.Timestamp start_at = 4;
+  google.protobuf.Timestamp end_at = 5;
+  string target_consumer_group = 6;
+  techpulse.common.RequestContext context = 10;
+
+  // Deprecated: string timestamps replaced by start_at/end_at.
+  string start_timestamp = 2 [deprecated = true];
+  string end_timestamp = 3 [deprecated = true];
 }
 
 message ReplayTopicWindowResponse {
   string job_id = 1;
-  string status = 2;
+  string status_key = 2;
+  techpulse.common.ResponseMetadata metadata = 10;
+}
+
+message GetReplayJobStatusRequest {
+  string job_id = 1;
+  techpulse.common.RequestContext context = 10;
+}
+
+message GetReplayJobStatusResponse {
+  string job_id = 1;
+  string status_key = 2;
+  int64 records_replayed = 3;
+  google.protobuf.Timestamp started_at = 4;
+  google.protobuf.Timestamp completed_at = 5;
+  techpulse.common.ResponseMetadata metadata = 10;
 }
 
 message RecordUserEventRequest {

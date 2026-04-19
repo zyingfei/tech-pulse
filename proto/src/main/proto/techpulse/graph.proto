@@ -2,12 +2,15 @@ syntax = "proto3";
 
 package techpulse.graph;
 
+import "techpulse/common.proto";
 import "techpulse/registry.proto";
 
 option java_multiple_files = true;
 option java_package = "com.techpulse.proto.graph";
 option java_outer_classname = "GraphProto";
 
+// Graph adjacency + centrality reads. Relation values are registry-backed;
+// raw relation strings are deprecated.
 service GraphService {
   rpc GetRelatedTechnologies(GetRelatedTechnologiesRequest) returns (GetRelatedTechnologiesResponse);
   rpc GetGraphSummary(GetGraphSummaryRequest) returns (GetGraphSummaryResponse);
@@ -16,40 +19,55 @@ service GraphService {
 
 message Adjacency {
   string to_entity_id = 1;
-  string relation_type = 2; // e.g., "depends_on", "used_with", "alternative_to"
-  float weight = 3;
   techpulse.registry.RelationRef relation_ref = 4;
+  float weight = 3;
+
+  // Deprecated: replaced by relation_ref.
+  string relation_type = 2 [deprecated = true];
 }
 
 message GraphSummary {
   string entity_id = 1;
   repeated Adjacency adjacent_entities = 2;
   float centrality_score = 3;
+  float pagerank = 4;
+  float bridge_score = 5;
+  string community_id = 6;
+  int32 related_count = 7;
 }
 
 message GetRelatedTechnologiesRequest {
   string entity_id = 1;
   int32 limit = 2;
-  repeated string relation_types = 3;
   repeated techpulse.registry.RelationRef relation_refs = 4;
+  techpulse.common.RequestContext context = 10;
+
+  // Deprecated: replaced by relation_refs.
+  repeated string relation_types = 3 [deprecated = true];
 }
 
 message GetRelatedTechnologiesResponse {
   repeated Adjacency related = 1;
+  techpulse.common.ResponseMetadata metadata = 10;
 }
 
 message GetGraphSummaryRequest {
   string entity_id = 1;
+  techpulse.common.RequestContext context = 10;
 }
 
 message GetGraphSummaryResponse {
   GraphSummary summary = 1;
+  techpulse.common.ResponseMetadata metadata = 10;
 }
 
 message BatchGetGraphSummaryRequest {
   repeated string entity_ids = 1;
+  techpulse.common.RequestContext context = 10;
 }
 
 message BatchGetGraphSummaryResponse {
   repeated GraphSummary summaries = 1;
+  repeated string missing_ids = 2;
+  techpulse.common.ResponseMetadata metadata = 10;
 }

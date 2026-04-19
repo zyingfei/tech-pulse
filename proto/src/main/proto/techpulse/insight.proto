@@ -2,31 +2,92 @@ syntax = "proto3";
 
 package techpulse.insight;
 
+import "techpulse/common.proto";
 import "techpulse/registry.proto";
 
 option java_multiple_files = true;
 option java_package = "com.techpulse.proto.insight";
 option java_outer_classname = "InsightProto";
 
+// Insight owns evidence-backed explanation. Requests MUST carry already-
+// selected entity IDs and evidence context — Insight MUST NOT request a
+// re-ranking.
 service InsightService {
   rpc ExplainRecommendation(ExplainRecommendationRequest) returns (ExplainRecommendationResponse);
+  rpc BatchExplainRecommendation(BatchExplainRecommendationRequest) returns (BatchExplainRecommendationResponse);
+
+  // Moved from RecommendationService. Produces a per-entity explanation of the
+  // ranking decision (feature attribution + reason).
+  rpc ExplainRanking(ExplainRankingRequest) returns (ExplainRankingResponse);
+}
+
+message StructuredExplanation {
+  string summary = 1;
+  repeated string bullets = 2;
+  repeated ExplanationEvidence evidence = 3;
+  techpulse.registry.ReasonRef primary_reason_ref = 4;
+  repeated techpulse.registry.ReasonRef supporting_reason_refs = 5;
+}
+
+message ExplanationEvidence {
+  // Evidence class (opaque key, e.g., "trend_spike", "ecosystem_dep").
+  string type_key = 1;
+  string key = 2;
+  string value = 3;
+  // Optional URL back to the source signal.
+  string source_url = 4;
 }
 
 message ExplainRecommendationRequest {
   string entity_id = 1;
-  string visitor_id = 2;
   string context = 3;
-  techpulse.registry.ReasonRef reason_ref = 4;
+
+  // Caller-supplied evidence ledger. Insight MUST NOT mutate ranking based
+  // on these — they are for explanation generation only.
+  repeated string evidence_entity_ids = 8;
   repeated techpulse.registry.ReasonRef evidence_reason_refs = 5;
+
+  techpulse.registry.ReasonRef reason_ref = 4;
   techpulse.registry.PolicyRef ranking_policy_ref = 6;
   techpulse.registry.ModelRef model_ref = 7;
+
+  techpulse.common.RequestContext request_context = 10;
+
+  // Deprecated: use request_context.visitor_id.
+  string visitor_id = 2 [deprecated = true];
 }
 
 message ExplainRecommendationResponse {
-  string explanation = 1;
-  map<string, string> metadata = 2;
-  techpulse.registry.ReasonRef primary_reason_ref = 3;
-  repeated techpulse.registry.ReasonRef supporting_reason_refs = 4;
+  StructuredExplanation explanation = 3;
+  map<string, string> metadata_tags = 2;
+
+  // Deprecated: replaced by StructuredExplanation.summary.
+  string explanation_text = 1 [deprecated = true];
+
+  techpulse.common.ResponseMetadata metadata = 10;
+}
+
+message BatchExplainRecommendationRequest {
+  repeated ExplainRecommendationRequest items = 1;
+  techpulse.common.RequestContext request_context = 10;
+}
+
+message BatchExplainRecommendationResponse {
+  // Keyed by entity_id.
+  map<string, StructuredExplanation> explanations = 1;
+  techpulse.common.ResponseMetadata metadata = 10;
+}
+
+message ExplainRankingRequest {
+  string entity_id = 1;
+  techpulse.registry.ReasonRef reason_ref = 4;
   techpulse.registry.PolicyRef ranking_policy_ref = 5;
   techpulse.registry.ModelRef model_ref = 6;
+  techpulse.common.RequestContext request_context = 10;
+}
+
+message ExplainRankingResponse {
+  StructuredExplanation explanation = 1;
+  repeated string evidence_ids = 2;
+  techpulse.common.ResponseMetadata metadata = 10;
 }

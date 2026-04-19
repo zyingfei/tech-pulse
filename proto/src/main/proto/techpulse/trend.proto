@@ -2,68 +2,145 @@ syntax = "proto3";
 
 package techpulse.trend;
 
+import "google/protobuf/timestamp.proto";
+import "techpulse/common.proto";
+import "techpulse/registry.proto";
+
 option java_multiple_files = true;
 option java_package = "com.techpulse.proto.trend";
 option java_outer_classname = "TrendProto";
 
+// Trend service separates two concerns:
+//   * durable summaries / series: Postgres-backed, versioned by feature/policy
+//   * freshness / hot counters:   Redis-backed, low-latency, eventually consistent
 service TrendService {
   rpc GetTrendSummary(GetTrendSummaryRequest) returns (GetTrendSummaryResponse);
   rpc BatchGetTrendSummary(BatchGetTrendSummaryRequest) returns (BatchGetTrendSummaryResponse);
   rpc GetTrendSeries(GetTrendSeriesRequest) returns (GetTrendSeriesResponse);
+  rpc BatchGetTrendSeries(BatchGetTrendSeriesRequest) returns (BatchGetTrendSeriesResponse);
   rpc GetFreshnessSignals(GetFreshnessSignalsRequest) returns (GetFreshnessSignalsResponse);
+  rpc BatchGetFreshnessSignals(BatchGetFreshnessSignalsRequest) returns (BatchGetFreshnessSignalsResponse);
 }
 
+// Postgres-backed durable summary. Scored under a specific feature set and
+// ranking policy version — both echoed so callers can audit reads.
 message TrendSummary {
   string entity_id = 1;
   float growth_score = 2;
   float momentum_score = 3;
   float breakout_score = 4;
-  string timestamp = 5;
+  float freshness_score = 6;
+  float discussion_velocity = 7;
+  google.protobuf.Timestamp generated_at = 8;
+
+  techpulse.registry.FeatureRef feature_set_ref = 10;
+  techpulse.registry.PolicyRef scoring_policy_ref = 11;
+  techpulse.registry.ModelRef model_ref = 12;
+
+  // Deprecated: string timestamp replaced by generated_at.
+  string timestamp = 5 [deprecated = true];
 }
 
 message TrendDataPoint {
-  string timestamp = 1;
+  google.protobuf.Timestamp ts = 1;
   float value = 2;
-  string metric_type = 3;
+  // Opaque metric key (e.g., "commits", "mentions"). Registry-governed.
+  string metric_key = 4;
+
+  // Deprecated: string timestamp/metric replaced by ts/metric_key.
+  string timestamp = 5 [deprecated = true];
+  string metric_type = 3 [deprecated = true];
 }
 
+// Redis-backed freshness counter. Not versioned by policy — strictly a
+// rolling-window view of recent events.
 message FreshnessSignal {
   string entity_id = 1;
   int32 recent_mentions = 2;
   int32 recent_commits = 3;
-  string last_updated = 4;
+  int32 recent_stars = 5;
+  google.protobuf.Timestamp last_updated_at = 6;
+  // Window length in seconds over which counters are computed.
+  int32 window_seconds = 7;
+
+  // Deprecated.
+  string last_updated = 4 [deprecated = true];
 }
 
 message GetTrendSummaryRequest {
   string entity_id = 1;
+  techpulse.common.RequestContext context = 10;
 }
 
 message GetTrendSummaryResponse {
   TrendSummary summary = 1;
+  techpulse.common.ResponseMetadata metadata = 10;
 }
 
 message BatchGetTrendSummaryRequest {
   repeated string entity_ids = 1;
+  techpulse.common.RequestContext context = 10;
 }
 
 message BatchGetTrendSummaryResponse {
   repeated TrendSummary summaries = 1;
+  repeated string missing_ids = 2;
+  techpulse.common.ResponseMetadata metadata = 10;
 }
 
 message GetTrendSeriesRequest {
   string entity_id = 1;
-  string start_date = 2;
-  string end_date = 3;
+  google.protobuf.Timestamp start_at = 4;
+  google.protobuf.Timestamp end_at = 5;
+  // Opaque granularity key (e.g., "hour", "day", "week"). Registry-governed.
+  string granularity_key = 6;
+  repeated string metric_keys = 7;
+  techpulse.common.RequestContext context = 10;
+
+  // Deprecated: string dates replaced by start_at/end_at.
+  string start_date = 2 [deprecated = true];
+  string end_date = 3 [deprecated = true];
 }
 
 message GetTrendSeriesResponse {
   repeated TrendDataPoint series = 1;
+  techpulse.common.ResponseMetadata metadata = 10;
+}
+
+message BatchGetTrendSeriesRequest {
+  repeated string entity_ids = 1;
+  google.protobuf.Timestamp start_at = 2;
+  google.protobuf.Timestamp end_at = 3;
+  string granularity_key = 4;
+  techpulse.common.RequestContext context = 10;
+}
+
+message BatchGetTrendSeriesResponse {
+  map<string, TrendSeries> series_by_entity = 1;
+  techpulse.common.ResponseMetadata metadata = 10;
+}
+
+message TrendSeries {
+  repeated TrendDataPoint points = 1;
 }
 
 message GetFreshnessSignalsRequest {
   string entity_id = 1;
+  techpulse.common.RequestContext context = 10;
 }
 
 message GetFreshnessSignalsResponse {
   FreshnessSignal signal = 1;
+  techpulse.common.ResponseMetadata metadata = 10;
+}
+
+message BatchGetFreshnessSignalsRequest {
+  repeated string entity_ids = 1;
+  techpulse.common.RequestContext context = 10;
+}
+
+message BatchGetFreshnessSignalsResponse {
+  repeated FreshnessSignal signals = 1;
+  repeated string missing_ids = 2;
+  techpulse.common.ResponseMetadata metadata = 10;
 }

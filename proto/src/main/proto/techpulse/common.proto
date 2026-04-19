@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package techpulse.common;
+
+import "google/protobuf/timestamp.proto";
+import "techpulse/registry.proto";
+
+option java_multiple_files = true;
+option java_package = "com.techpulse.proto.common";
+option java_outer_classname = "CommonProto";
+
+// Shared request context: every caller-visible RPC should carry one of these.
+// Keeps visitor/session/request identity + active control-plane pointers out of
+// per-service custom fields. Control-plane refs are optional — when unset, the
+// callee resolves the active pointer itself.
+message RequestContext {
+  string request_id = 1;
+  string visitor_id = 2;
+  string session_id = 3;
+
+  // Active pointers for the data-plane read. Optional on request; the
+  // response metadata must echo the pointers actually used.
+  techpulse.registry.PolicyRef ranking_policy_ref = 10;
+  techpulse.registry.FeatureRef feature_set_ref = 11;
+  techpulse.registry.ModelRef model_ref = 12;
+  techpulse.registry.TaxonomyRef taxonomy_version_ref = 13;
+
+  // Debug/observability flags. Not a product surface.
+  bool debug = 20;
+}
+
+// Every read-path response should attach one of these so the caller can
+// verify what the data plane actually served.
+message ResponseMetadata {
+  string request_id = 1;
+  google.protobuf.Timestamp generated_at = 2;
+  techpulse.registry.PolicyRef ranking_policy_ref = 10;
+  techpulse.registry.FeatureRef feature_set_ref = 11;
+  techpulse.registry.ModelRef model_ref = 12;
+  techpulse.registry.TaxonomyRef taxonomy_version_ref = 13;
+  techpulse.registry.TaxonomyRef entity_snapshot_ref = 14;
+  techpulse.registry.TaxonomyRef search_index_ref = 15;
+}
+
+// Cursor-based pagination. Offset pagination is intentionally not supported.
+message PageRequest {
+  int32 page_size = 1;
+  string page_token = 2;
+}
+
+message PageResponse {
+  string next_page_token = 1;
+  int32 total_count = 2; // optional; -1 when unknown
+}
+
+// Coarse error categorization for internal RPCs. Transport-level status
+// codes still apply — this enum is a hint for client-side fallback logic.
+enum ErrorCategory {
+  ERROR_CATEGORY_UNSPECIFIED = 0;
+  ERROR_CATEGORY_NOT_FOUND = 1;
+  ERROR_CATEGORY_INVALID_ARGUMENT = 2;
+  ERROR_CATEGORY_UNAVAILABLE = 3;
+  ERROR_CATEGORY_INTERNAL = 4;
+  ERROR_CATEGORY_DEADLINE = 5;
+}

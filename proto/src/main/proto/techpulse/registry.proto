@@ -6,6 +6,14 @@ option java_multiple_files = true;
 option java_package = "com.techpulse.proto.registry";
 option java_outer_classname = "RegistryProto";
 
+// Opaque, versioned refs into the control-plane registry. Every *Ref has the
+// same shape (key + version_id) so callers can round-trip a ref as a pair of
+// strings without caring what kind of artifact it points at.
+//
+// The `key` is the stable, human-readable identifier (e.g., "languages",
+// "trending", "commits_per_day"). The `version_id` pins a specific revision
+// — when empty, the callee resolves the active version via the control plane.
+
 message TaxonomyRef {
   string key = 1;
   string version_id = 2;
