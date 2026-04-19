@@ -1,3 +1,5 @@
+> Source date: 2026-04-19
+
 # TechPulse — Control Plane, Data Plane, and Refined API Spec
 
 ## 1. Purpose
