@@ -18,10 +18,16 @@ jobs:
     name: Build check
     runs-on: self-hosted
     environment: Default
+    defaults:
+      run:
+        working-directory: repo
     steps:
+      - name: Clean stale repo
+        working-directory: .
+        run: sudo rm -rf "${{ github.workspace }}/repo" || true
       - uses: actions/checkout@v4
         with:
-          clean: false
+          path: repo
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -36,10 +42,16 @@ jobs:
     environment: Default
     needs:
       - verify
+    defaults:
+      run:
+        working-directory: repo
     steps:
+      - name: Clean stale repo
+        working-directory: .
+        run: sudo rm -rf "${{ github.workspace }}/repo" || true
       - uses: actions/checkout@v4
         with:
-          clean: false
+          path: repo
       - name: Install uv
         uses: astral-sh/setup-uv@v7
       - name: Run batch pipeline
@@ -56,7 +68,7 @@ jobs:
         if: success()
         with:
           name: techpulse-parquet-snapshots
-          path: data/*.parquet
+          path: repo/data/*.parquet
           retention-days: 7
           if-no-files-found: warn
 
@@ -65,12 +77,18 @@ jobs:
     runs-on: self-hosted
     environment: Default
     needs:
-      - ingest
+      - verify
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    defaults:
+      run:
+        working-directory: repo
     steps:
+      - name: Clean stale repo
+        working-directory: .
+        run: sudo rm -rf "${{ github.workspace }}/repo" || true
       - uses: actions/checkout@v4
         with:
-          clean: false
+          path: repo
       - name: Build and load frontend image
         run: ./scripts/build_and_load_frontend_k3s_image.sh
       - name: Install kubectl
@@ -80,10 +98,13 @@ jobs:
       - name: Apply K3s manifests
         run: make deploy
       - name: Restart frontend rollout
+        working-directory: .
         run: kubectl -n techpulse rollout restart deployment/frontend
       - name: Wait for frontend rollout
+        working-directory: .
         run: kubectl -n techpulse rollout status deployment/frontend --timeout=180s
       - name: Smoke the frontend shell
+        working-directory: .
         run: |
           curl -fsS http://127.0.0.1:4173/healthz
           curl -fsS http://127.0.0.1:4173 >/dev/null
