@@ -1,0 +1,28 @@
+replicaCount: 1
+
+image:
+  repository: techpulse/entity-catalog
+  pullPolicy: IfNotPresent
+  tag: "latest"
+
+service:
+  type: ClusterIP
+  port: 8080
+
+ingress:
+  enabled: false
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 512Mi
+  requests:
+    cpu: 100m
+    memory: 256Mi
+
+env:
+  spring:
+    datasource:
+      url: "jdbc:postgresql://postgres:5432/techpulse"
+      username: "techpulse"
+      password: "techpulse"
