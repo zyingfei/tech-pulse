@@ -82,50 +82,34 @@ else
     SUCCESS "uv is already installed ($(uv --version))."
 fi
 
-# 4. OpenJDK 25
+# 4. OpenJDK 21
 JAVA_VERSION_CHECK=$(java -version 2>&1 | awk -F '"' '/version/ {print $2}' || true)
-if [[ "$JAVA_VERSION_CHECK" == *"25"* ]]; then
-    SUCCESS "OpenJDK 25 is already installed."
+if [[ "$JAVA_VERSION_CHECK" == 21* ]]; then
+    SUCCESS "OpenJDK 21 is already installed."
 else
-    INFO "Downloading and installing OpenJDK 25 JVM..."
-    # The URL changes occasionally. As of Early Access builds for JDK 25:
+    INFO "Installing OpenJDK 21 JVM..."
     if [ "$OS" = "Darwin" ]; then
-        if [ "$ARCH" = "arm64" ]; then
-            JDK_URL="https://download.java.net/java/early_access/jdk25/9/GPL/openjdk-25-ea+9_macos-aarch64_bin.tar.gz"
-        else
-            JDK_URL="https://download.java.net/java/early_access/jdk25/9/GPL/openjdk-25-ea+9_macos-x64_bin.tar.gz"
-        fi
-        
-        TMP_DIR=$(mktemp -d)
-        curl -L $JDK_URL -o "$TMP_DIR/jdk25.tar.gz"
-        tar -xzf "$TMP_DIR/jdk25.tar.gz" -C "$TMP_DIR"
-        
-        INFO "Symlinking OpenJDK 25 to /Library/Java/JavaVirtualMachines/..."
-        sudo mv "$TMP_DIR/jdk-25.jdk" /Library/Java/JavaVirtualMachines/ || true
-        rm -rf "$TMP_DIR"
-        
+        brew install openjdk@21
+        OPENJDK_PREFIX="$(brew --prefix openjdk@21)"
+        INFO "Symlinking OpenJDK 21 to /Library/Java/JavaVirtualMachines/..."
+        sudo ln -sfn "$OPENJDK_PREFIX/libexec/openjdk.jdk" /Library/Java/JavaVirtualMachines/openjdk-21.jdk
+        export JAVA_HOME=$(/usr/libexec/java_home -v 21)
+        export PATH="$JAVA_HOME/bin:$PATH"
     elif [ "$OS" = "Linux" ]; then
-        if [ "$ARCH" = "aarch64" ]; then
-            JDK_URL="https://download.java.net/java/early_access/jdk25/9/GPL/openjdk-25-ea+9_linux-aarch64_bin.tar.gz"
-        else
-            JDK_URL="https://download.java.net/java/early_access/jdk25/9/GPL/openjdk-25-ea+9_linux-x64_bin.tar.gz"
-        fi
-        
-        TMP_DIR=$(mktemp -d)
-        curl -L $JDK_URL -o "$TMP_DIR/jdk25.tar.gz"
-        tar -xzf "$TMP_DIR/jdk25.tar.gz" -C "$TMP_DIR"
-        
-        INFO "Symlinking OpenJDK 25 to /opt/jdk-25..."
-        sudo mv "$TMP_DIR/jdk-25" /opt/ || true
-        echo "export JAVA_HOME=/opt/jdk-25" >> ~/.bashrc
-        echo "export PATH=\$JAVA_HOME/bin:\$PATH" >> ~/.bashrc
-        rm -rf "$TMP_DIR"
+        sudo apt-get update
+        sudo apt-get install -y openjdk-21-jdk
+        export JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
+        export PATH="$JAVA_HOME/bin:$PATH"
     fi
-    SUCCESS "OpenJDK 25 installed."
+    SUCCESS "OpenJDK 21 installed."
 fi
 
 INFO "Validating critical paths..."
-echo "JAVA_HOME: $(/usr/libexec/java_home -v 25 2>/dev/null || echo '/opt/jdk-25')"
+if [ "$OS" = "Darwin" ]; then
+    echo "JAVA_HOME: $(/usr/libexec/java_home -v 21 2>/dev/null || echo '/Library/Java/JavaVirtualMachines/openjdk-21.jdk/Contents/Home')"
+else
+    echo "JAVA_HOME: ${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")}"
+fi
 echo "Docker: $(docker --version)"
 echo "Node: $(node -v)"
 echo "Python: $(python3 --version)"

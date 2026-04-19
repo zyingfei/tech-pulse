@@ -2,6 +2,7 @@ package com.techpulse.entity.catalog.grpc;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.techpulse.entity.catalog.repository.SeedCatalogRepository;
 import com.techpulse.proto.catalog.Entity;
 import com.techpulse.proto.catalog.ResolveAliasRequest;
 import com.techpulse.proto.catalog.ResolveAliasResponse;
@@ -12,7 +13,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class CatalogServiceImplTest {
-  private final CatalogServiceImpl service = new CatalogServiceImpl();
+  private final CatalogServiceImpl service = new CatalogServiceImpl(new SeedCatalogRepository());
 
   @Test
   void searchEntitiesReturnsExactlyKubernetesForKubernetesQuery() {
@@ -26,7 +27,7 @@ class CatalogServiceImplTest {
     Entity entity = observer.value.get().getResults(0);
     assertThat(entity.getId()).isEqualTo("kubernetes");
     assertThat(entity.getCanonicalName()).isEqualTo("Kubernetes");
-    assertThat(entity.getAliasesList()).containsExactly("k8s", "kubernetes");
+    assertThat(entity.getAliasesList()).containsExactly("k8s");
     assertThat(entity.getMaturity()).isEqualTo("mature");
     assertThat(observer.value.get().getTotalCount()).isEqualTo(1);
   }

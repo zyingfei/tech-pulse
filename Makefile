@@ -19,7 +19,7 @@ else
     DC := DOCKER_HOST="ssh://$(TEST_ENV_USER)@$(TEST_ENV_HOST)" docker compose
 endif
 
-.PHONY: help infra dev clean build test fmt pipeline deploy smoke
+.PHONY: help infra dev clean build test fmt pipeline seed-postgres load-postgres deploy smoke
 
 help: ## Show this help message
 	@echo "TechPulse Make Commands"
@@ -58,6 +58,11 @@ fmt: ## Format codebase
 
 pipeline: ## Run the batch ETL pipeline
 	./scripts/run_pipeline.sh
+
+seed-postgres: ## Seed local Postgres from Parquet snapshots
+	cd pipeline && uv run --frozen python src/load_postgres.py
+
+load-postgres: seed-postgres ## Backwards-compatible alias for seeding local Postgres
 
 deploy: ## Apply the K3s bootstrap manifests
 	./scripts/deploy_k3s.sh

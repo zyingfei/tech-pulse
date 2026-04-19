@@ -13,7 +13,9 @@ service:
 postgresql:
   url: "jdbc:postgresql://postgres:5432/techpulse"
   username: "techpulse"
-  password: "techpulse"
+  # Pre-create a Secret in the target namespace with a `password` key.
+  existingSecret: "entity-catalog-db"
+  passwordKey: "password"
 
 probes:
   livenessPath: /actuator/health/liveness
