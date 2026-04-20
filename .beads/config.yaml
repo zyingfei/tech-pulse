@@ -1,3 +1,4 @@
 sync.remote: "git+https://github.com/zyingfei/dolt-repo.git"
 
 dolt.force_push: true
+dolt.database: "tech_pulse"
