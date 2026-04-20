@@ -114,13 +114,16 @@ jobs:
       - name: Restart and wait for all deployments
         if: ${{ inputs.deploy }}
         run: |
-          # Restart sequentially (one at a time) so pods don't compete for resources.
-          # Each rollout restart replaces the pod with the freshly-imported image.
-          for dep in entity-catalog gateway trend-signal recommendation \
-                     graph-adjacency insight streaming-signal admin-service frontend; do
-            echo "[restart] deployment/${dep}"
+          # Patch all deployments at once (annotation update only — no resource cost).
+          # Then wait for each in sequence so we get per-service visibility and timeout.
+          # Wall-clock time ≈ slowest single service startup instead of sum of all.
+          SERVICES="entity-catalog gateway trend-signal recommendation graph-adjacency insight streaming-signal admin-service frontend"
+          for dep in $SERVICES; do
             kubectl -n techpulse rollout restart deployment/${dep}
-            echo "[wait]    deployment/${dep}"
+          done
+          echo "[restart] all deployments patched — waiting for rollouts"
+          for dep in $SERVICES; do
+            echo "[wait] deployment/${dep}"
             kubectl -n techpulse rollout status deployment/${dep} --timeout=300s
           done
 
