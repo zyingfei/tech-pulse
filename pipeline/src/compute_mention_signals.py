@@ -105,6 +105,11 @@ def _count_signals(
     if df.schema["timestamp"] in (pl.Int64, pl.Int32, pl.UInt32, pl.UInt64):
         ts_col = pl.from_epoch(ts_col, time_unit="s")
     df = df.with_columns(ts_col.dt.truncate("1w").alias("week"))
+    # Normalize week to tz-naive: different source parquets (HN vs GH) may produce
+    # Datetime('μs') vs Datetime('μs', 'UTC'), causing pl.concat to fail.
+    week_dtype = df.schema["week"]
+    if isinstance(week_dtype, pl.Datetime) and week_dtype.time_zone is not None:
+        df = df.with_columns(pl.col("week").dt.replace_time_zone(None))
 
     frames = []
 
