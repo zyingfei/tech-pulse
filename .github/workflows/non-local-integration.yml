@@ -111,6 +111,10 @@ jobs:
         with:
           version: v1.31.0
 
+      - name: Configure kubectl for K3s
+        if: ${{ inputs.deploy }}
+        run: echo "KUBECONFIG=/etc/rancher/k3s/k3s.yaml" >> "$GITHUB_ENV"
+
       - name: Build and load frontend image
         if: ${{ inputs.deploy }}
         run: ./scripts/build_and_load_frontend_k3s_image.sh
