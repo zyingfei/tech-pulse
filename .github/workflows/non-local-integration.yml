@@ -129,17 +129,82 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
 
-      - name: Trigger pipeline Job
+      - name: Trigger pipeline via admin-service
         if: ${{ inputs.run_pipeline }}
         run: |
-          kubectl -n techpulse delete job/pipeline --ignore-not-found
-          cat deploy/k3s/pipeline-job.yaml \
-            | sed "s/value: homelab_full/value: ${{ inputs.corpus_profile }}/" \
-            | kubectl -n techpulse apply -f -
-          echo "[pipeline] waiting for Job to complete..."
-          kubectl -n techpulse wait --for=condition=complete job/pipeline --timeout=1800s
-          echo "[pipeline] Job finished"
-          kubectl -n techpulse logs job/pipeline --tail=50
+          ADMIN_URL="http://${TEST_ENV_HOST}:30087/internal/admin"
+          PRESET="${{ inputs.corpus_profile }}"
+
+          echo "[pipeline] triggering preset=${PRESET} via admin-service at ${ADMIN_URL}"
+          TRIGGER_RESP=$(curl -fsS -X POST \
+            -H 'Content-Type: application/json' \
+            -d "{\"preset\":\"${PRESET}\",\"notes\":\"CI run - ${{ github.run_id }}\"}" \
+            "${ADMIN_URL}/pipeline/trigger")
+
+          RUN_ID=$(echo "$TRIGGER_RESP" | python3 -c "import json,sys; print(json.load(sys.stdin)['sourceRunId'])")
+          JOB_NAME=$(echo "$TRIGGER_RESP" | python3 -c "import json,sys; print(json.load(sys.stdin)['jobName'])")
+          echo "[pipeline] run_id=${RUN_ID}  job=${JOB_NAME}"
+          echo "PIPELINE_RUN_ID=${RUN_ID}" >> "$GITHUB_ENV"
+          echo "PIPELINE_JOB_NAME=${JOB_NAME}" >> "$GITHUB_ENV"
+
+      - name: Monitor pipeline (fine-grained)
+        if: ${{ inputs.run_pipeline }}
+        run: |
+          ADMIN_URL="http://${TEST_ENV_HOST}:30087/internal/admin"
+          RUN_ID="${PIPELINE_RUN_ID}"
+          JOB_NAME="${PIPELINE_JOB_NAME}"
+          TIMEOUT=1800
+          POLL=15
+          elapsed=0
+          last_log_line=0
+
+          echo "[monitor] polling run=${RUN_ID} job=${JOB_NAME} every ${POLL}s (timeout=${TIMEOUT}s)"
+          echo "══════════════════════════════════════════════════"
+
+          while [ $elapsed -lt $TIMEOUT ]; do
+            STATUS=$(curl -fsS "${ADMIN_URL}/pipeline/runs/${RUN_ID}" \
+              | python3 -c "import json,sys; print(json.load(sys.stdin)['status'])" 2>/dev/null || echo "UNKNOWN")
+
+            # Tail new log lines from the Job pod
+            NEW_LOGS=$(kubectl -n techpulse logs "job/${JOB_NAME}" --tail=30 2>/dev/null \
+              | grep -E '(\[|✓|✗|▶|SKIP|Step |══|──)' || true)
+            if [ -n "$NEW_LOGS" ]; then
+              echo "$NEW_LOGS"
+            fi
+
+            echo "─── [+${elapsed}s] status=${STATUS}"
+
+            case "$STATUS" in
+              COMPLETED)
+                echo "✅ Pipeline COMPLETED"
+                break
+                ;;
+              FAILED)
+                echo "❌ Pipeline FAILED"
+                kubectl -n techpulse logs "job/${JOB_NAME}" --tail=100 2>/dev/null || true
+                exit 1
+                ;;
+            esac
+
+            sleep $POLL
+            elapsed=$((elapsed + POLL))
+          done
+
+          if [ $elapsed -ge $TIMEOUT ]; then
+            echo "❌ Pipeline timed out after ${TIMEOUT}s"
+            exit 1
+          fi
+
+      - name: Show pipeline metrics summary
+        if: ${{ inputs.run_pipeline }}
+        run: |
+          JOB_NAME="${PIPELINE_JOB_NAME}"
+          echo "══════════════════════════════════════════════════"
+          echo "Pipeline Metrics"
+          echo "══════════════════════════════════════════════════"
+          # Extract metrics JSON from pod logs
+          kubectl -n techpulse logs "job/${JOB_NAME}" 2>/dev/null \
+            | grep -A 200 'Pipeline Summary' | head -60 || true
 
       # --- Smoke checks ---
 
