@@ -163,10 +163,10 @@ def load_entities_and_aliases(conn, snapshot_path: Path, alias_path: Path) -> No
     if len(df_tech) < before:
         print(f"[load] deduplicated entity_snapshot: {before} → {len(df_tech)} rows")
 
-    # Include popularity_score from the snapshot — it is the sum of evidence-based
-    # signals (download counts, dependent counts, etc.) across all source records
-    # in the entity cluster.  We log-normalize it so the most-popular entity gets
-    # quality_score=1.0 and the long tail compresses gracefully.
+    # Include popularity_score from the snapshot — it is the aggregate source-evidence
+    # popularity signal summed across all source records in the entity cluster.
+    # We log-normalize it so the most-popular entity gets quality_score=1.0 and
+    # the long tail compresses gracefully.
     pop_col = "popularity_score" if "popularity_score" in df_tech.columns else None
     tech_records = df_tech.select(
         [
