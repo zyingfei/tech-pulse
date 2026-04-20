@@ -14,7 +14,6 @@ import com.techpulse.proto.trend.TrendServiceGrpc;
 import com.techpulse.proto.trend.TrendSummary;
 import io.grpc.stub.StreamObserver;
 import java.sql.Timestamp;
-import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -149,34 +148,27 @@ public class TrendServiceImpl extends TrendServiceGrpc.TrendServiceImplBase {
             StreamObserver<GetTrendSeriesResponse> responseObserver) {
         String entityId = request.getEntityId();
 
-        MapSqlParameterSource params =
-                new MapSqlParameterSource("entityId", entityId)
-                        .addValue(
-                                "start",
-                                request.hasStartAt()
-                                        ? new Timestamp(request.getStartAt().getSeconds() * 1000L)
-                                        : null,
-                                Types.TIMESTAMP)
-                        .addValue(
-                                "end",
-                                request.hasEndAt()
-                                        ? new Timestamp(request.getEndAt().getSeconds() * 1000L)
-                                        : null,
-                                Types.TIMESTAMP);
-
-        String sql =
-                """
-                SELECT tm.metric_type, tm.value, tm.timestamp
-                FROM trend_metric tm
-                WHERE tm.tech_id = :entityId
-                  AND (:start IS NULL OR tm.timestamp >= :start)
-                  AND (:end IS NULL OR tm.timestamp <= :end)
-                ORDER BY tm.timestamp ASC
-                """;
+        MapSqlParameterSource params = new MapSqlParameterSource("entityId", entityId);
+        StringBuilder sql =
+                new StringBuilder(
+                        """
+                        SELECT tm.metric_type, tm.value, tm.timestamp
+                        FROM trend_metric tm
+                        WHERE tm.tech_id = :entityId
+                        """);
+        if (request.hasStartAt()) {
+            params.addValue("start", new Timestamp(request.getStartAt().getSeconds() * 1000L));
+            sql.append("  AND tm.timestamp >= :start\n");
+        }
+        if (request.hasEndAt()) {
+            params.addValue("end", new Timestamp(request.getEndAt().getSeconds() * 1000L));
+            sql.append("  AND tm.timestamp <= :end\n");
+        }
+        sql.append("ORDER BY tm.timestamp ASC");
 
         List<TrendDataPoint> series = new ArrayList<>();
         jdbcTemplate.query(
-                sql,
+                sql.toString(),
                 params,
                 rs -> {
                     Timestamp ts = rs.getTimestamp("timestamp");
