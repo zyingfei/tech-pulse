@@ -36,9 +36,10 @@ public class HeuristicRanker {
      * @param entityIds unordered candidates to score
      * @param limit maximum number of recommendations to return
      * @param debug when true, populates {@code feature_values} on each recommendation
+     * @param sessionId session identifier for session-aware Redis signals (may be empty)
      * @return ranked list, best first
      */
-    public RankResult rank(List<String> entityIds, int limit, boolean debug) {
+    public RankResult rank(List<String> entityIds, int limit, boolean debug, String sessionId) {
         if (entityIds.isEmpty()) {
             return new RankResult(List.of(), "none", "none");
         }
@@ -50,7 +51,7 @@ public class HeuristicRanker {
                                 () -> new IllegalStateException("No active ranking policy found"));
 
         Map<String, Map<String, Double>> featuresByEntity =
-                featureQueryService.loadFeatures(entityIds);
+                featureQueryService.loadFeatures(entityIds, sessionId);
 
         List<ScoredCandidate> scored = new ArrayList<>(entityIds.size());
         for (String entityId : entityIds) {

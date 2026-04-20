@@ -118,7 +118,7 @@ class HeuristicRankerTest {
         // entity-a: growth 0.9*0.5 + breakout 0.1*0.5 = 0.50
         // entity-b: growth 0.2*0.5 + breakout 0.8*0.5 = 0.50
         // Tie — both should appear, ordered by score desc.
-        HeuristicRanker.RankResult result = ranker.rank(List.of("entity-a", "entity-b"), 10, false);
+        HeuristicRanker.RankResult result = ranker.rank(List.of("entity-a", "entity-b"), 10, false, "");
 
         assertThat(result.recommendations()).hasSize(2);
         assertThat(result.recommendations().get(0).getRank()).isEqualTo(1);
@@ -132,7 +132,7 @@ class HeuristicRankerTest {
         // high-breakout: breakout 0.9*0.5 + growth 0.2*0.5 = 0.55
         // low-breakout:  breakout 0.1*0.5 + growth 0.1*0.5 = 0.10
         HeuristicRanker.RankResult result =
-                ranker.rank(List.of("low-breakout", "high-breakout"), 10, false);
+                ranker.rank(List.of("low-breakout", "high-breakout"), 10, false, "");
 
         assertThat(result.recommendations().get(0).getEntityId()).isEqualTo("high-breakout");
         assertThat(result.recommendations().get(1).getEntityId()).isEqualTo("low-breakout");
@@ -140,14 +140,14 @@ class HeuristicRankerTest {
 
     @Test
     void limitIsRespected() {
-        HeuristicRanker.RankResult result = ranker.rank(List.of("a", "b", "c"), 2, false);
+        HeuristicRanker.RankResult result = ranker.rank(List.of("a", "b", "c"), 2, false, "");
 
         assertThat(result.recommendations()).hasSize(2);
     }
 
     @Test
     void debugModePropagatesFeatureValues() {
-        HeuristicRanker.RankResult result = ranker.rank(List.of("entity-x"), 10, true);
+        HeuristicRanker.RankResult result = ranker.rank(List.of("entity-x"), 10, true, "");
 
         Recommendation rec = result.recommendations().get(0);
         assertThat(rec.getFeatureValuesList()).isNotEmpty();
@@ -158,7 +158,7 @@ class HeuristicRankerTest {
     @Test
     void reasonRefBreakoutSetForHighBreakoutScore() {
         // entity-z has breakout_score = 0.9 → should get "breakout" reason
-        HeuristicRanker.RankResult result = ranker.rank(List.of("entity-z"), 10, false);
+        HeuristicRanker.RankResult result = ranker.rank(List.of("entity-z"), 10, false, "");
 
         Recommendation rec = result.recommendations().get(0);
         assertThat(rec.getReasonRefsList()).anyMatch(r -> "breakout".equals(r.getKey()));
@@ -166,7 +166,7 @@ class HeuristicRankerTest {
 
     @Test
     void emptyInputReturnsEmptyResult() {
-        HeuristicRanker.RankResult result = ranker.rank(List.of(), 10, false);
+        HeuristicRanker.RankResult result = ranker.rank(List.of(), 10, false, "");
 
         assertThat(result.recommendations()).isEmpty();
         assertThat(result.policyVersion()).isEqualTo("none");
@@ -174,7 +174,7 @@ class HeuristicRankerTest {
 
     @Test
     void policyAndFeatureSetVersionSurfacedInResult() {
-        HeuristicRanker.RankResult result = ranker.rank(List.of("entity-x"), 10, false);
+        HeuristicRanker.RankResult result = ranker.rank(List.of("entity-x"), 10, false, "");
 
         assertThat(result.policyVersion()).isEqualTo("test-policy-v1");
         assertThat(result.featureSetVersion()).isEqualTo("v1");
