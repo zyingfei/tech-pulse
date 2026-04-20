@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { SearchTechnologiesQuery } from './generated/graphql';
+import { DiscoverCard } from './components/DiscoverCard';
 import { ResultList } from './components/ResultList';
 import { TechnologyCard } from './components/TechnologyCard';
 import { trackAnalytics } from './lib/analytics';
 import { ensureVisitorId, touchSessionId } from './lib/cookies';
-import { searchTechnologies, type SearchExecution } from './lib/graphql';
+import { discoverTechnologies, searchTechnologies, type DiscoverResult, type SearchExecution } from './lib/graphql';
 
 type SearchResult = NonNullable<SearchTechnologiesQuery['searchTechnologies']>;
 type SearchHit = SearchResult['items'][number];
@@ -48,6 +49,9 @@ export function App() {
   const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [source, setSource] = useState<SearchExecution['source'] | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [mode, setMode] = useState<'search' | 'discover'>('search');
+  const [discoverResult, setDiscoverResult] = useState<DiscoverResult | null>(null);
+  const [showDebug, setShowDebug] = useState(false);
 
   const items = result?.items ?? [];
   const selectedHit = useMemo(
@@ -75,6 +79,19 @@ export function App() {
       source,
     });
   }, [activeQuery, selectedHit, source]);
+
+  useEffect(() => {
+    if (mode !== 'discover' || !activeQuery.trim()) {
+      return;
+    }
+
+    const visitorId = ensureVisitorId();
+    const sessionId = touchSessionId();
+
+    void discoverTechnologies(activeQuery, sessionId, visitorId, 10, showDebug)
+      .then((res) => setDiscoverResult(res))
+      .catch((err) => console.warn('[tp discover]', err));
+  }, [activeQuery, mode, showDebug]);
 
   async function runSearch(nextQuery: string): Promise<void> {
     const trimmed = nextQuery.trim();
@@ -214,20 +231,75 @@ export function App() {
 
       <section className="workspace">
         <div className="workspace__list">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">Search results</p>
-              <h2>{activeQuery}</h2>
-            </div>
-            <p className="section-heading__meta">
-              {result ? `${result.totalCount} catalog hits` : 'No catalog data yet'}
-            </p>
+          <div className="tab-bar">
+            <button
+              className={mode === 'search' ? 'active' : ''}
+              onClick={() => setMode('search')}
+              type="button"
+            >
+              Search
+            </button>
+            <button
+              className={mode === 'discover' ? 'active' : ''}
+              onClick={() => setMode('discover')}
+              type="button"
+            >
+              Discover
+            </button>
+            {mode === 'discover' && (
+              <label style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                <input
+                  type="checkbox"
+                  checked={showDebug}
+                  onChange={(e) => setShowDebug(e.target.checked)}
+                />
+                Debug
+              </label>
+            )}
           </div>
-          <ResultList
-            items={items}
-            selectedTechnologyId={selectedTechnologyId}
-            onSelect={handleSelect}
-          />
+
+          {mode === 'search' ? (
+            <>
+              <div className="section-heading">
+                <div>
+                  <p className="eyebrow">Search results</p>
+                  <h2>{activeQuery}</h2>
+                </div>
+                <p className="section-heading__meta">
+                  {result ? `${result.totalCount} catalog hits` : 'No catalog data yet'}
+                </p>
+              </div>
+              <ResultList
+                items={items}
+                selectedTechnologyId={selectedTechnologyId}
+                onSelect={handleSelect}
+              />
+            </>
+          ) : (
+            <>
+              <div className="section-heading">
+                <div>
+                  <p className="eyebrow">Discover</p>
+                  <h2>{activeQuery}</h2>
+                </div>
+                <p className="section-heading__meta">
+                  {discoverResult ? `${discoverResult.items.length} ranked results` : 'No discover data yet'}
+                </p>
+              </div>
+              {discoverResult && discoverResult.items.length > 0 ? (
+                <div className="result-list" role="list">
+                  {discoverResult.items.map((item) => (
+                    <DiscoverCard key={item.technology.id} item={item} showDebug={showDebug} />
+                  ))}
+                </div>
+              ) : (
+                <div className="empty-state">
+                  <h3>No discover results yet</h3>
+                  <p>Switch to the Discover tab to see ranked technology recommendations.</p>
+                </div>
+              )}
+            </>
+          )}
         </div>
 
         <aside className="workspace__detail">

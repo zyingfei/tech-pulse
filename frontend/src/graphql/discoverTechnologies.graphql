@@ -1,0 +1,45 @@
+query DiscoverTechnologies($input: DiscoverInput!) {
+  discoverTechnologies(input: $input) {
+    items {
+      technology {
+        id
+        name
+        canonicalName
+        category
+        maturity
+        description
+        qualityScore
+        trendSummary {
+          breakoutScore
+          momentumScore
+          freshnessScore
+          growthScore
+        }
+        graphSummary {
+          relatedCount
+        }
+      }
+      score
+      rank
+      reasonCodes
+      debug {
+        candidateSources
+        featureValues {
+          name
+          value
+        }
+        scoreBreakdown {
+          name
+          weight
+          contribution
+        }
+      }
+    }
+    metadata {
+      requestId
+      rankingPolicyVersion
+      featureSetVersion
+      generatedAt
+    }
+  }
+}

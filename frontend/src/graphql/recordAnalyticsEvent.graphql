@@ -1,0 +1,6 @@
+mutation RecordAnalyticsEvent($input: AnalyticsEventInput!) {
+  recordAnalyticsEvent(input: $input) {
+    eventId
+    status
+  }
+}
