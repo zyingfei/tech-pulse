@@ -8,6 +8,7 @@ import com.techpulse.gateway.generated.types.SchemaVersion;
 import com.techpulse.gateway.generated.types.Technology;
 import com.techpulse.gateway.generated.types.TechnologyHit;
 import com.techpulse.gateway.generated.types.TechnologySearchResult;
+import com.techpulse.gateway.config.RequestContextFactory;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
 import com.techpulse.proto.catalog.CatalogServiceGrpc;
 import com.techpulse.proto.catalog.Entity;
@@ -23,16 +24,20 @@ import org.springframework.beans.factory.annotation.Autowired;
 public class SearchTechnologiesDatafetcher {
   private final InternalGrpcClients grpcClients;
   private final CatalogServiceGrpc.CatalogServiceBlockingStub catalogServiceStub;
+  private final RequestContextFactory contextFactory;
 
   @Autowired
-  public SearchTechnologiesDatafetcher(InternalGrpcClients grpcClients) {
+  public SearchTechnologiesDatafetcher(
+      InternalGrpcClients grpcClients, RequestContextFactory contextFactory) {
     this.grpcClients = grpcClients;
     this.catalogServiceStub = null;
+    this.contextFactory = contextFactory;
   }
 
   SearchTechnologiesDatafetcher(CatalogServiceGrpc.CatalogServiceBlockingStub catalogServiceStub) {
     this.grpcClients = null;
     this.catalogServiceStub = catalogServiceStub;
+    this.contextFactory = null;
   }
 
   @DgsData(parentType = DgsConstants.QUERY_TYPE, field = DgsConstants.QUERY.SearchTechnologies)
@@ -41,7 +46,9 @@ public class SearchTechnologiesDatafetcher {
       @InputArgument("limit") Integer limit) {
     int effectiveLimit = (limit != null) ? limit : 10;
     RequestContext context =
-        RequestContext.newBuilder().setRequestId(UUID.randomUUID().toString()).build();
+        contextFactory != null
+            ? contextFactory.create()
+            : RequestContext.newBuilder().setRequestId(UUID.randomUUID().toString()).build();
     SearchEntitiesRequest request =
         SearchEntitiesRequest.newBuilder()
             .setQuery(query)
@@ -89,12 +96,17 @@ public class SearchTechnologiesDatafetcher {
     result.setItems(hits);
     result.setTotalCount(response.getTotalCount());
 
-    SchemaVersion schemaVersion = new SchemaVersion();
-    schemaVersion.setVersion("v1");
-    schemaVersion.setActiveFeatureSet("v1");
-    schemaVersion.setActiveTaxonomyVersion("default");
-    result.setSchemaVersion(schemaVersion);
+    result.setSchemaVersion(
+        contextFactory != null ? contextFactory.schemaVersion() : defaultSchemaVersion());
 
     return result;
+  }
+
+  private static SchemaVersion defaultSchemaVersion() {
+    SchemaVersion sv = new SchemaVersion();
+    sv.setVersion("v1");
+    sv.setActiveFeatureSet("v1");
+    sv.setActiveTaxonomyVersion("taxonomy:v1");
+    return sv;
   }
 }
