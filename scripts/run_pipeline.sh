@@ -27,17 +27,5 @@ echo "[cache] UV_CACHE_DIR=${UV_CACHE_DIR}"
 echo "[cache] HF_HOME=${HF_HOME}"
 
 echo "[pipeline] starting TechPulse batch ingestion via Prefect"
-uv run \
-  --with prefect \
-  --with polars \
-  --with duckdb \
-  --with rapidfuzz \
-  --with splink \
-  --with requests \
-  --with datasets \
-  --with pyarrow \
-  --with meilisearch \
-  --with psycopg2-binary \
-  --with networkx \
-  --with scipy \
-  pipeline/src/prefect_pipeline.py
+cd pipeline
+uv run python src/prefect_pipeline.py

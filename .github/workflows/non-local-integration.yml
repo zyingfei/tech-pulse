@@ -136,17 +136,25 @@ jobs:
         if: ${{ inputs.deploy }}
         run: echo "KUBECONFIG=/etc/rancher/k3s/k3s.yaml" >> "$GITHUB_ENV"
 
-      - name: Build and load frontend image
+      - name: Build and load images (if needed)
         if: ${{ inputs.deploy }}
-        run: ./scripts/build_and_load_frontend_k3s_image.sh
-
-      - name: Build and load Java service images
-        if: ${{ inputs.deploy }}
-        run: ./scripts/build_and_load_java_k3s_images.sh
-
-      - name: Prune Docker build artifacts
-        if: ${{ inputs.deploy }}
-        run: docker system prune -af --filter "until=24h" || true
+        run: |
+          needs_build=false
+          for img in frontend entity-catalog gateway trend-signal recommendation graph-adjacency insight streaming-signal; do
+            if ! k3s ctr images check "docker.io/techpulse/${img}:test-env" >/dev/null 2>&1 && \
+               ! k3s ctr images ls -q | grep -q "techpulse/${img}:test-env"; then
+              needs_build=true
+              break
+            fi
+          done
+          if [ "$needs_build" = "true" ]; then
+            echo "[build] images missing from K3s — building all"
+            ./scripts/build_and_load_frontend_k3s_image.sh
+            ./scripts/build_and_load_java_k3s_images.sh
+            docker system prune -af --filter "until=24h" || true
+          else
+            echo "[skip] all images already loaded in K3s"
+          fi
 
       - name: Apply K3s manifests
         if: ${{ inputs.deploy }}
