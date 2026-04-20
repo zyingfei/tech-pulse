@@ -40,6 +40,37 @@ CASE_SENSITIVE_NAMES = {
     "kafka", "redis", "docker", "ansible", "terraform",
 }
 
+# Common English words that should never be treated as tech entities.
+# These appear as single-word entity names/aliases (e.g. npm packages, generic
+# Wikidata labels) and produce noisy co-mention edges when matched against titles.
+STOPWORDS: frozenset[str] = frozenset({
+    "a", "an", "the", "and", "or", "not", "but", "nor", "so", "yet",
+    "in", "on", "at", "to", "for", "of", "by", "as", "is", "it",
+    "be", "do", "go", "if", "me", "my", "no", "up", "us", "we",
+    "all", "and", "any", "are", "but", "can", "did", "few", "for",
+    "get", "got", "had", "has", "her", "him", "his", "how", "its",
+    "let", "may", "new", "now", "old", "one", "our", "out", "own",
+    "put", "run", "see", "set", "she", "the", "too", "two", "use",
+    "was", "way", "who", "why", "yes", "yet", "you",
+    "also", "back", "been", "call", "came", "come", "each", "even",
+    "from", "give", "have", "here", "just", "know", "last", "like",
+    "long", "look", "made", "make", "more", "most", "move", "much",
+    "need", "next", "only", "open", "over", "part", "same", "seem",
+    "some", "such", "take", "than", "that", "them", "then", "they",
+    "this", "time", "turn", "used", "very", "well", "when", "will",
+    "with", "your",
+    # Generic technical jargon that are too broad as entity names
+    "core", "base", "data", "emit", "hook", "init", "main", "node",
+    "port", "read", "repo", "root", "send", "show", "size", "sort",
+    "sync", "test", "type", "util", "view", "work", "write",
+    "cluster", "server", "client", "source", "target", "worker",
+    "module", "plugin", "helper", "parser", "loader", "logger",
+    "config", "option", "output", "format", "result", "status",
+    "create", "delete", "update", "insert", "select", "filter",
+    "package", "project", "release", "version", "manager",
+    "handler", "builder", "service", "context", "request", "response",
+})
+
 _WORD_RE = re.compile(r"^\w+$")
 
 
@@ -77,6 +108,8 @@ def _build_lookup(snapshot_path: Path):
 
     for name, eid in name_to_eid.items():
         if _WORD_RE.match(name):
+            if name in STOPWORDS:
+                continue  # drop generic English words / jargon
             (cs_words if name in CASE_SENSITIVE_NAMES else ci_words)[name] = eid
         else:
             phrases[name] = eid
