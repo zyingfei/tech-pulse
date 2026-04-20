@@ -21,6 +21,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import sys
 from datetime import datetime, timedelta, timezone
@@ -39,8 +40,21 @@ DEFAULT_WINDOW_DAYS = 90
 
 
 def load_trend_metrics(conn, window_days: int) -> pl.DataFrame:
-    """Load recent trend_metric rows within the lookback window."""
-    cutoff = datetime.now(timezone.utc) - timedelta(days=window_days)
+    """Load trend_metric rows within the lookback window.
+
+    Anchors the window at the latest data timestamp rather than NOW() so that
+    historical pipeline runs (where data ends months before today) produce
+    meaningful scores instead of falling back to quality_score for everything.
+    """
+    with conn.cursor() as cur:
+        cur.execute("SELECT MAX(timestamp) FROM trend_metric")
+        row = cur.fetchone()
+    anchor = row[0] if (row and row[0]) else datetime.now(timezone.utc)
+    if anchor.tzinfo is None:
+        anchor = anchor.replace(tzinfo=timezone.utc)
+    cutoff = anchor - timedelta(days=window_days)
+    print(f"[trend] data anchor={anchor.date()}, window cutoff={cutoff.date()}")
+
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -110,6 +124,15 @@ def compute_from_metrics(df: pl.DataFrame) -> dict[str, dict[str, float]]:
     For each tech_id, compute growth, momentum, and breakout scores
     from the time-series data in trend_metric.
 
+    Scoring approach (all scores in [0, 1]):
+    - momentum_score: exponentially-weighted slope of log(weekly_total+1).
+      Log-space normalization makes this scale-invariant — 100→200 mentions
+      ranks the same as 10→20. Recent weeks weighted ~2× vs. 8 weeks ago.
+    - growth_score: recent 2-week avg vs. prior 4-week avg. Captures
+      acceleration independent of absolute scale.
+    - breakout_score: z-score of the most recent week vs. the full window.
+      Non-zero only for statistically-unusual spikes (z > 1.0).
+
     Returns: tech_id → {growth_score, momentum_score, breakout_score}
     """
     results: dict[str, dict[str, float]] = {}
@@ -117,30 +140,71 @@ def compute_from_metrics(df: pl.DataFrame) -> dict[str, dict[str, float]]:
     tech_ids = df["tech_id"].unique().to_list()
     for tech_id in tech_ids:
         tech_df = df.filter(pl.col("tech_id") == tech_id)
-        # Aggregate across metric types: sum values per day.
-        daily = (
-            tech_df.with_columns(pl.col("timestamp").dt.date().alias("date"))
-            .group_by("date")
+
+        # Weekly aggregation reduces day-of-week noise.
+        weekly = (
+            tech_df.with_columns(pl.col("timestamp").dt.truncate("1w").alias("week"))
+            .group_by("week")
             .agg(pl.col("value").sum().alias("agg_value"))
-            .sort("date")
+            .sort("week")
         )
-        values = daily["agg_value"].to_list()
-        xs = list(range(len(values)))
+        values = weekly["agg_value"].to_list()
+        n = len(values)
 
-        slope = _safe_slope(xs, values)
+        if n < 2:
+            results[tech_id] = {
+                "growth_score": 0.0,
+                "momentum_score": 0.5,
+                "breakout_score": 0.0,
+            }
+            continue
+
+        # --- Momentum: exponentially-weighted slope on log-scale values ---
+        # decay=0.85/week → the week 8 weeks ago weighs ~0.27× the latest week.
+        decay = 0.85
+        weights = [decay ** (n - 1 - i) for i in range(n)]
+        log_values = [math.log1p(v) for v in values]
+
+        xs = list(range(n))
+        sum_w = sum(weights)
+        mean_x = sum(w * x for w, x in zip(weights, xs)) / sum_w
+        mean_y = sum(w * y for w, y in zip(weights, log_values)) / sum_w
+        num = sum(w * (x - mean_x) * (y - mean_y) for w, x, y in zip(weights, xs, log_values))
+        den = sum(w * (x - mean_x) ** 2 for w, x in zip(weights, xs))
+        weighted_slope = num / den if den > 1e-12 else 0.0
+
+        # Sigmoid with scale factor 6: slope +0.1 log-unit/week → ≈0.62, +0.3 → ≈0.82.
+        momentum = 1.0 / (1.0 + math.exp(-6.0 * weighted_slope))
+
+        # --- Growth: recent 2-week avg vs. prior 4-week avg ---
+        recent_weeks = values[max(0, n - 2):]
+        baseline_weeks = values[max(0, n - 6):max(0, n - 2)]
+        recent_avg = sum(recent_weeks) / len(recent_weeks)
+        baseline_avg = sum(baseline_weeks) / len(baseline_weeks) if baseline_weeks else 0.0
+
+        if baseline_avg > 1e-6:
+            # Ratio > 1 = accelerating; rescale so 2× baseline = 1.0, 0.5× = 0.0.
+            growth_ratio = recent_avg / baseline_avg
+            growth = min(1.0, max(0.0, (growth_ratio - 0.5) / 1.5))
+        else:
+            # No prior baseline — any recent activity is a weak positive signal.
+            growth = min(1.0, math.log1p(recent_avg) / 5.0)
+
+        # --- Breakout: z-score of the most recent week vs. the full window ---
         z = _safe_zscore_last(values)
+        breakout = max(0.0, min(1.0, (z - 1.0) / 2.0)) if z > 1.0 else 0.0
 
-        # Normalize slope to [0, 1]: sigmoid-like squashing.
-        import math
-
-        momentum = 1.0 / (1.0 + math.exp(-10.0 * slope))  # [0, 1]
-        growth = max(0.0, min(1.0, (z + 3.0) / 6.0))       # rescale [-3,3] → [0,1]
-        breakout = max(0.0, min(1.0, (z - 1.5) / 1.5)) if z > 1.5 else 0.0
+        # --- Confidence: log-scaled evidence count ---
+        # K=100: entity needs ~100 total events in window for full confidence.
+        # A tiny project 1→3 mentions has high growth but low confidence.
+        total_events = sum(values)
+        confidence = min(1.0, math.log1p(total_events) / math.log1p(100))
 
         results[tech_id] = {
             "growth_score": growth,
             "momentum_score": momentum,
             "breakout_score": breakout,
+            "confidence": confidence,
         }
 
     return results
@@ -151,13 +215,18 @@ def compute_from_quality(quality_scores: dict[str, float]) -> dict[str, dict[str
     Fallback when trend_metric is empty: derive scores from quality_score.
 
     quality_score is already [0, 1]; momentum and breakout are set conservatively.
+    Scores are heavily discounted (×0.1) so that quality-fallback entities never
+    outrank entities with real metric data in trendingNow.  This prevents
+    "popular mature technology" from pretending to be "currently trending."
     """
+    FALLBACK_DISCOUNT = 0.1
     results: dict[str, dict[str, float]] = {}
     for tech_id, qs in quality_scores.items():
         results[tech_id] = {
-            "growth_score": qs * 0.8,
-            "momentum_score": qs * 0.6,
-            "breakout_score": max(0.0, (qs - 0.7) * 3.3),  # non-zero only for high quality
+            "growth_score": qs * 0.8 * FALLBACK_DISCOUNT,
+            "momentum_score": qs * 0.6 * FALLBACK_DISCOUNT,
+            "breakout_score": max(0.0, (qs - 0.7) * 3.3) * FALLBACK_DISCOUNT,
+            "confidence": 0.0,
         }
     return results
 
@@ -168,24 +237,37 @@ def merge_scores(
 ) -> pl.DataFrame:
     """
     Merge metric-derived and quality-fallback scores.
-    Entities with metric data use computed scores;
-    entities without metric data fall back to quality-derived scores.
+
+    Entities with metric data use computed scores weighted by confidence.
+    Entities without metric data fall back to heavily-discounted quality scores.
+    The confidence weighting is baked into the stored scores so the downstream
+    gateway ranking formula works without needing a separate confidence column.
     """
     all_ids = set(quality_scores.keys()) | set(metric_scores.keys())
     fallback = compute_from_quality(quality_scores)
 
+    metrics_count = 0
+    fallback_count = 0
     rows = []
     for tech_id in sorted(all_ids):
-        scores = metric_scores.get(tech_id) or fallback.get(tech_id) or {}
+        scores = metric_scores.get(tech_id)
+        if scores:
+            metrics_count += 1
+            conf = scores.get("confidence", 1.0)
+        else:
+            fallback_count += 1
+            scores = fallback.get(tech_id) or {}
+            conf = 1.0  # fallback scores are already discounted
         rows.append(
             {
                 "tech_id": tech_id,
-                "growth_score": float(scores.get("growth_score", 0.0)),
-                "momentum_score": float(scores.get("momentum_score", 0.0)),
-                "breakout_score": float(scores.get("breakout_score", 0.0)),
+                "growth_score": float(scores.get("growth_score", 0.0)) * conf,
+                "momentum_score": float(scores.get("momentum_score", 0.0)) * conf,
+                "breakout_score": float(scores.get("breakout_score", 0.0)) * conf,
             }
         )
 
+    print(f"[trend] merge: {metrics_count} from metrics, {fallback_count} from quality fallback")
     return pl.DataFrame(rows)
 
 

@@ -69,7 +69,25 @@ public class TrendingNowDatafetcher {
         SearchEntitiesResponse searchResponse =
                 getCatalogStub().searchEntities(searchBuilder.build());
 
-        List<SearchHit> candidates = searchResponse.getResultsList();
+        // Dedup by canonical name — entity resolution may produce multiple UUIDs for
+        // the same canonical name. Keep the highest quality_score cluster per name.
+        List<SearchHit> candidates =
+                searchResponse.getResultsList().stream()
+                        .collect(
+                                Collectors.toMap(
+                                        hit ->
+                                                hit.getEntity()
+                                                        .getCanonicalName()
+                                                        .toLowerCase(java.util.Locale.ROOT),
+                                        Function.identity(),
+                                        (a, b) ->
+                                                a.getEntity().getQualityScore()
+                                                                >= b.getEntity().getQualityScore()
+                                                        ? a
+                                                        : b))
+                        .values()
+                        .stream()
+                        .toList();
 
         // 2. Apply category filter if provided (match against category_ref.key or deprecated
         // category).
@@ -113,7 +131,13 @@ public class TrendingNowDatafetcher {
                                         Function.identity(),
                                         (a, b) -> a));
 
-        // 4. Build scored list, sort by momentum + breakout descending, take top N.
+        // 4. Build scored list, sort by composite trend score descending, take top N.
+        // Composite = 0.4 * growth + 0.4 * momentum + 0.2 * breakout
+        //   growth    — recent 2-week avg vs. prior 4-week avg (acceleration signal)
+        //   momentum  — exponentially-weighted slope on log-scale (sustained trend)
+        //   breakout  — statistical spike vs. entity's own history (novelty signal)
+        // Entities with no trend data fall back to 0.0 so they rank below any
+        // entity with real signal.
         List<TrendingTech> ranked =
                 candidates.stream()
                         .map(
@@ -128,8 +152,9 @@ public class TrendingNowDatafetcher {
 
                                     double score =
                                             (protoTrend != null)
-                                                    ? protoTrend.getMomentumScore()
-                                                            + protoTrend.getBreakoutScore()
+                                                    ? 0.4 * protoTrend.getGrowthScore()
+                                                            + 0.4 * protoTrend.getMomentumScore()
+                                                            + 0.2 * protoTrend.getBreakoutScore()
                                                     : 0.0;
 
                                     TrendingTech tt = new TrendingTech();

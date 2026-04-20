@@ -42,7 +42,9 @@ public class GraphServiceImpl extends GraphServiceGrpc.GraphServiceImplBase {
                 """
                 SELECT ta.to_tech_id, ta.relation_type, ta.weight
                 FROM tech_adjacency ta
+                JOIN technology t ON t.id = ta.to_tech_id
                 WHERE ta.from_tech_id = :entityId
+                  AND COALESCE(t.quality_score, 0.0) >= 0.05
                 ORDER BY ta.weight DESC
                 LIMIT :limit
                 """;

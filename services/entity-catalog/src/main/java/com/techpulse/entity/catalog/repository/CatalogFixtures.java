@@ -172,10 +172,10 @@ final class CatalogFixtures {
     }
 
     private static String deriveMaturity(float qualityScore) {
-        if (qualityScore >= 0.9f) {
+        if (qualityScore >= 0.6f) {
             return "mature";
         }
-        if (qualityScore >= 0.75f) {
+        if (qualityScore >= 0.2f) {
             return "growing";
         }
         return "new";
