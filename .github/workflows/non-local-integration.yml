@@ -27,6 +27,10 @@ on:
         description: Run browser E2E checks
         type: boolean
         default: false
+      pipeline_force:
+        description: Force re-ingest (PIPELINE_FORCE=1) bypassing parquet cache
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -145,10 +149,11 @@ jobs:
           ADMIN_URL="http://${TEST_ENV_HOST}:30087/internal/admin"
           PRESET="${{ inputs.corpus_profile }}"
 
-          echo "[pipeline] triggering preset=${PRESET} via admin-service at ${ADMIN_URL}"
+          FORCE="${{ inputs.pipeline_force }}"
+          echo "[pipeline] triggering preset=${PRESET} force=${FORCE} via admin-service at ${ADMIN_URL}"
           TRIGGER_RESP=$(curl -fsS -X POST \
             -H 'Content-Type: application/json' \
-            -d "{\"preset\":\"${PRESET}\",\"notes\":\"CI run - ${{ github.run_id }}\"}" \
+            -d "{\"preset\":\"${PRESET}\",\"force\":${FORCE},\"notes\":\"CI run - ${{ github.run_id }}\"}" \
             "${ADMIN_URL}/pipeline/trigger")
 
           RUN_ID=$(echo "$TRIGGER_RESP" | python3 -c "import json,sys; print(json.load(sys.stdin)['sourceRunId'])")
