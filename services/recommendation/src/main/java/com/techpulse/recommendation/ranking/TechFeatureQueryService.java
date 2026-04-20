@@ -80,16 +80,17 @@ public class TechFeatureQueryService {
                 });
 
         // Graph features from the latest offline snapshot (most recent snapshot per entity).
+        // ROW_NUMBER() is used instead of DISTINCT ON for H2/PostgreSQL portability.
         jdbcTemplate.query(
                 """
-        SELECT DISTINCT ON (gf.tech_id)
-          gf.tech_id,
-          gf.pagerank,
-          gf.bridge_score,
-          gf.community_size
-        FROM tech_graph_feature gf
-        WHERE gf.tech_id IN (:ids)
-        ORDER BY gf.tech_id, gf.computed_at DESC
+        SELECT tech_id, pagerank, bridge_score, community_size
+        FROM (
+            SELECT gf.tech_id, gf.pagerank, gf.bridge_score, gf.community_size,
+                   ROW_NUMBER() OVER (PARTITION BY gf.tech_id ORDER BY gf.computed_at DESC) AS rn
+            FROM tech_graph_feature gf
+            WHERE gf.tech_id IN (:ids)
+        ) ranked
+        WHERE rn = 1
         """,
                 params,
                 (rs) -> {

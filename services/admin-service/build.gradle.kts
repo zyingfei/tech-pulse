@@ -16,9 +16,6 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-validation")
 
-    compileOnly("org.projectlombok:lombok")
-    annotationProcessor("org.projectlombok:lombok")
-
     runtimeOnly("org.postgresql:postgresql")
     implementation(libs.flyway.core)
     implementation(libs.flyway.postgres)

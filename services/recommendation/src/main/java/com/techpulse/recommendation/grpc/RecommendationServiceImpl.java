@@ -68,7 +68,9 @@ public class RecommendationServiceImpl
         List<String> entityIds = request.getEntityIdsList();
         boolean debug = request.getContext().getDebug();
 
-        RankResult result = ranker.rank(entityIds, entityIds.size(), debug, request.getContext().getSessionId());
+        RankResult result =
+                ranker.rank(
+                        entityIds, entityIds.size(), debug, request.getContext().getSessionId());
 
         responseObserver.onNext(
                 RankCandidatesResponse.newBuilder()

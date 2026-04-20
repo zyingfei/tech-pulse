@@ -14,7 +14,6 @@ import com.techpulse.proto.trend.GetTrendSeriesRequest;
 import com.techpulse.proto.trend.GetTrendSeriesResponse;
 import com.techpulse.proto.trend.TrendDataPoint;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -76,8 +75,7 @@ public class GetTrendSeriesDatafetcher {
             TrendPoint point = new TrendPoint();
             com.google.protobuf.Timestamp ts = dataPoint.getTs();
             point.setTs(
-                    Instant.ofEpochSecond(ts.getSeconds(), ts.getNanos())
-                            .atOffset(ZoneOffset.UTC));
+                    Instant.ofEpochSecond(ts.getSeconds(), ts.getNanos()).atOffset(ZoneOffset.UTC));
             point.setValue(dataPoint.getValue());
             point.setMetricKey(dataPoint.getMetricKey());
             points.add(point);

@@ -44,8 +44,7 @@ public class StreamingSignalServiceImpl
 
     @Override
     public void listConsumers(
-            ListConsumersRequest request,
-            StreamObserver<ListConsumersResponse> responseObserver) {
+            ListConsumersRequest request, StreamObserver<ListConsumersResponse> responseObserver) {
         responseObserver.onNext(ListConsumersResponse.newBuilder().build());
         responseObserver.onCompleted();
     }

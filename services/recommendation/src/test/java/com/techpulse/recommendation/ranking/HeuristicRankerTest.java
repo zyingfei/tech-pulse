@@ -66,6 +66,18 @@ class HeuristicRankerTest {
               momentum_score FLOAT DEFAULT 0.0,
               breakout_score FLOAT DEFAULT 0.0)
           """);
+            stmt.execute(
+                    """
+          CREATE TABLE tech_graph_feature (
+              tech_id TEXT NOT NULL,
+              feature_snapshot_ver TEXT NOT NULL,
+              feature_set_version TEXT NOT NULL,
+              pagerank FLOAT NOT NULL DEFAULT 0.0,
+              bridge_score FLOAT NOT NULL DEFAULT 0.0,
+              community_size INT NOT NULL DEFAULT 0,
+              computed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY (tech_id, feature_snapshot_ver))
+          """);
         }
     }
 
@@ -118,7 +130,8 @@ class HeuristicRankerTest {
         // entity-a: growth 0.9*0.5 + breakout 0.1*0.5 = 0.50
         // entity-b: growth 0.2*0.5 + breakout 0.8*0.5 = 0.50
         // Tie — both should appear, ordered by score desc.
-        HeuristicRanker.RankResult result = ranker.rank(List.of("entity-a", "entity-b"), 10, false, "");
+        HeuristicRanker.RankResult result =
+                ranker.rank(List.of("entity-a", "entity-b"), 10, false, "");
 
         assertThat(result.recommendations()).hasSize(2);
         assertThat(result.recommendations().get(0).getRank()).isEqualTo(1);
