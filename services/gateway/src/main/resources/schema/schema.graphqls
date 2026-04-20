@@ -21,6 +21,8 @@ input AnalyticsEventInput {
   query: String
   position: Int
   occurredAt: String!
+  source: String       # "live" | "mock"
+  payloadJson: String  # JSON: { resultCount } for search; { entityName } for click/view
 }
 
 type AnalyticsEventResult {

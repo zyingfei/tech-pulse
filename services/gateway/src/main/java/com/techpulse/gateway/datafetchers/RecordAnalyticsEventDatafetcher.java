@@ -32,7 +32,9 @@ public class RecordAnalyticsEventDatafetcher {
                         .setEntityId(nullToEmpty(input.getEntityId()))
                         .setQuery(nullToEmpty(input.getQuery()))
                         .setOccurredAt(nullToEmpty(input.getOccurredAt()))
-                        .setSchemaVersion("v1");
+                        .setSchemaVersion("v1")
+                        .setSource(nullToEmpty(input.getSource()))
+                        .setPayloadJson(nullToEmpty(input.getPayloadJson()));
         if (input.getPosition() != null) {
             env.setPosition(input.getPosition());
         }

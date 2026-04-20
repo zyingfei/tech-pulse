@@ -90,15 +90,11 @@ export async function discoverTechnologies(
   return data.discoverTechnologies!;
 }
 
-export async function recordAnalyticsEvent(
+export async function sendAnalyticsEventRaw(
   vars: RecordAnalyticsEventMutationVariables,
 ): Promise<void> {
-  try {
-    const client = new GraphQLClient(endpoint());
-    await client.request(RecordAnalyticsEventDocument, vars);
-  } catch {
-    // fire-and-forget — analytics failures must not break the UI
-  }
+  const client = new GraphQLClient(endpoint());
+  await client.request(RecordAnalyticsEventDocument, vars);
 }
 
 export async function fetchTrendingNow(category?: string, limit = 10): Promise<TrendingNowResult> {
