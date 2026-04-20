@@ -135,6 +135,13 @@ def load_data(conn, snapshot_path: Path, alias_path: Path) -> None:
     print(f"[load] reading entities from {snapshot_path}")
     df_tech = pl.read_parquet(snapshot_path)
 
+    # Deduplicate on entity_id — ON CONFLICT DO UPDATE fails if the same
+    # conflict key appears twice in the same INSERT batch.
+    before = len(df_tech)
+    df_tech = df_tech.unique(subset=["entity_id"], keep="first")
+    if len(df_tech) < before:
+        print(f"[load] deduplicated entity_snapshot: {before} → {len(df_tech)} rows")
+
     tech_records = df_tech.select(
         [
             pl.col("entity_id").alias("id"),
