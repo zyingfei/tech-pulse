@@ -208,6 +208,21 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"\n[runner] All jobs completed successfully. snapshot_ver={snapshot_ver}")
 
+    # Evaluation step (runs before promotion to generate evaluation_report)
+    if args.promote and args.promote != "bootstrap" and not args.dry_run:
+        print("=" * 60)
+        print(f"[runner] Running evaluation for snapshot_ver={snapshot_ver} ...")
+        print("=" * 60)
+        import evaluate_ranking as eval_mod
+
+        eval_metrics = eval_mod.evaluate(
+            db_url=args.db_url,
+            snapshot_ver=snapshot_ver,
+            surface=args.surface if args.surface != "default" else None,
+        )
+        if eval_metrics.get("entity_count", 0) == 0:
+            print("[runner] WARNING: evaluation found no entities")
+
     # Optional promotion step
     if args.promote and not args.dry_run:
         print("=" * 60)
