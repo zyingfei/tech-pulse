@@ -123,15 +123,13 @@ jobs:
         if: ${{ inputs.deploy }}
         run: ./scripts/build_and_load_java_k3s_images.sh
 
-      - name: Apply K3s manifests and restart workloads
+      - name: Prune Docker build artifacts
         if: ${{ inputs.deploy }}
-        run: |
-          make deploy
-          kubectl -n techpulse rollout restart statefulset/postgres statefulset/redpanda
-          kubectl -n techpulse rollout restart deployment/redis
-          for dep in entity-catalog gateway trend-signal recommendation graph-adjacency insight streaming-signal frontend; do
-            kubectl -n techpulse rollout restart deployment/${dep}
-          done
+        run: docker system prune -af --filter "until=24h" || true
+
+      - name: Apply K3s manifests
+        if: ${{ inputs.deploy }}
+        run: make deploy
 
       - name: Wait for Postgres readiness
         if: ${{ inputs.deploy }}
