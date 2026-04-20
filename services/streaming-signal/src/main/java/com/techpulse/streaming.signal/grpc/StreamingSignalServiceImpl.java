@@ -1,5 +1,6 @@
 package com.techpulse.streaming.signal.grpc;
 
+import com.techpulse.proto.streaming.ConsumerStatus;
 import com.techpulse.proto.streaming.GetConsumerStatusRequest;
 import com.techpulse.proto.streaming.GetConsumerStatusResponse;
 import com.techpulse.proto.streaming.ReplayTopicWindowRequest;
@@ -15,8 +16,14 @@ public class StreamingSignalServiceImpl
   public void getConsumerStatus(
       GetConsumerStatusRequest request,
       StreamObserver<GetConsumerStatusResponse> responseObserver) {
-    responseObserver.onNext(
-        GetConsumerStatusResponse.newBuilder().setStatus("ACTIVE").setLag(0).build());
+    ConsumerStatus status =
+        ConsumerStatus.newBuilder()
+            .setConsumerId(request.getConsumerId())
+            .setConsumerGroup(request.getConsumerGroup())
+            .setStatusKey("running")
+            .setLag(0)
+            .build();
+    responseObserver.onNext(GetConsumerStatusResponse.newBuilder().setStatus(status).build());
     responseObserver.onCompleted();
   }
 
@@ -27,7 +34,7 @@ public class StreamingSignalServiceImpl
     responseObserver.onNext(
         ReplayTopicWindowResponse.newBuilder()
             .setJobId("mock-replay-" + request.getTopic())
-            .setStatus("QUEUED")
+            .setStatusKey("queued")
             .build());
     responseObserver.onCompleted();
   }

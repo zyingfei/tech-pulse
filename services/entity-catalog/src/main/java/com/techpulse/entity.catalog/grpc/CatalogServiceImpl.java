@@ -11,6 +11,8 @@ import com.techpulse.proto.catalog.ResolveAliasRequest;
 import com.techpulse.proto.catalog.ResolveAliasResponse;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
 import com.techpulse.proto.catalog.SearchEntitiesResponse;
+import com.techpulse.proto.catalog.SearchHit;
+import com.techpulse.proto.catalog.SemanticNeighbor;
 import com.techpulse.proto.catalog.SemanticNearestNeighborsRequest;
 import com.techpulse.proto.catalog.SemanticNearestNeighborsResponse;
 import io.grpc.stub.StreamObserver;
@@ -66,9 +68,14 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
     int limit = request.getLimit() > 0 ? request.getLimit() : Integer.MAX_VALUE;
     CatalogSearchResult result = catalogRepository.searchEntities(request.getQuery(), limit, offset);
 
+    List<SearchHit> hits =
+        result.entities().stream()
+            .map(e -> SearchHit.newBuilder().setEntity(e).build())
+            .toList();
+
     responseObserver.onNext(
         SearchEntitiesResponse.newBuilder()
-            .addAllResults(result.entities())
+            .addAllResults(hits)
             .setTotalCount(result.totalCount())
             .build());
     responseObserver.onCompleted();
@@ -80,7 +87,7 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
       StreamObserver<SemanticNearestNeighborsResponse> responseObserver) {
     Entity target =
         catalogRepository.getEntity(request.getId()).orElse(Entity.getDefaultInstance());
-    String targetCategory = target.getCategory();
+    String targetCategory = target.getCategoryRef().getKey();
     int limit = request.getLimit() > 0 ? request.getLimit() : 3;
 
     List<Entity> allEntities = catalogRepository.searchEntities("", Integer.MAX_VALUE, 0).entities();
@@ -95,19 +102,25 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
             .limit(limit)
             .toList();
 
+    List<SemanticNeighbor> semanticNeighbors =
+        neighbors.stream()
+            .map(e -> SemanticNeighbor.newBuilder().setEntity(e).build())
+            .toList();
+
     responseObserver.onNext(
-        SemanticNearestNeighborsResponse.newBuilder().addAllNeighbors(neighbors).build());
+        SemanticNearestNeighborsResponse.newBuilder().addAllNeighbors(semanticNeighbors).build());
     responseObserver.onCompleted();
   }
 
   private static int semanticNeighborScore(Entity candidate, String targetCategory) {
-    if (!targetCategory.isEmpty() && targetCategory.equals(candidate.getCategory())) {
+    String candidateCategory = candidate.getCategoryRef().getKey();
+    if (!targetCategory.isEmpty() && targetCategory.equals(candidateCategory)) {
       return 0;
     }
-    if ("infrastructure".equals(candidate.getCategory())) {
+    if ("infrastructure".equals(candidateCategory)) {
       return 1;
     }
-    if ("backend".equals(candidate.getCategory())) {
+    if ("backend".equals(candidateCategory)) {
       return 2;
     }
     return 3;

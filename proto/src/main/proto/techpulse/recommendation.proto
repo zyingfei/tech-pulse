@@ -2,66 +2,104 @@ syntax = "proto3";
 
 package techpulse.recommendation;
 
+import "techpulse/common.proto";
 import "techpulse/registry.proto";
 
 option java_multiple_files = true;
 option java_package = "com.techpulse.proto.recommendation";
 option java_outer_classname = "RecommendationProto";
 
+// Recommendation service: candidate generation + ranking.
+// Explanation is NOT owned here — see InsightService.ExplainRecommendation.
 service RecommendationService {
   rpc DiscoverTechnologies(DiscoverTechnologiesRequest) returns (DiscoverTechnologiesResponse);
   rpc RankCandidates(RankCandidatesRequest) returns (RankCandidatesResponse);
-  rpc ExplainRanking(ExplainRankingRequest) returns (ExplainRankingResponse);
+
+  // TODO(migration): ExplainRanking is being moved to InsightService. The RPC
+  // is retained here for source compatibility during the cut-over; new callers
+  // MUST use InsightService.ExplainRanking.
+  rpc ExplainRanking(ExplainRankingRequest) returns (ExplainRankingResponse) {
+    option deprecated = true;
+  }
 }
 
 message Recommendation {
   string entity_id = 1;
   float score = 2;
-  string reason = 3;
-  map<string, float> feature_scores = 4;
-  techpulse.registry.ReasonRef reason_ref = 5;
+  int32 rank = 9;
+
+  // Registry-backed reason codes + per-feature contributions.
+  repeated techpulse.registry.ReasonRef reason_refs = 10;
   repeated FeatureValue feature_values = 6;
+
+  // Which policy/model produced this item. Optional per-item override of
+  // the response-level refs — useful when a fallback path kicks in mid-batch.
   techpulse.registry.PolicyRef ranking_policy_ref = 7;
   techpulse.registry.ModelRef model_ref = 8;
+
+  // Deprecated string duplicates. Callers MUST prefer *_ref variants.
+  string reason = 3 [deprecated = true];                        // use reason_refs
+  map<string, float> feature_scores = 4 [deprecated = true];    // use feature_values
+  techpulse.registry.ReasonRef reason_ref = 5 [deprecated = true]; // use reason_refs (repeated)
 }
 
 message FeatureValue {
   techpulse.registry.FeatureRef feature_ref = 1;
   float value = 2;
+  // Weight and final contribution to the score, for debugging/explainability.
+  float weight = 3;
+  float contribution = 4;
 }
 
 message DiscoverTechnologiesRequest {
   string query = 1;
-  string visitor_id = 2;
-  string session_id = 3;
+  repeated string seed_entity_ids = 8;
   int32 limit = 4;
+
+  // Per-request policy/feature/model overrides. Precedence: these top-level
+  // fields win over any refs carried in RequestContext. When unset, the
+  // service resolves the active pointer from the control plane (same as
+  // RequestContext refs). Callers should prefer setting these directly for
+  // explicit overrides and rely on RequestContext for ambient identity.
   techpulse.registry.PolicyRef ranking_policy_ref = 5;
   techpulse.registry.FeatureRef feature_set_ref = 6;
   techpulse.registry.ModelRef model_ref = 7;
+
+  // Intent mode hint (learn/compare/evaluate/monitor). Opaque key.
+  string intent_mode_key = 9;
+
+  techpulse.common.RequestContext context = 10;
+
+  // Deprecated: visitor/session now live on RequestContext.
+  string visitor_id = 2 [deprecated = true];
+  string session_id = 3 [deprecated = true];
 }
 
 message DiscoverTechnologiesResponse {
   repeated Recommendation recommendations = 1;
-  techpulse.registry.PolicyRef ranking_policy_ref = 2;
-  techpulse.registry.ModelRef model_ref = 3;
+  techpulse.common.ResponseMetadata metadata = 10;
 }
 
 message RankCandidatesRequest {
   repeated string entity_ids = 1;
-  string visitor_id = 2;
-  string session_id = 3;
   techpulse.registry.PolicyRef ranking_policy_ref = 4;
   techpulse.registry.FeatureRef feature_set_ref = 5;
   techpulse.registry.ModelRef model_ref = 6;
+  techpulse.common.RequestContext context = 10;
+
+  // Deprecated.
+  string visitor_id = 2 [deprecated = true];
+  string session_id = 3 [deprecated = true];
 }
 
 message RankCandidatesResponse {
   repeated Recommendation ranked_results = 1;
-  techpulse.registry.PolicyRef ranking_policy_ref = 2;
-  techpulse.registry.ModelRef model_ref = 3;
+  techpulse.common.ResponseMetadata metadata = 10;
 }
 
+// Deprecated: moved to InsightService.ExplainRanking.
 message ExplainRankingRequest {
+  option deprecated = true;
   string entity_id = 1;
   string visitor_id = 2;
   string session_id = 3;
@@ -71,6 +109,7 @@ message ExplainRankingRequest {
 }
 
 message ExplainRankingResponse {
+  option deprecated = true;
   string explanation = 1;
   repeated string evidence_ids = 2;
   techpulse.registry.ReasonRef primary_reason_ref = 3;

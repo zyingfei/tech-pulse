@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
 
 final class CatalogFixtures {
   private static final String TAXONOMY_VERSION_ID = "taxonomy:v1";
-  private static final String EMBEDDING_VERSION = "embedding:v1";
+  private static final String EMBEDDING_MODEL_KEY = "embedding:v1";
   private static final List<Entity> SEED_ENTITIES =
       List.of(
           entity(
@@ -104,47 +104,43 @@ final class CatalogFixtures {
   private static Entity mergeWithoutSeedDefaults(Entity entity) {
     Entity.Builder builder = entity.toBuilder();
 
-    if (builder.getName().isBlank()) {
-      builder.setName(builder.getId());
-    }
     if (builder.getCanonicalName().isBlank()) {
-      builder.setCanonicalName(builder.getName());
+      builder.setCanonicalName(builder.getId());
     }
-    if (builder.getCategory().isBlank()) {
-      builder.setCategory("");
+    if (builder.getAliasesList().isEmpty() && !builder.getCanonicalName().isBlank()) {
+      builder.addAliases(builder.getCanonicalName());
     }
-    if (builder.getMaturity().isBlank()) {
-      builder.setMaturity(deriveMaturity(builder.getQualityScore()));
+    // Backward-compat: derive refs from deprecated string fields when not yet set by caller.
+    if (builder.getCategoryRef().getKey().isEmpty() && !builder.getCategory().isBlank()) {
+      builder.setCategoryRef(taxonomyRef(builder.getCategory()));
     }
-    if (builder.getAliasesList().isEmpty() && !builder.getName().isBlank()) {
-      builder.addAliases(builder.getName());
+    if (builder.getMaturityRef().getKey().isEmpty()) {
+      builder.setMaturityRef(taxonomyRef(deriveMaturity(builder.getQualityScore())));
     }
-    builder.setCategoryRef(taxonomyRef(builder.getCategory()));
-    builder.setMaturityRef(taxonomyRef(builder.getMaturity()));
+    if (builder.getEmbeddingVersionRef().getKey().isEmpty()) {
+      builder.setEmbeddingVersionRef(taxonomyRef(EMBEDDING_MODEL_KEY));
+    }
     return builder.build();
   }
 
   private static void overlay(Entity.Builder builder, Entity entity) {
-    if (!entity.getName().isBlank()) {
-      builder.setName(entity.getName());
-    }
     if (!entity.getCanonicalName().isBlank()) {
       builder.setCanonicalName(entity.getCanonicalName());
     }
     if (!entity.getDescription().isBlank()) {
       builder.setDescription(entity.getDescription());
     }
-    if (!entity.getCategory().isBlank()) {
-      builder.setCategory(entity.getCategory());
+    if (!entity.getCategoryRef().getKey().isEmpty()) {
+      builder.setCategoryRef(entity.getCategoryRef());
     }
     if (Float.compare(entity.getQualityScore(), 0.0f) != 0) {
       builder.setQualityScore(entity.getQualityScore());
     }
-    if (!entity.getEmbeddingVersion().isBlank()) {
-      builder.setEmbeddingVersion(entity.getEmbeddingVersion());
+    if (!entity.getEmbeddingVersionRef().getKey().isEmpty()) {
+      builder.setEmbeddingVersionRef(entity.getEmbeddingVersionRef());
     }
-    if (!entity.getMaturity().isBlank()) {
-      builder.setMaturity(entity.getMaturity());
+    if (!entity.getMaturityRef().getKey().isEmpty()) {
+      builder.setMaturityRef(entity.getMaturityRef());
     }
     if (!entity.getAliasesList().isEmpty()) {
       LinkedHashSet<String> aliases = new LinkedHashSet<>(builder.getAliasesList());
@@ -152,9 +148,6 @@ final class CatalogFixtures {
       builder.clearAliases();
       builder.addAllAliases(aliases);
     }
-
-    builder.setCategoryRef(taxonomyRef(builder.getCategory()));
-    builder.setMaturityRef(taxonomyRef(builder.getMaturity()));
   }
 
   private static boolean matchesQuery(Entity entity, String normalizedQuery) {
@@ -163,10 +156,9 @@ final class CatalogFixtures {
     }
 
     return contains(entity.getId(), normalizedQuery)
-        || contains(entity.getName(), normalizedQuery)
         || contains(entity.getCanonicalName(), normalizedQuery)
-        || contains(entity.getCategory(), normalizedQuery)
-        || contains(entity.getMaturity(), normalizedQuery)
+        || contains(entity.getCategoryRef().getKey(), normalizedQuery)
+        || contains(entity.getMaturityRef().getKey(), normalizedQuery)
         || contains(entity.getDescription(), normalizedQuery)
         || entity.getAliasesList().stream().anyMatch(alias -> contains(alias, normalizedQuery));
   }
@@ -199,15 +191,12 @@ final class CatalogFixtures {
       List<String> aliases) {
     return Entity.newBuilder()
         .setId(id)
-        .setName(canonicalName)
         .setCanonicalName(canonicalName)
         .addAllAliases(aliases)
-        .setCategory(category)
-        .setQualityScore(qualityScore)
-        .setEmbeddingVersion(EMBEDDING_VERSION)
-        .setDescription(description)
         .setCategoryRef(taxonomyRef(category))
-        .setMaturity(maturity)
+        .setQualityScore(qualityScore)
+        .setEmbeddingVersionRef(taxonomyRef(EMBEDDING_MODEL_KEY))
+        .setDescription(description)
         .setMaturityRef(taxonomyRef(maturity))
         .build();
   }
@@ -231,7 +220,7 @@ final class CatalogFixtures {
     }
   }
 
-  private static TaxonomyRef taxonomyRef(String key) {
+  static TaxonomyRef taxonomyRef(String key) {
     return TaxonomyRef.newBuilder().setKey(key).setVersionId(TAXONOMY_VERSION_ID).build();
   }
 }

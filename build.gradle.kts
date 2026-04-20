@@ -23,6 +23,11 @@ allprojects {
 subprojects {
     apply(plugin = "java")
 
+    extensions.configure<JavaPluginExtension> {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+
     dependencies {
         implementation(platform("io.grpc:grpc-bom:$grpcVersion"))
         implementation("com.google.protobuf:protobuf-java:$protobufVersion")

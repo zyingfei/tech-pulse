@@ -24,11 +24,11 @@ class CatalogServiceImplTest {
 
     assertThat(observer.value.get()).isNotNull();
     assertThat(observer.value.get().getResultsCount()).isEqualTo(1);
-    Entity entity = observer.value.get().getResults(0);
+    Entity entity = observer.value.get().getResults(0).getEntity();
     assertThat(entity.getId()).isEqualTo("kubernetes");
     assertThat(entity.getCanonicalName()).isEqualTo("Kubernetes");
     assertThat(entity.getAliasesList()).containsExactly("k8s");
-    assertThat(entity.getMaturity()).isEqualTo("mature");
+    assertThat(entity.getMaturityRef().getKey()).isEqualTo("mature");
     assertThat(observer.value.get().getTotalCount()).isEqualTo(1);
   }
 

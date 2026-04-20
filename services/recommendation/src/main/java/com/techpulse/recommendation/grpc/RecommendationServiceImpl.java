@@ -18,22 +18,14 @@ public class RecommendationServiceImpl
   public void discoverTechnologies(
       DiscoverTechnologiesRequest request,
       StreamObserver<DiscoverTechnologiesResponse> responseObserver) {
-    responseObserver.onNext(
-        DiscoverTechnologiesResponse.newBuilder()
-            .setRankingPolicyRef(request.getRankingPolicyRef())
-            .setModelRef(request.getModelRef())
-            .build());
+    responseObserver.onNext(DiscoverTechnologiesResponse.newBuilder().build());
     responseObserver.onCompleted();
   }
 
   @Override
   public void rankCandidates(
       RankCandidatesRequest request, StreamObserver<RankCandidatesResponse> responseObserver) {
-    responseObserver.onNext(
-        RankCandidatesResponse.newBuilder()
-            .setRankingPolicyRef(request.getRankingPolicyRef())
-            .setModelRef(request.getModelRef())
-            .build());
+    responseObserver.onNext(RankCandidatesResponse.newBuilder().build());
     responseObserver.onCompleted();
   }
 
