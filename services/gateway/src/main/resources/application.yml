@@ -29,6 +29,14 @@ grpc:
       address: 'static://${STREAMING_SERVICE_HOST:localhost}:9096'
       negotiation-type: plaintext
 
+techpulse:
+  control-plane:
+    ranking-policy-key: default-prod-v1
+    feature-set-key: v1
+    model-key: baseline-linear-v1
+    model-version: v1
+    taxonomy-version: "taxonomy:v1"
+
 management:
   endpoints:
     web:
