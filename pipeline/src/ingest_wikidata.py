@@ -41,14 +41,14 @@ WHERE {
   OPTIONAL { ?item skos:altLabel ?alias . FILTER(LANG(?alias) = "en") }
 }
 GROUP BY ?item ?itemLabel ?itemDescription ?typeLabel
-LIMIT {limit}
+LIMIT $LIMIT
 """
 
 def main() -> int:
     endpoint = CONFIG["sparql_endpoint"]
     output_path = Path(CONFIG["output_path"])
     wikidata_limit = int(os.getenv("PIPELINE_WIKIDATA_LIMIT", "5000"))
-    query = QUERY.format(limit=wikidata_limit)
+    query = QUERY.replace("$LIMIT", str(wikidata_limit))
 
     print(f"Fetching technology entities from Wikidata (limit={wikidata_limit})...")
     
