@@ -41,14 +41,16 @@ WHERE {
   OPTIONAL { ?item skos:altLabel ?alias . FILTER(LANG(?alias) = "en") }
 }
 GROUP BY ?item ?itemLabel ?itemDescription ?typeLabel
-LIMIT 5000
+LIMIT {limit}
 """
 
 def main() -> int:
     endpoint = CONFIG["sparql_endpoint"]
     output_path = Path(CONFIG["output_path"])
+    wikidata_limit = int(os.getenv("PIPELINE_WIKIDATA_LIMIT", "5000"))
+    query = QUERY.format(limit=wikidata_limit)
 
-    print(f"Fetching technology entities from Wikidata (via POST)...")
+    print(f"Fetching technology entities from Wikidata (limit={wikidata_limit})...")
     
     # Wikidata WDQS requires a descriptive User-Agent
     # and Content-Type: application/x-www-form-urlencoded for POST queries
@@ -59,7 +61,7 @@ def main() -> int:
     }
     
     # Using POST safely handles long queries without hitting URL length limits
-    payload = {"query": QUERY}
+    payload = {"query": query}
     
     try:
         # Pass headers and POST data to the cache utility

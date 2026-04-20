@@ -13,6 +13,29 @@ from pathlib import Path
 from prefect import flow, get_run_logger, task
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
+
+# ---------------------------------------------------------------------------
+# Corpus profiles — preset ingestion limits keyed by TECHPULSE_CORPUS_PROFILE
+# ---------------------------------------------------------------------------
+CORPUS_PROFILES: dict[str, dict[str, str]] = {
+    "smoke": {
+        "PIPELINE_SKIP_GH_ARCHIVE": "1",
+        "PIPELINE_SKIP_HF": "1",
+        "PIPELINE_WIKIDATA_LIMIT": "500",
+    },
+    "homelab_small": {
+        "PIPELINE_GH_ARCHIVE_MAX_EVENTS": "20000",
+        "PIPELINE_GITHUB_MAX_ROWS": "100000",
+        "PIPELINE_HN_MAX_ROWS": "50000",
+        "PIPELINE_WIKIDATA_LIMIT": "5000",
+    },
+    "homelab_full": {
+        "PIPELINE_GH_ARCHIVE_MAX_EVENTS": "200000",
+        "PIPELINE_GITHUB_MAX_ROWS": "0",  # 0 = unlimited
+        "PIPELINE_HN_MAX_ROWS": "0",
+        "PIPELINE_WIKIDATA_LIMIT": "50000",
+    },
+}
 DEFAULT_CACHE_ROOT = Path.home() / ".cache" / "techpulse"
 DEFAULT_UV_CACHE_DIR = Path.home() / ".cache" / "uv"
 DEFAULT_HF_HOME = Path.home() / ".cache" / "huggingface"
@@ -44,8 +67,30 @@ def _cache_environment() -> dict[str, str]:
     return env
 
 
+def _apply_corpus_profile() -> str | None:
+    """Read TECHPULSE_CORPUS_PROFILE and set individual env vars as defaults.
+
+    Explicit env overrides (e.g. PIPELINE_GH_ARCHIVE_MAX_EVENTS) take
+    precedence — the profile only fills in values that aren't already set.
+    """
+    profile_name = os.getenv("TECHPULSE_CORPUS_PROFILE")
+    if not profile_name:
+        return None
+    profile = CORPUS_PROFILES.get(profile_name)
+    if profile is None:
+        valid = ", ".join(sorted(CORPUS_PROFILES))
+        raise ValueError(
+            f"Unknown corpus profile '{profile_name}'. Valid profiles: {valid}"
+        )
+    for key, value in profile.items():
+        os.environ.setdefault(key, value)
+    return profile_name
+
+
 def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
     """Return runnable steps and informational skip messages."""
+    profile = _apply_corpus_profile()
+
     steps = [
         PipelineStep(
             name="Ingest Wikidata",
@@ -159,6 +204,7 @@ def techpulse_batch_pipeline() -> None:
     steps, skip_messages = build_pipeline_plan()
 
     logger.info("Starting TechPulse batch ingestion")
+    logger.info("Corpus profile: %s", os.getenv("TECHPULSE_CORPUS_PROFILE", "(none)"))
     logger.info("Cache root: %s", _cache_environment()["TECHPULSE_CACHE_ROOT"])
     for message in skip_messages:
         logger.info("%s", message)
