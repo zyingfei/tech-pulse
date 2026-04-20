@@ -88,6 +88,10 @@ spec:
               value: techpulse
             - name: POSTGRES_PASSWORD
               value: techpulse
+            - name: REDIS_HOST
+              value: redis
+            - name: REDIS_PORT
+              value: "6379"
           ports:
             - name: http
               containerPort: 8083
@@ -223,6 +227,11 @@ spec:
         - name: streaming-signal
           image: techpulse/streaming-signal:test-env
           imagePullPolicy: IfNotPresent
+          env:
+            - name: REDIS_HOST
+              value: redis
+            - name: REDIS_PORT
+              value: "6379"
           ports:
             - name: http
               containerPort: 8086
