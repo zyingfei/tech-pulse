@@ -6,13 +6,16 @@ When two or more entities appear in the same title, emit
 commonly_mentioned_with edges.
 
 Output: data/edges/comention_edges.parquet
+
+Matching strategy — 100% Polars/Rust, zero Python iteration over titles:
+  1. Single-word entities  → tokenize → hash join (O(words))
+  2. Phrase entities       → str.extract_all regex (small pattern set)
+  3. Pair counting         → self-join on row index, group_by, count
 """
 
 import os
 import re
 import sys
-from collections import Counter
-from itertools import combinations
 from pathlib import Path
 
 import polars as pl
@@ -29,12 +32,17 @@ CASE_SENSITIVE_NAMES = {
     "kafka", "redis", "docker", "ansible", "terraform",
 }
 
+_WORD_RE = re.compile(r"^\w+$")
 
-def _build_lookup(snapshot_path: Path) -> tuple[str, str, dict[str, str]]:
-    """Return (cs_pattern_str, ci_pattern_str, lowercase_name→entity_id).
 
-    Patterns use word-boundary alternation so Polars str.extract_all can
-    run the regex in Rust over the entire column at once.
+def _build_lookup(snapshot_path: Path):
+    """Partition entity names into three lookup structures.
+
+    Returns:
+        ci_word_df:    DataFrame(token_lower, entity_id)
+        cs_word_df:    DataFrame(token, entity_id)
+        phrase_pat:    str | None
+        phrase_eid_df: DataFrame(name_lower, entity_id)
     """
     df = pl.read_parquet(snapshot_path)
     name_to_eid: dict[str, str] = {}
@@ -48,51 +56,96 @@ def _build_lookup(snapshot_path: Path) -> tuple[str, str, dict[str, str]]:
             if alias and len(alias) >= MIN_NAME_LENGTH:
                 name_to_eid.setdefault(alias.lower(), eid)
 
-    # Longest-first so alternation tries more specific names first
-    cs_names = sorted((n for n in name_to_eid if n in CASE_SENSITIVE_NAMES), key=len, reverse=True)
-    ci_names = sorted((n for n in name_to_eid if n not in CASE_SENSITIVE_NAMES), key=len, reverse=True)
+    cs_words: dict[str, str] = {}
+    ci_words: dict[str, str] = {}
+    phrases: dict[str, str] = {}
 
-    cs_pat = r"\b(" + "|".join(re.escape(n) for n in cs_names) + r")\b" if cs_names else None
-    ci_pat = r"(?i)\b(" + "|".join(re.escape(n) for n in ci_names) + r")\b" if ci_names else None
-    return cs_pat, ci_pat, name_to_eid
+    for name, eid in name_to_eid.items():
+        if _WORD_RE.match(name):
+            (cs_words if name in CASE_SENSITIVE_NAMES else ci_words)[name] = eid
+        else:
+            phrases[name] = eid
 
+    cs_word_df = pl.DataFrame({"token": list(cs_words.keys()), "entity_id": list(cs_words.values())})
+    ci_word_df = pl.DataFrame({"token_lower": list(ci_words.keys()), "entity_id": list(ci_words.values())})
 
-def _extract_entity_lists(df: pl.DataFrame, cs_pat: str | None, ci_pat: str | None, name_to_eid: dict[str, str]) -> pl.DataFrame:
-    """Return df with an 'entities' List[Utf8] column — fully vectorized in Rust."""
-    name_eid_df = pl.DataFrame(
-        {"name_lower": list(name_to_eid.keys()), "entity_id": list(name_to_eid.values())}
+    phrase_names = sorted(phrases, key=len, reverse=True)
+    phrase_pat = (
+        r"(?i)\b(" + "|".join(re.escape(n) for n in phrase_names) + r")\b"
+        if phrase_names else None
     )
+    phrase_eid_df = pl.DataFrame({"name_lower": list(phrases.keys()), "entity_id": list(phrases.values())})
 
-    def _matches_to_eids(titles: pl.Series, pattern: str) -> pl.DataFrame:
-        """extract_all → explode → join → re-group: all in Polars/Rust."""
-        return (
-            pl.DataFrame({"title": titles})
-            .with_row_index("_row")
-            .with_columns(
-                pl.col("title").str.extract_all(pattern).alias("matches")
-            )
-            .explode("matches")
-            .filter(pl.col("matches").is_not_null())
-            .with_columns(pl.col("matches").str.to_lowercase().alias("name_lower"))
-            .join(name_eid_df, on="name_lower", how="inner")
+    print(
+        f"[comen] {len(name_to_eid)} names: "
+        f"{len(cs_words)} CS-word + {len(ci_words)} CI-word + {len(phrases)} phrases"
+    )
+    return ci_word_df, cs_word_df, phrase_pat, phrase_eid_df
+
+
+def _extract_entity_lists(
+    df: pl.DataFrame,
+    ci_word_df: pl.DataFrame,
+    cs_word_df: pl.DataFrame,
+    phrase_pat: str | None,
+    phrase_eid_df: pl.DataFrame,
+) -> pl.DataFrame:
+    """Return df with an 'entities' List[Utf8] column — hybrid hash-join + phrase-regex."""
+    df_indexed = df.with_row_index("_row")
+    per_row_frames = []
+
+    # 1. CI single-word: lowercase tokenize → hash join
+    if len(ci_word_df) > 0:
+        per_row_frames.append(
+            df_indexed
+            .select([
+                pl.col("_row"),
+                pl.col("title").fill_null("").str.to_lowercase()
+                  .str.extract_all(r"\w+").alias("tokens"),
+            ])
+            .explode("tokens")
+            .filter(pl.col("tokens").is_not_null())
+            .join(ci_word_df, left_on="tokens", right_on="token_lower", how="inner")
             .group_by("_row")
             .agg(pl.col("entity_id").unique())
         )
 
-    titles = df["title"].fill_null("")
+    # 2. CS single-word: original-case tokenize → exact join
+    if len(cs_word_df) > 0:
+        per_row_frames.append(
+            df_indexed
+            .select([
+                pl.col("_row"),
+                pl.col("title").fill_null("").str.extract_all(r"\w+").alias("tokens"),
+            ])
+            .explode("tokens")
+            .filter(pl.col("tokens").is_not_null())
+            .join(cs_word_df, left_on="tokens", right_on="token", how="inner")
+            .group_by("_row")
+            .agg(pl.col("entity_id").unique())
+        )
 
-    frames = []
-    if cs_pat:
-        frames.append(_matches_to_eids(titles, cs_pat))
-    if ci_pat:
-        frames.append(_matches_to_eids(titles, ci_pat))
+    # 3. CI phrases: regex extract_all (small pattern set)
+    if phrase_pat and len(phrase_eid_df) > 0:
+        per_row_frames.append(
+            df_indexed
+            .select([
+                pl.col("_row"),
+                pl.col("title").fill_null("").str.extract_all(phrase_pat).alias("matches"),
+            ])
+            .explode("matches")
+            .filter(pl.col("matches").is_not_null())
+            .with_columns(pl.col("matches").str.to_lowercase().alias("name_lower"))
+            .join(phrase_eid_df, on="name_lower", how="inner")
+            .group_by("_row")
+            .agg(pl.col("entity_id").unique())
+        )
 
-    if not frames:
+    if not per_row_frames:
         return df.with_columns(pl.lit(None).cast(pl.List(pl.Utf8)).alias("entities"))
 
-    # Merge entity lists from both passes
-    combined = frames[0]
-    for other in frames[1:]:
+    combined = per_row_frames[0]
+    for other in per_row_frames[1:]:
         combined = (
             combined.join(other, on="_row", how="outer", suffix="_b")
             .with_columns(
@@ -104,13 +157,40 @@ def _extract_entity_lists(df: pl.DataFrame, cs_pat: str | None, ci_pat: str | No
             .drop("entity_id_b")
         )
 
-    # Attach back to original row index
-    df_indexed = df.with_row_index("_row")
     return (
         df_indexed
         .join(combined, on="_row", how="left")
         .rename({"entity_id": "entities"})
         .drop("_row")
+    )
+
+
+def _count_pairs(df_hn: pl.DataFrame) -> pl.DataFrame:
+    """Count co-mention pairs via Polars self-join — zero Python iteration.
+
+    Strategy: explode entity list → self-join on row index → filter a < b
+    (canonical ordering eliminates duplicates) → group_by → count.
+
+    Returns DataFrame(entity_a, entity_b, count) for pairs with count >= MIN_COMENTION.
+    """
+    df_exploded = (
+        df_hn
+        .with_row_index("_row")
+        .filter(pl.col("entities").list.len() >= 2)
+        .explode("entities")
+        .filter(pl.col("entities").is_not_null())
+        .rename({"entities": "entity_a"})
+    )
+
+    print(f"[comen] {len(df_exploded)} entity-row slots — self-joining for pairs...")
+
+    return (
+        df_exploded
+        .join(df_exploded.rename({"entity_a": "entity_b"}), on="_row", how="inner")
+        .filter(pl.col("entity_a") < pl.col("entity_b"))   # canonical order, no self-pairs
+        .group_by(["entity_a", "entity_b"])
+        .agg(pl.len().alias("count"))
+        .filter(pl.col("count") >= MIN_COMENTION)
     )
 
 
@@ -127,54 +207,47 @@ def main() -> int:
         return 1
 
     print("[comen] building entity lookup...")
-    cs_pat, ci_pat, name_to_eid = _build_lookup(snapshot_path)
-    print(f"[comen] {len(name_to_eid)} entity names")
+    ci_word_df, cs_word_df, phrase_pat, phrase_eid_df = _build_lookup(snapshot_path)
 
     print("[comen] reading HN titles...")
     df_hn = pl.read_parquet(hn_path).select(["title"]).filter(pl.col("title").is_not_null())
-    print(f"[comen] {len(df_hn)} HN posts — extracting entity matches (vectorized)...")
+    print(f"[comen] {len(df_hn)} HN posts — extracting entity matches...")
 
-    df_hn = _extract_entity_lists(df_hn, cs_pat, ci_pat, name_to_eid)
+    df_hn = _extract_entity_lists(df_hn, ci_word_df, cs_word_df, phrase_pat, phrase_eid_df)
 
-    # Only rows with 2+ distinct entities need pair generation
-    df_multi = df_hn.filter(pl.col("entities").list.len() >= 2)
-    print(f"[comen] {len(df_multi)} multi-entity titles — generating pairs...")
+    df_pairs = _count_pairs(df_hn)
+    print(f"[comen] {len(df_pairs)} unique co-mention pairs (>= {MIN_COMENTION})")
 
-    pair_counts: Counter[tuple[str, str]] = Counter()
-    for row in df_multi.iter_rows(named=True):
-        entities = sorted(set(row["entities"]))
-        for a, b in combinations(entities, 2):
-            pair_counts[(a, b)] += 1
+    _EMPTY = {
+        "from_entity_id": pl.Series([], dtype=pl.Utf8),
+        "to_entity_id": pl.Series([], dtype=pl.Utf8),
+        "relation_type": pl.Series([], dtype=pl.Utf8),
+        "weight": pl.Series([], dtype=pl.Float64),
+        "source": pl.Series([], dtype=pl.Utf8),
+    }
 
-    print(f"[comen] {len(pair_counts)} unique co-mention pairs")
-
-    if not pair_counts:
+    if len(df_pairs) == 0:
         print("[comen] no co-mention edges found after filtering")
-        df_edges = pl.DataFrame({
-            "from_entity_id": pl.Series([], dtype=pl.Utf8),
-            "to_entity_id": pl.Series([], dtype=pl.Utf8),
-            "relation_type": pl.Series([], dtype=pl.Utf8),
-            "weight": pl.Series([], dtype=pl.Float64),
-            "source": pl.Series([], dtype=pl.Utf8),
-        })
+        df_edges = pl.DataFrame(_EMPTY)
     else:
-        max_count = max(pair_counts.values())
-        rows = []
-        for (a, b), count in pair_counts.items():
-            if count < MIN_COMENTION:
-                continue
-            w = round(count / max_count, 4)
-            rows += [
-                {"from_entity_id": a, "to_entity_id": b, "relation_type": "commonly_mentioned_with", "weight": w, "source": "hn"},
-                {"from_entity_id": b, "to_entity_id": a, "relation_type": "commonly_mentioned_with", "weight": w, "source": "hn"},
-            ]
-        df_edges = pl.DataFrame(rows) if rows else pl.DataFrame({
-            "from_entity_id": pl.Series([], dtype=pl.Utf8),
-            "to_entity_id": pl.Series([], dtype=pl.Utf8),
-            "relation_type": pl.Series([], dtype=pl.Utf8),
-            "weight": pl.Series([], dtype=pl.Float64),
-            "source": pl.Series([], dtype=pl.Utf8),
-        })
+        max_count = df_pairs["count"].max()
+        weight = (pl.col("count") / max_count).round(4).alias("weight")
+        relation = pl.lit("commonly_mentioned_with").alias("relation_type")
+        source = pl.lit("hn").alias("source")
+
+        # Bidirectional edges via union — pure Polars, no Python row loop
+        df_edges = pl.concat([
+            df_pairs.select(
+                pl.col("entity_a").alias("from_entity_id"),
+                pl.col("entity_b").alias("to_entity_id"),
+                relation, weight, source,
+            ),
+            df_pairs.select(
+                pl.col("entity_b").alias("from_entity_id"),
+                pl.col("entity_a").alias("to_entity_id"),
+                relation, weight, source,
+            ),
+        ])
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     df_edges.write_parquet(output_path)

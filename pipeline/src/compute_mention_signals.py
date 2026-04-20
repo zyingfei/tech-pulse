@@ -11,6 +11,11 @@ Writes to Postgres trend_metric table:
   metric_type: 'hn_mentions' | 'gh_events'
 
 This is idempotent — uses ON CONFLICT DO UPDATE.
+
+Matching strategy — 100% Polars/Rust, zero Python iteration over titles:
+  1. Single-word entities  → tokenize → hash join (O(words))
+  2. Phrase entities       → str.extract_all regex (small pattern set)
+  DataFrames flow directly to the DB upsert; no Python dict intermediaries.
 """
 
 import os
@@ -34,9 +39,18 @@ CASE_SENSITIVE_NAMES = {
     "helm", "nginx", "git",
 }
 
+_WORD_RE = re.compile(r"^\w+$")
 
-def _build_lookup(snapshot_path: Path) -> tuple[str | None, str | None, pl.DataFrame]:
-    """Return (cs_pattern, ci_pattern, name_eid_df) for vectorized matching."""
+
+def _build_lookup(snapshot_path: Path):
+    """Partition entity names into three lookup structures.
+
+    Returns:
+        ci_word_df:    DataFrame(token_lower, entity_id)
+        cs_word_df:    DataFrame(token, entity_id)
+        phrase_pat:    str | None
+        phrase_eid_df: DataFrame(name_lower, entity_id)
+    """
     df = pl.read_parquet(snapshot_path)
     name_to_eid: dict[str, str] = {}
     for row in df.iter_rows(named=True):
@@ -48,57 +62,99 @@ def _build_lookup(snapshot_path: Path) -> tuple[str | None, str | None, pl.DataF
             if alias and len(alias) >= MIN_NAME_LENGTH:
                 name_to_eid.setdefault(alias.lower(), eid)
 
-    cs_names = sorted((n for n in name_to_eid if n in CASE_SENSITIVE_NAMES), key=len, reverse=True)
-    ci_names = sorted((n for n in name_to_eid if n not in CASE_SENSITIVE_NAMES), key=len, reverse=True)
+    cs_words: dict[str, str] = {}
+    ci_words: dict[str, str] = {}
+    phrases: dict[str, str] = {}
 
-    cs_pat = r"\b(" + "|".join(re.escape(n) for n in cs_names) + r")\b" if cs_names else None
-    ci_pat = r"(?i)\b(" + "|".join(re.escape(n) for n in ci_names) + r")\b" if ci_names else None
+    for name, eid in name_to_eid.items():
+        if _WORD_RE.match(name):
+            (cs_words if name in CASE_SENSITIVE_NAMES else ci_words)[name] = eid
+        else:
+            phrases[name] = eid
 
-    name_eid_df = pl.DataFrame(
-        {"name_lower": list(name_to_eid.keys()), "entity_id": list(name_to_eid.values())}
+    cs_word_df = pl.DataFrame({"token": list(cs_words.keys()), "entity_id": list(cs_words.values())})
+    ci_word_df = pl.DataFrame({"token_lower": list(ci_words.keys()), "entity_id": list(ci_words.values())})
+
+    phrase_names = sorted(phrases, key=len, reverse=True)
+    phrase_pat = (
+        r"(?i)\b(" + "|".join(re.escape(n) for n in phrase_names) + r")\b"
+        if phrase_names else None
     )
-    return cs_pat, ci_pat, name_eid_df
+    phrase_eid_df = pl.DataFrame({"name_lower": list(phrases.keys()), "entity_id": list(phrases.values())})
+
+    print(
+        f"[signals] {len(name_to_eid)} names: "
+        f"{len(cs_words)} CS-word + {len(ci_words)} CI-word + {len(phrases)} phrases"
+    )
+    return ci_word_df, cs_word_df, phrase_pat, phrase_eid_df
 
 
 def _count_signals(
     df: pl.DataFrame,
     text_col: str,
-    cs_pat: str | None,
-    ci_pat: str | None,
-    name_eid_df: pl.DataFrame,
+    ci_word_df: pl.DataFrame,
+    cs_word_df: pl.DataFrame,
+    phrase_pat: str | None,
+    phrase_eid_df: pl.DataFrame,
 ) -> pl.DataFrame:
-    """Vectorized: extract_all → explode → join → group_by week+entity → count.
+    """Hybrid: hash-join for single-word entities, regex for phrases.
 
-    Returns DataFrame with columns: entity_id, week, count
+    Returns DataFrame(entity_id, week, count).
     """
     ts_col = pl.col("timestamp")
     if df.schema["timestamp"] in (pl.Int64, pl.Int32, pl.UInt32, pl.UInt64):
         ts_col = pl.from_epoch(ts_col, time_unit="s")
     df = df.with_columns(ts_col.dt.truncate("1w").alias("week"))
 
-    text = df[text_col].fill_null("")
+    frames = []
 
-    def _extract(pattern: str) -> pl.DataFrame:
-        return (
-            df.select([pl.col("week"), pl.col(text_col).fill_null("").str.extract_all(pattern).alias("matches")])
-            .explode("matches")
-            .filter(pl.col("matches").is_not_null())
-            .with_columns(pl.col("matches").str.to_lowercase().alias("name_lower"))
-            .join(name_eid_df, on="name_lower", how="inner")
+    # 1. CI single-word: lowercase text → tokenize → hash join
+    if len(ci_word_df) > 0:
+        frames.append(
+            df.select([
+                pl.col("week"),
+                pl.col(text_col).fill_null("").str.to_lowercase()
+                  .str.extract_all(r"\w+").alias("tokens"),
+            ])
+            .explode("tokens")
+            .filter(pl.col("tokens").is_not_null())
+            .join(ci_word_df, left_on="tokens", right_on="token_lower", how="inner")
             .group_by(["entity_id", "week"])
             .agg(pl.len().alias("count"))
         )
 
-    frames = []
-    if cs_pat:
-        frames.append(_extract(cs_pat))
-    if ci_pat:
-        frames.append(_extract(ci_pat))
+    # 2. CS single-word: original-case tokenize → exact join
+    if len(cs_word_df) > 0:
+        frames.append(
+            df.select([
+                pl.col("week"),
+                pl.col(text_col).fill_null("").str.extract_all(r"\w+").alias("tokens"),
+            ])
+            .explode("tokens")
+            .filter(pl.col("tokens").is_not_null())
+            .join(cs_word_df, left_on="tokens", right_on="token", how="inner")
+            .group_by(["entity_id", "week"])
+            .agg(pl.len().alias("count"))
+        )
+
+    # 3. CI phrases: regex extract_all (small pattern set)
+    if phrase_pat and len(phrase_eid_df) > 0:
+        frames.append(
+            df.select([
+                pl.col("week"),
+                pl.col(text_col).fill_null("").str.extract_all(phrase_pat).alias("matches"),
+            ])
+            .explode("matches")
+            .filter(pl.col("matches").is_not_null())
+            .with_columns(pl.col("matches").str.to_lowercase().alias("name_lower"))
+            .join(phrase_eid_df, on="name_lower", how="inner")
+            .group_by(["entity_id", "week"])
+            .agg(pl.len().alias("count"))
+        )
 
     if not frames:
-        return pl.DataFrame({"entity_id": [], "week": [], "count": []})
+        return pl.DataFrame({"entity_id": pl.Series([], dtype=pl.Utf8), "week": pl.Series([], dtype=pl.Date), "count": pl.Series([], dtype=pl.UInt32)})
 
-    # Merge counts from both passes
     result = frames[0]
     for other in frames[1:]:
         result = (
@@ -111,65 +167,77 @@ def _count_signals(
 
 def compute_hn_signals(
     discussion_path: Path,
-    cs_pat: str | None,
-    ci_pat: str | None,
-    name_eid_df: pl.DataFrame,
-) -> dict[tuple[str, str], float]:
+    ci_word_df: pl.DataFrame,
+    cs_word_df: pl.DataFrame,
+    phrase_pat: str | None,
+    phrase_eid_df: pl.DataFrame,
+) -> pl.DataFrame:
+    """Returns DataFrame(entity_id, week, count) or empty DataFrame."""
+    _empty = pl.DataFrame({"entity_id": pl.Series([], dtype=pl.Utf8), "week": pl.Series([], dtype=pl.Date), "count": pl.Series([], dtype=pl.UInt32)})
+
     if not discussion_path.exists():
         print("[signals] discussion_signals.parquet not found — skipping HN signals")
-        return {}
+        return _empty
 
     df = pl.read_parquet(discussion_path)
     if "title" not in df.columns or "timestamp" not in df.columns:
         print("[signals] unexpected schema in discussion_signals.parquet — skipping")
-        return {}
+        return _empty
 
-    result = _count_signals(df, "title", cs_pat, ci_pat, name_eid_df)
-    counts = {(row["entity_id"], str(row["week"])): float(row["count"]) for row in result.iter_rows(named=True)}
-    print(f"[signals] HN: {len(counts)} (entity, week) mention pairs from {len(df)} posts")
-    return counts
+    result = _count_signals(df, "title", ci_word_df, cs_word_df, phrase_pat, phrase_eid_df)
+    print(f"[signals] HN: {len(result)} (entity, week) mention pairs from {len(df)} posts")
+    return result
 
 
 def compute_gh_signals(
     gh_archive_path: Path,
-    cs_pat: str | None,
-    ci_pat: str | None,
-    name_eid_df: pl.DataFrame,
-) -> dict[tuple[str, str], float]:
+    ci_word_df: pl.DataFrame,
+    cs_word_df: pl.DataFrame,
+    phrase_pat: str | None,
+    phrase_eid_df: pl.DataFrame,
+) -> pl.DataFrame:
+    """Returns DataFrame(entity_id, week, count) or empty DataFrame."""
+    _empty = pl.DataFrame({"entity_id": pl.Series([], dtype=pl.Utf8), "week": pl.Series([], dtype=pl.Date), "count": pl.Series([], dtype=pl.UInt32)})
+
     if not gh_archive_path.exists():
         print("[signals] gh_archive_events.parquet not found — skipping GH signals")
-        return {}
+        return _empty
 
     df = pl.read_parquet(gh_archive_path)
     if "repo_name" not in df.columns or "timestamp" not in df.columns:
         print("[signals] unexpected schema in gh_archive_events.parquet — skipping")
-        return {}
+        return _empty
 
-    # Strip org prefix from repo_name before matching
     df = df.with_columns(
         pl.col("repo_name").str.split("/").list.last().alias("repo_name")
     )
 
-    result = _count_signals(df, "repo_name", cs_pat, ci_pat, name_eid_df)
-    counts = {(row["entity_id"], str(row["week"])): float(row["count"]) for row in result.iter_rows(named=True)}
-    print(f"[signals] GH Archive: {len(counts)} (entity, week) event pairs from {len(df)} events")
-    return counts
+    result = _count_signals(df, "repo_name", ci_word_df, cs_word_df, phrase_pat, phrase_eid_df)
+    print(f"[signals] GH Archive: {len(result)} (entity, week) event pairs from {len(df)} events")
+    return result
 
 
 def upsert_trend_metrics(
     conn,
-    hn_signals: dict[tuple[str, str], float],
-    gh_signals: dict[tuple[str, str], float],
+    hn_result: pl.DataFrame,
+    gh_result: pl.DataFrame,
 ) -> int:
-    rows: list[tuple] = []
-    for (eid, week), count in hn_signals.items():
-        rows.append((eid, "hn_mentions", count, week))
-    for (eid, week), count in gh_signals.items():
-        rows.append((eid, "gh_events", count, week))
+    """Combine HN and GH DataFrames and upsert in one batch.
 
-    if not rows:
+    DataFrames flow directly here — no Python dict intermediary.
+    The only Python iteration is .rows() at the psycopg2 boundary.
+    """
+    combined = pl.concat([
+        hn_result.with_columns(pl.lit("hn_mentions").alias("metric_type")),
+        gh_result.with_columns(pl.lit("gh_events").alias("metric_type")),
+    ]).select(["entity_id", "metric_type", "count", "week"])
+
+    if len(combined) == 0:
         print("[signals] no trend metric rows to upsert")
         return 0
+
+    # Single conversion at the DB boundary — unavoidable for psycopg2
+    rows = combined.rows()
 
     with conn.cursor() as cur:
         execute_values(
@@ -199,19 +267,18 @@ def main() -> int:
         return 1
 
     print("[signals] building entity lookup...")
-    cs_pat, ci_pat, name_eid_df = _build_lookup(snapshot_path)
-    print(f"[signals] {len(name_eid_df)} entity names → vectorized alternation patterns")
+    ci_word_df, cs_word_df, phrase_pat, phrase_eid_df = _build_lookup(snapshot_path)
 
-    hn_signals = compute_hn_signals(discussion_path, cs_pat, ci_pat, name_eid_df)
-    gh_signals = compute_gh_signals(gh_archive_path, cs_pat, ci_pat, name_eid_df)
+    hn_result = compute_hn_signals(discussion_path, ci_word_df, cs_word_df, phrase_pat, phrase_eid_df)
+    gh_result = compute_gh_signals(gh_archive_path, ci_word_df, cs_word_df, phrase_pat, phrase_eid_df)
 
-    if not hn_signals and not gh_signals:
+    if len(hn_result) == 0 and len(gh_result) == 0:
         print("[signals] no signals computed — trend_metric will remain empty")
         return 0
 
     try:
         conn = psycopg2.connect(db_url)
-        total = upsert_trend_metrics(conn, hn_signals, gh_signals)
+        total = upsert_trend_metrics(conn, hn_result, gh_result)
         conn.close()
         print(f"[signals] done. {total} trend_metric rows written.")
     except Exception as e:
