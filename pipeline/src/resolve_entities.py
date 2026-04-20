@@ -986,6 +986,8 @@ SEEDED_ENTITY_IDS: dict[str, str] = {
     "airflow": "airflow",
     # Additional well-known entities with stable IDs
     "docker": "docker",
+    # Moby is Docker's open-source upstream; keep as a separate entity, not merged into docker
+    "moby": "moby",
     "nginx": "nginx",
     "go": "go",
     "rust": "rust",

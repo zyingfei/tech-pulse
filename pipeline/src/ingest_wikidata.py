@@ -26,22 +26,34 @@ CATEGORIES = [
     ("Q9143",     "language"),       # Programming language
     ("Q188860",   "library"),        # Software library
     ("Q183046",   "framework"),      # Software framework
-    ("Q8513",     "database"),       # Database management system
+    ("Q8513",     "database"),       # Database management system (filtered by P277/P178/P1324)
     ("Q28539",    "infrastructure"), # Web server
     ("Q1366112",  "devops"),         # Build automation software
     ("Q19846764", "monitoring"),     # Monitoring software
     ("Q1071517",  "devops"),         # Version control software
     ("Q862889",   "search"),         # Search engine software
-    ("Q17053950", "infrastructure"), # Platform software (Docker, Kubernetes, etc.)
+    ("Q17053950", "infrastructure"), # Platform software (Kubernetes, etc.)
     ("Q506883",   "devops"),         # Package manager
     ("Q15543073", "devops"),         # Configuration management software
+    ("Q1193441",  "infrastructure"), # Container virtualization (Docker, Podman, containerd, LXC)
+    ("Q59564276", "infrastructure"), # Cloud-native software (Helm, Istio, etc.)
 ]
 
 # Per-category query — no GROUP BY / GROUP_CONCAT (aliases fetched separately)
+# The FILTER requires at least one software-specific property to exclude non-tech entities
+# (archival databases, scientific databases, cultural collections, etc.):
+#   P277 — written in programming language (item is implemented in some language)
+#   P178 — developer / publisher (a software company or open-source org)
+#   P1324 — source code repository URL (GitHub, GitLab, etc.)
 PER_CATEGORY_QUERY = """\
 SELECT DISTINCT ?item ?itemLabel ?itemDescription
 WHERE {{
   ?item wdt:P31/wdt:P279* wd:{qid} .
+  FILTER(
+    EXISTS {{ ?item wdt:P277 [] }} ||
+    EXISTS {{ ?item wdt:P178 [] }} ||
+    EXISTS {{ ?item wdt:P1324 [] }}
+  )
   SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
 }}
 LIMIT {limit}

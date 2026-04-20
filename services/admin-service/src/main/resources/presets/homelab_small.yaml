@@ -26,6 +26,6 @@ features:
   featureSetVersion: v1
 index:
   indexType: meilisearch
-  rebuild: false
+  rebuild: true
 force: false
 maxParquetAgeHours: 24

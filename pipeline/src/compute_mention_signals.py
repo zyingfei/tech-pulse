@@ -32,6 +32,11 @@ DATA_DIR = ROOT_DIR / "data"
 
 MIN_NAME_LENGTH = 3
 
+# Minimum number of distinct data sources an entity must appear in before its
+# names are included in the mention-signal lookup.  Kept in sync with
+# extract_comention_edges.py.  See that file for the rationale.
+MIN_SOURCE_COUNT = 2
+
 CASE_SENSITIVE_NAMES = {
     "go", "rust", "swift", "dart", "ruby", "julia", "scala",
     "spring", "flask", "express", "next", "vue", "react",
@@ -54,6 +59,8 @@ def _build_lookup(snapshot_path: Path):
     df = pl.read_parquet(snapshot_path)
     name_to_eid: dict[str, str] = {}
     for row in df.iter_rows(named=True):
+        if (row.get("source_count") or 0) < MIN_SOURCE_COUNT:
+            continue
         eid = row["entity_id"]
         for name in [row.get("display_name", ""), row.get("canonical_name", "")]:
             if name and len(name) >= MIN_NAME_LENGTH:

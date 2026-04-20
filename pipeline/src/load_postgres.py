@@ -3,12 +3,15 @@
 
 Idempotency
 -----------
-By default this script compares the row count of entity_snapshot.parquet
-against the number of rows in the technology table.  If they match, loading
-is skipped and the script exits 0 immediately.
+Entity + alias loading is skipped when the technology table row count already
+matches the parquet row count (cheap O(1) check).  Pass --force to reload
+entities unconditionally.
 
-Pass --force to reload unconditionally (useful when schema changes or parquet
-column contents change without an entity-count difference).
+Edge loading (tech_adjacency) is ALWAYS performed regardless of entity-count
+idempotency.  Edge parquets are produced by a separate pipeline stage and can
+change without altering the entity count (e.g. new co-mention edges, updated
+weights).  The edge upsert is idempotent (ON CONFLICT DO UPDATE), so running
+it on every load is safe and cheap.
 
 Environment variables
 ---------------------
@@ -24,6 +27,8 @@ import polars as pl
 import psycopg2
 from psycopg2.extras import execute_values
 
+import math
+
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / "data"
 SQL_DIR = ROOT_DIR / "services/entity-catalog/src/main/resources/db/migration"
@@ -31,6 +36,19 @@ SQL_DIR = ROOT_DIR / "services/entity-catalog/src/main/resources/db/migration"
 DEFAULT_DB_URL = os.getenv(
     "DATABASE_URL", "postgresql://techpulse:techpulse@localhost:5432/techpulse"
 )
+
+
+def _log_normalize(value: float, log_max: float) -> float:
+    """Log-normalize a popularity value to [0, 1].
+
+    Uses log1p so that zero maps to 0 and the most popular entity maps to 1.
+    This compresses the long tail of popularity distributions — the same
+    approach used by large recommendation platforms to rank entity candidates
+    by source-evidence strength without hardcoding any entity names.
+    """
+    if log_max <= 0 or value <= 0:
+        return 0.0
+    return min(1.0, math.log1p(value) / log_max)
 
 
 def load_schema(conn) -> None:
@@ -59,7 +77,10 @@ def postgres_entity_count(conn) -> int:
 
 
 def is_current(conn, snapshot_path: Path) -> bool:
-    """Return True if the Postgres entity count matches the parquet row count."""
+    """Return True if the Postgres entity count matches the parquet row count.
+
+    Only gates entity+alias loading; edge loading runs regardless.
+    """
     try:
         parquet_count = pl.scan_parquet(snapshot_path).select(pl.len()).collect()[0, 0]
     except Exception:
@@ -130,7 +151,7 @@ def load_edges(conn, edges_dir: Path) -> None:
     print(f"[load] ✅ edges loaded into tech_adjacency")
 
 
-def load_data(conn, snapshot_path: Path, alias_path: Path) -> None:
+def load_entities_and_aliases(conn, snapshot_path: Path, alias_path: Path) -> None:
     """Upsert canonical entities and their aliases into Postgres."""
     print(f"[load] reading entities from {snapshot_path}")
     df_tech = pl.read_parquet(snapshot_path)
@@ -142,25 +163,47 @@ def load_data(conn, snapshot_path: Path, alias_path: Path) -> None:
     if len(df_tech) < before:
         print(f"[load] deduplicated entity_snapshot: {before} → {len(df_tech)} rows")
 
+    # Include popularity_score from the snapshot — it is the sum of evidence-based
+    # signals (download counts, dependent counts, etc.) across all source records
+    # in the entity cluster.  We log-normalize it so the most-popular entity gets
+    # quality_score=1.0 and the long tail compresses gracefully.
+    pop_col = "popularity_score" if "popularity_score" in df_tech.columns else None
     tech_records = df_tech.select(
         [
             pl.col("entity_id").alias("id"),
             pl.col("display_name").alias("name"),
             pl.col("description"),
+            *(
+                [pl.col("popularity_score").fill_null(0.0).alias("popularity_score")]
+                if pop_col
+                else [pl.lit(0.0).alias("popularity_score")]
+            ),
         ]
     ).to_dicts()
 
+    max_pop = max((r["popularity_score"] for r in tech_records), default=1.0)
+    log_max = math.log1p(max_pop)
+
     with conn.cursor() as cur:
-        print(f"[load] upserting {len(tech_records)} technologies")
+        print(f"[load] upserting {len(tech_records)} technologies (max_popularity={max_pop:.1f})")
         execute_values(
             cur,
             """
-            INSERT INTO technology (id, name, description) VALUES %s
+            INSERT INTO technology (id, name, description, quality_score) VALUES %s
             ON CONFLICT (id) DO UPDATE
-                SET name        = EXCLUDED.name,
-                    description = EXCLUDED.description
+                SET name          = EXCLUDED.name,
+                    description   = EXCLUDED.description,
+                    quality_score = EXCLUDED.quality_score
             """,
-            [(r["id"], r["name"], r.get("description")) for r in tech_records],
+            [
+                (
+                    r["id"],
+                    r["name"],
+                    r.get("description"),
+                    _log_normalize(r["popularity_score"], log_max),
+                )
+                for r in tech_records
+            ],
         )
 
         print(f"[load] reading aliases from {alias_path}")
@@ -176,10 +219,6 @@ def load_data(conn, snapshot_path: Path, alias_path: Path) -> None:
             [(r["tech_id"], r["alias"]) for r in alias_records],
         )
         conn.commit()
-
-    # Load edges after entities (so foreign keys are satisfied)
-    edges_dir = DATA_DIR / "edges"
-    load_edges(conn, edges_dir)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -212,10 +251,13 @@ def main(argv: list[str] | None = None) -> int:
         conn = psycopg2.connect(args.db_url)
         load_schema(conn)
 
-        if not args.force and is_current(conn, snapshot_path):
-            return 0
+        # Entities + aliases: skip if count matches (unless --force).
+        if args.force or not is_current(conn, snapshot_path):
+            load_entities_and_aliases(conn, snapshot_path, alias_path)
 
-        load_data(conn, snapshot_path, alias_path)
+        # Edges: ALWAYS upsert — edge parquets change independently of entity count.
+        load_edges(conn, DATA_DIR / "edges")
+
         print("[load] complete.")
         return 0
 
