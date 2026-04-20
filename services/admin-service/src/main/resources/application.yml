@@ -7,6 +7,7 @@ spring:
     password: ${SPRING_DATASOURCE_PASSWORD:postgres}
   flyway:
     table: flyway_schema_history_admin
+    baseline-on-migrate: true
   jpa:
     hibernate:
       ddl-auto: validate
