@@ -4,12 +4,13 @@ Offline graph feature computation for TechPulse.
 
 Reads the tech_adjacency graph from Postgres, computes graph-based features
 using NetworkX, and writes results to:
-  - data/features/graph_features_{snapshot_ver}.parquet  (versioned artifact)
-  - tech_graph_feature table (for the recommendation service to query)
+  - entity_feature table (normalized feature store)
+  - tech_graph_feature table (backward-compat dual-write)
+  - data/features/graph_features_{snapshot_ver}.parquet (versioned artifact)
 
-Features computed (must match feature_definition order in feature_set v1):
-  pagerank      - PageRank centrality (damping=0.85)
-  bridge_score  - Normalized betweenness centrality (proxy for bridge nodes)
+Features computed:
+  pagerank       - PageRank centrality (damping=0.85)
+  bridge_score   - Normalized betweenness centrality (proxy for bridge nodes)
   community_size - Size of the Louvain community the node belongs to
 
 Usage:
@@ -32,6 +33,8 @@ from psycopg2.extras import execute_values
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_DB_URL = os.getenv("DATABASE_URL", "postgresql://techpulse:techpulse@localhost:5432/techpulse")
 FEATURES_DIR = ROOT_DIR / "data" / "features"
+
+FEATURE_SET_VERSION = "v2"
 
 
 def load_adjacency_graph(conn) -> nx.Graph:
@@ -65,9 +68,7 @@ def compute_louvain_communities(g: nx.Graph) -> dict[str, int]:
     """
     Partition the graph into communities using Louvain method.
 
-    Returns a mapping of node → community_size.
-    Uses greedy modularity as a deterministic fallback when the graph
-    is small or networkx-community is unavailable.
+    Returns a mapping of node -> community_size.
     """
     try:
         from networkx.algorithms.community import louvain_communities
@@ -93,24 +94,24 @@ def compute_features(g: nx.Graph, all_tech_ids: list[str]) -> pl.DataFrame:
     Nodes not in the graph (isolated) receive zero for all graph features.
     All scores are normalized to [0, 1] so they are comparable across feature_sets.
     """
-    # PageRank — handles disconnected graph components correctly.
+    # PageRank
     if len(g) == 0:
         pagerank: dict[str, float] = {}
     else:
         pagerank = nx.pagerank(g, alpha=0.85, weight="weight")
 
-    # Betweenness centrality (bridge score) — normalized by default in networkx.
+    # Betweenness centrality (bridge score)
     if len(g) < 2:
         betweenness: dict[str, float] = {}
     else:
         betweenness = nx.betweenness_centrality(g, normalized=True, weight="weight")
 
-    # Louvain community partitioning.
+    # Louvain community partitioning
     community_sizes: dict[str, int] = {}
     if len(g) >= 2:
         community_sizes = compute_louvain_communities(g)
 
-    # Normalize pagerank to [0, 1].
+    # Normalize pagerank to [0, 1]
     max_pr = max(pagerank.values(), default=1.0) or 1.0
 
     rows = []
@@ -132,12 +133,54 @@ def write_parquet(df: pl.DataFrame, snapshot_ver: str) -> Path:
     FEATURES_DIR.mkdir(parents=True, exist_ok=True)
     out_path = FEATURES_DIR / f"graph_features_{snapshot_ver}.parquet"
     df.write_parquet(out_path)
-    print(f"[graph] wrote {len(df)} rows → {out_path}")
+    print(f"[graph] wrote {len(df)} rows -> {out_path}")
     return out_path
 
 
-def upsert_to_postgres(conn, df: pl.DataFrame, snapshot_ver: str, feature_set_ver: str) -> None:
-    """Upsert computed graph features into tech_graph_feature."""
+def write_entity_feature(conn, df: pl.DataFrame, snapshot_ver: str) -> int:
+    """Write graph features to entity_feature table (normalized store)."""
+    rows = []
+    now = datetime.now(timezone.utc)
+
+    for row in df.to_dicts():
+        tech_id = row["tech_id"]
+        for feat_name in ["pagerank", "bridge_score", "community_size"]:
+            rows.append((
+                tech_id,
+                snapshot_ver,
+                FEATURE_SET_VERSION,
+                feat_name,
+                "graph",
+                float(row[feat_name]),
+                1.0,  # graph features are deterministic — confidence always 1.0
+                now,
+            ))
+
+    if not rows:
+        return 0
+
+    with conn.cursor() as cur:
+        execute_values(
+            cur,
+            """
+            INSERT INTO entity_feature
+                (tech_id, snapshot_ver, feature_set_version, feature_name, source_key, value, confidence, computed_at)
+            VALUES %s
+            ON CONFLICT (tech_id, snapshot_ver, feature_set_version, feature_name, source_key)
+            DO UPDATE SET
+                value = EXCLUDED.value,
+                confidence = EXCLUDED.confidence,
+                computed_at = EXCLUDED.computed_at
+            """,
+            rows,
+        )
+    conn.commit()
+    print(f"[graph] wrote {len(rows)} rows to entity_feature")
+    return len(rows)
+
+
+def upsert_tech_graph_feature(conn, df: pl.DataFrame, snapshot_ver: str, feature_set_ver: str) -> None:
+    """Backward-compat: upsert computed graph features into tech_graph_feature."""
     records = [
         (
             row["tech_id"],
@@ -169,7 +212,7 @@ def upsert_to_postgres(conn, df: pl.DataFrame, snapshot_ver: str, feature_set_ve
             records,
         )
     conn.commit()
-    print(f"[graph] upserted {len(records)} rows into tech_graph_feature")
+    print(f"[graph] upserted {len(records)} rows into tech_graph_feature (backward-compat)")
 
 
 def register_feature_snapshot(
@@ -179,12 +222,13 @@ def register_feature_snapshot(
     with conn.cursor() as cur:
         cur.execute(
             """
-            INSERT INTO feature_snapshot (version, feature_set_version, snapshot_url)
-            VALUES (%s, %s, %s)
+            INSERT INTO feature_snapshot (version, feature_set_version, snapshot_url, created_by)
+            VALUES (%s, %s, %s, %s)
             ON CONFLICT (version) DO UPDATE
-                SET snapshot_url = EXCLUDED.snapshot_url
+                SET snapshot_url = EXCLUDED.snapshot_url,
+                    created_by = EXCLUDED.created_by
             """,
-            (snapshot_ver, feature_set_ver, snapshot_url),
+            (snapshot_ver, feature_set_ver, snapshot_url, "compute_graph_features"),
         )
     conn.commit()
     print(f"[graph] registered feature_snapshot version={snapshot_ver}")
@@ -238,8 +282,9 @@ def main(argv: list[str] | None = None) -> int:
         out_path = write_parquet(df, snapshot_ver)
 
         if not args.dry_run:
-            upsert_to_postgres(conn, df, snapshot_ver, feature_set_ver)
-            register_feature_snapshot(conn, snapshot_ver, feature_set_ver, str(out_path))
+            register_feature_snapshot(conn, snapshot_ver, FEATURE_SET_VERSION, str(out_path))
+            write_entity_feature(conn, df, snapshot_ver)
+            upsert_tech_graph_feature(conn, df, snapshot_ver, feature_set_ver)
         else:
             print("[graph] --dry-run: skipped DB writes")
 

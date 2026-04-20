@@ -30,6 +30,21 @@ from psycopg2.extras import execute_values
 import math
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
+
+# Mapping from Wikidata 'type' field to category_id in the category table.
+WIKIDATA_TYPE_TO_CATEGORY = {
+    "language": "languages",
+    "library": "libraries",
+    "framework": "backend",
+    "database": "databases",
+    "infrastructure": "infrastructure",
+    "devops": "devops",
+    "monitoring": "monitoring",
+    "search": "search",
+    "streaming": "streaming",
+    "frontend": "frontend",
+    "orchestration": "orchestration",
+}
 DATA_DIR = ROOT_DIR / "data"
 SQL_DIR = ROOT_DIR / "services/entity-catalog/src/main/resources/db/migration"
 
@@ -177,6 +192,7 @@ def load_entities_and_aliases(conn, snapshot_path: Path, alias_path: Path) -> No
     # We log-normalize it so the most-popular entity gets quality_score=1.0 and
     # the long tail compresses gracefully.
     pop_col = "popularity_score" if "popularity_score" in df_tech.columns else None
+    type_col = "type" if "type" in df_tech.columns else None
     tech_records = df_tech.select(
         [
             pl.col("entity_id").alias("id"),
@@ -186,6 +202,11 @@ def load_entities_and_aliases(conn, snapshot_path: Path, alias_path: Path) -> No
                 [pl.col("popularity_score").fill_null(0.0).alias("popularity_score")]
                 if pop_col
                 else [pl.lit(0.0).alias("popularity_score")]
+            ),
+            *(
+                [pl.col("type").fill_null("").alias("entity_type")]
+                if type_col
+                else [pl.lit("").alias("entity_type")]
             ),
         ]
     ).to_dicts()
@@ -212,11 +233,12 @@ def load_entities_and_aliases(conn, snapshot_path: Path, alias_path: Path) -> No
         execute_values(
             cur,
             """
-            INSERT INTO technology (id, name, description, quality_score) VALUES %s
+            INSERT INTO technology (id, name, description, quality_score, category_id) VALUES %s
             ON CONFLICT (id) DO UPDATE
                 SET name          = EXCLUDED.name,
                     description   = EXCLUDED.description,
-                    quality_score = EXCLUDED.quality_score
+                    quality_score = EXCLUDED.quality_score,
+                    category_id   = COALESCE(EXCLUDED.category_id, technology.category_id)
             """,
             [
                 (
@@ -224,6 +246,7 @@ def load_entities_and_aliases(conn, snapshot_path: Path, alias_path: Path) -> No
                     r["name"],
                     r.get("description"),
                     _log_normalize(r["popularity_score"], log_max),
+                    WIKIDATA_TYPE_TO_CATEGORY.get(r.get("entity_type", ""), None),
                 )
                 for r in tech_records
             ],

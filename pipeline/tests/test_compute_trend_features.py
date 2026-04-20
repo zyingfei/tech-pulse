@@ -7,6 +7,7 @@ No database required — tests drive the pure computation functions directly.
 from __future__ import annotations
 
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import polars as pl
@@ -15,30 +16,12 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from compute_trend_features import (
-    _safe_slope,
     _safe_zscore_last,
     compute_from_metrics,
     compute_from_quality,
-    merge_scores,
+    compute_window_features,
+    merge_features,
 )
-
-
-class TestSafeSlope:
-    def test_positive_trend(self):
-        xs = [0.0, 1.0, 2.0, 3.0]
-        ys = [1.0, 2.0, 3.0, 4.0]
-        assert _safe_slope(xs, ys) == pytest.approx(1.0)
-
-    def test_flat_returns_zero(self):
-        assert _safe_slope([0.0, 1.0, 2.0], [5.0, 5.0, 5.0]) == pytest.approx(0.0)
-
-    def test_single_point_returns_zero(self):
-        assert _safe_slope([0.0], [1.0]) == pytest.approx(0.0)
-
-    def test_negative_trend(self):
-        xs = [0.0, 1.0, 2.0]
-        ys = [3.0, 2.0, 1.0]
-        assert _safe_slope(xs, ys) < 0.0
 
 
 class TestSafeZscoreLast:
@@ -54,105 +37,173 @@ class TestSafeZscoreLast:
         assert _safe_zscore_last([42.0]) == pytest.approx(0.0)
 
     def test_clamped_to_minus_three(self):
-        # Many high values followed by a tiny spike down → z far below -3 → clamped.
         values = [100.0] * 30 + [0.001]
         assert _safe_zscore_last(values) == pytest.approx(-3.0)
 
     def test_clamped_to_plus_three(self):
-        # Many near-zero values followed by a massive spike → z far above +3 → clamped.
         values = [0.001] * 30 + [1000.0]
         assert _safe_zscore_last(values) == pytest.approx(3.0)
 
 
-class TestComputeFromQuality:
-    def test_all_scores_between_zero_and_one(self):
-        quality = {"tech-a": 0.8, "tech-b": 0.3, "tech-c": 0.0, "tech-d": 1.0}
-        result = compute_from_quality(quality)
-        for scores in result.values():
-            for v in scores.values():
-                assert 0.0 <= v <= 1.0
+class TestComputeWindowFeatures:
+    def _make_df(self, values: list[float], days_back: int = 30) -> pl.DataFrame:
+        """Create a single-source time series DataFrame."""
+        now = datetime.now(timezone.utc)
+        n = len(values)
+        return pl.DataFrame({
+            "tech_id": ["t"] * n,
+            "metric_type": ["hn_mentions"] * n,
+            "value": [float(v) for v in values],
+            "timestamp": [now - timedelta(days=days_back - i) for i in range(n)],
+        })
 
-    def test_low_quality_has_zero_breakout(self):
-        result = compute_from_quality({"low": 0.2})
-        assert result["low"]["breakout_score"] == pytest.approx(0.0)
+    def test_growing_series_has_high_momentum(self):
+        df = self._make_df(list(range(1, 15)))
+        anchor = datetime.now(timezone.utc)
+        feats = compute_window_features(df, 30, anchor)
+        assert feats["momentum"] > 0.5
 
-    def test_high_quality_has_nonzero_breakout(self):
-        result = compute_from_quality({"high": 0.9})
-        assert result["high"]["breakout_score"] > 0.0
+    def test_declining_series_has_low_momentum(self):
+        df = self._make_df(list(range(14, 0, -1)))
+        anchor = datetime.now(timezone.utc)
+        feats = compute_window_features(df, 30, anchor)
+        assert feats["momentum"] < 0.5
+
+    def test_spike_triggers_breakout(self):
+        values = [1.0] * 12 + [100.0]
+        df = self._make_df(values)
+        anchor = datetime.now(timezone.utc)
+        feats = compute_window_features(df, 30, anchor)
+        assert feats["breakout"] > 0.1
+
+    def test_flat_series_no_breakout(self):
+        df = self._make_df([5.0] * 14)
+        anchor = datetime.now(timezone.utc)
+        feats = compute_window_features(df, 30, anchor)
+        assert feats["breakout"] == pytest.approx(0.0)
+
+    def test_all_scores_bounded(self):
+        df = self._make_df([v * 10 for v in range(1, 20)])
+        anchor = datetime.now(timezone.utc)
+        feats = compute_window_features(df, 90, anchor)
+        for v in feats.values():
+            assert 0.0 <= v <= 1.0
 
 
 class TestComputeFromMetrics:
     def _make_df(self, rows: list[dict]) -> pl.DataFrame:
-        from datetime import datetime, timedelta, timezone
-
         now = datetime.now(timezone.utc)
         records = []
         for i, r in enumerate(rows):
-            records.append(
-                {
-                    "tech_id": r["tech_id"],
-                    "metric_type": r.get("metric_type", "stars"),
-                    "value": float(r["value"]),
-                    "timestamp": now - timedelta(days=len(rows) - i),
-                }
-            )
+            records.append({
+                "tech_id": r["tech_id"],
+                "metric_type": r.get("metric_type", "hn_mentions"),
+                "value": float(r["value"]),
+                "timestamp": now - timedelta(days=len(rows) - i),
+            })
         return pl.DataFrame(records)
 
-    def test_growing_series_has_high_momentum(self):
-        rows = [{"tech_id": "t", "value": v} for v in range(1, 11)]
+    def test_returns_multi_window_features(self):
+        rows = [{"tech_id": "t", "value": v} for v in range(1, 20)]
         df = self._make_df(rows)
         result = compute_from_metrics(df)
-        assert result["t"]["momentum_score"] > 0.5
+        assert "t" in result
+        # Should have composite source with all windows
+        assert "composite" in result["t"]
+        composite = result["t"]["composite"]
+        for window in [7, 30, 90]:
+            assert f"growth_{window}d" in composite
+            assert f"momentum_{window}d" in composite
+            assert f"breakout_{window}d" in composite
+            assert f"confidence_{window}d" in composite
 
-    def test_declining_series_has_low_momentum(self):
-        rows = [{"tech_id": "t", "value": v} for v in range(10, 0, -1)]
+    def test_per_source_features(self):
+        rows = [
+            {"tech_id": "t", "metric_type": "hn_mentions", "value": v}
+            for v in range(1, 10)
+        ]
         df = self._make_df(rows)
         result = compute_from_metrics(df)
-        assert result["t"]["momentum_score"] < 0.5
+        assert "hn_mentions" in result["t"]
 
-    def test_spike_at_end_triggers_high_breakout(self):
-        rows = [{"tech_id": "t", "value": 1.0}] * 9 + [{"tech_id": "t", "value": 100.0}]
+    def test_growing_series_positive_growth(self):
+        rows = [{"tech_id": "t", "value": v * 10} for v in range(1, 20)]
         df = self._make_df(rows)
         result = compute_from_metrics(df)
-        assert result["t"]["breakout_score"] > 0.5
-
-    def test_flat_series_has_zero_breakout(self):
-        rows = [{"tech_id": "t", "value": 5.0}] * 10
-        df = self._make_df(rows)
-        result = compute_from_metrics(df)
-        assert result["t"]["breakout_score"] == pytest.approx(0.0)
+        assert result["t"]["composite"]["growth_90d"] > 0.0
 
     def test_all_scores_bounded(self):
         rows = [{"tech_id": "t", "value": v * 10} for v in range(1, 20)]
         df = self._make_df(rows)
         result = compute_from_metrics(df)
-        for v in result["t"].values():
-            assert 0.0 <= v <= 1.0
+        for source_feats in result["t"].values():
+            for v in source_feats.values():
+                assert 0.0 <= v <= 1.0
 
 
-class TestMergeScores:
-    def test_metric_scores_preferred_over_fallback(self):
-        metric_scores = {"t": {"growth_score": 0.9, "momentum_score": 0.8, "breakout_score": 0.7}}
-        quality = {"t": 0.1}  # low quality → fallback would be low
-        df = merge_scores(metric_scores, quality)
-        row = df.filter(pl.col("tech_id") == "t").to_dicts()[0]
-        assert row["growth_score"] == pytest.approx(0.9)
+class TestComputeFromQuality:
+    def test_all_windows_present(self):
+        result = compute_from_quality({"t": 0.8})
+        composite = result["t"]["composite"]
+        for window in [7, 30, 90]:
+            assert f"growth_{window}d" in composite
+            assert f"momentum_{window}d" in composite
+            assert f"breakout_{window}d" in composite
+            assert f"confidence_{window}d" in composite
 
-    def test_missing_metric_falls_back_to_quality(self):
+    def test_confidence_is_zero(self):
+        """Quality fallback entities have no evidence → confidence=0."""
+        result = compute_from_quality({"t": 0.9})
+        composite = result["t"]["composite"]
+        for window in [7, 30, 90]:
+            assert composite[f"confidence_{window}d"] == 0.0
+
+    def test_values_heavily_discounted(self):
+        """Fallback values should be ×0.1 discounted."""
+        result = compute_from_quality({"t": 1.0})
+        composite = result["t"]["composite"]
+        # growth at qs=1.0 would be 0.8, discounted = 0.08
+        assert composite["growth_90d"] == pytest.approx(0.08)
+
+    def test_all_scores_bounded(self):
+        result = compute_from_quality({"t": 0.5, "u": 1.0, "v": 0.0})
+        for tech_feats in result.values():
+            for source_feats in tech_feats.values():
+                for val in source_feats.values():
+                    assert 0.0 <= val <= 1.0
+
+
+class TestMergeFeatures:
+    def test_metric_features_preferred(self):
+        """Entities with metric data use computed features, not fallback."""
+        metric = {"t": {"composite": {"growth_90d": 0.9, "momentum_90d": 0.8}}}
+        quality = {"t": 0.1}
+        result = merge_features(metric, quality)
+        assert result["t"]["composite"]["growth_90d"] == 0.9
+
+    def test_missing_metric_falls_back(self):
         quality = {"no-metric": 0.8}
-        df = merge_scores({}, quality)
-        row = df.filter(pl.col("tech_id") == "no-metric").to_dicts()[0]
-        assert row["growth_score"] > 0.0
+        result = merge_features({}, quality)
+        assert "no-metric" in result
+        assert result["no-metric"]["composite"]["growth_90d"] > 0.0
 
-    def test_output_covers_all_ids(self):
+    def test_all_tech_ids_covered(self):
         quality = {"a": 0.5, "b": 0.3, "c": 0.9}
-        metric_scores = {"a": {"growth_score": 0.7, "momentum_score": 0.6, "breakout_score": 0.0}}
-        df = merge_scores(metric_scores, quality)
-        assert set(df["tech_id"].to_list()) == {"a", "b", "c"}
+        metric = {"a": {"composite": {"growth_90d": 0.7}}}
+        result = merge_features(metric, quality)
+        assert set(result.keys()) == {"a", "b", "c"}
 
-    def test_all_output_scores_bounded(self):
-        quality = {"x": 0.5}
-        df = merge_scores({}, quality)
-        for col in ["growth_score", "momentum_score", "breakout_score"]:
-            val = df[col][0]
-            assert 0.0 <= val <= 1.0
+    def test_no_confidence_baking(self):
+        """Values must NOT be multiplied by confidence in merge."""
+        metric = {
+            "t": {
+                "composite": {
+                    "growth_90d": 0.8,
+                    "confidence_90d": 0.3,
+                }
+            }
+        }
+        quality = {"t": 0.5}
+        result = merge_features(metric, quality)
+        # Value should remain 0.8, not 0.8 * 0.3
+        assert result["t"]["composite"]["growth_90d"] == 0.8

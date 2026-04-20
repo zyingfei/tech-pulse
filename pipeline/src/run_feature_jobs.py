@@ -2,8 +2,14 @@
 """
 TechPulse offline feature job orchestrator.
 
-Runs graph and trend feature jobs in the order required by the active
-feature_set contract, then registers a combined feature_snapshot version.
+Runs graph and trend feature jobs with a single shared snapshot_ver,
+then optionally promotes the snapshot. Promotion is NOT automatic —
+it requires an explicit --promote flag with a mode (bootstrap/warn/enforce).
+
+Pipeline order:
+  1. Register shared feature_snapshot
+  2. compute_graph_features → entity_feature + tech_graph_feature
+  3. compute_trend_features → entity_feature + trend_summary
 
 Idempotency:
   If --snapshot-ver is provided and a matching feature_snapshot row already
@@ -13,12 +19,14 @@ Usage:
   python run_feature_jobs.py [options]
 
 Options:
-  --snapshot-ver VERSION  Explicit version label (default: auto-generated timestamp)
-  --db-url URL            PostgreSQL connection URL
-  --window-days N         Lookback window for trend calculation (default: 90)
-  --dry-run               Compute features but skip all DB writes
-  --force                 Re-run even if snapshot version already exists
+  --snapshot-ver VERSION    Explicit version label (default: auto timestamp)
+  --db-url URL              PostgreSQL connection URL
+  --window-days N           Lookback window for trend calculation (default: 90)
+  --dry-run                 Compute features but skip all DB writes
+  --force                   Re-run even if snapshot version already exists
   --jobs {graph,trend,all}  Which jobs to run (default: all)
+  --promote MODE            Promote after jobs complete (bootstrap/warn/enforce)
+  --surface SURFACE         Surface for promotion (default: 'default')
 """
 
 from __future__ import annotations
@@ -39,6 +47,8 @@ import compute_trend_features as trend_job
 
 DEFAULT_DB_URL = os.getenv("DATABASE_URL", "postgresql://techpulse:techpulse@localhost:5432/techpulse")
 
+FEATURE_SET_VERSION = "v2"
+
 
 def snapshot_exists(conn, snapshot_ver: str) -> bool:
     """Check whether a feature_snapshot row already exists for this version."""
@@ -50,12 +60,27 @@ def snapshot_exists(conn, snapshot_ver: str) -> bool:
         return cur.fetchone() is not None
 
 
+def register_shared_snapshot(conn, snapshot_ver: str) -> None:
+    """Pre-register the shared feature_snapshot so FK constraints are satisfied."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO feature_snapshot (version, feature_set_version, created_by)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (version) DO UPDATE
+                SET created_by = EXCLUDED.created_by
+            """,
+            (snapshot_ver, FEATURE_SET_VERSION, "run_feature_jobs"),
+        )
+    conn.commit()
+    print(f"[runner] registered shared feature_snapshot: {snapshot_ver}")
+
+
 def load_feature_contract(conn) -> list[dict]:
     """
     Load the active feature_set and its ordered feature_definitions.
 
     Returns a list of dicts with keys: feature_name, feature_order, data_type, owner.
-    The list is sorted by feature_order ascending (the contract order).
     """
     with conn.cursor() as cur:
         cur.execute(
@@ -100,6 +125,13 @@ def main(argv: list[str] | None = None) -> int:
         choices=["graph", "trend", "all"],
         default="all",
     )
+    parser.add_argument(
+        "--promote",
+        choices=["bootstrap", "warn", "enforce"],
+        default=None,
+        help="Promote snapshot after jobs complete (mode: bootstrap/warn/enforce)",
+    )
+    parser.add_argument("--surface", default="default", help="Surface for promotion")
     args = parser.parse_args(argv)
 
     ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -125,6 +157,12 @@ def main(argv: list[str] | None = None) -> int:
             return 1
 
         print_contract(contract)
+
+        # Pre-register the shared snapshot so FK constraints are satisfied
+        # when child jobs write to entity_feature.
+        if not args.dry_run:
+            register_shared_snapshot(conn, snapshot_ver)
+
         conn.close()
 
     finally:
@@ -169,6 +207,24 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(f"\n[runner] All jobs completed successfully. snapshot_ver={snapshot_ver}")
+
+    # Optional promotion step
+    if args.promote and not args.dry_run:
+        print("=" * 60)
+        print(f"[runner] Promoting snapshot (mode={args.promote}, surface={args.surface}) ...")
+        print("=" * 60)
+        import promote_feature_snapshot as promote_mod
+
+        rc = promote_mod.promote(
+            db_url=args.db_url,
+            snapshot_ver=snapshot_ver,
+            surface=args.surface,
+            mode=args.promote,
+        )
+        if rc != 0:
+            print("[runner] Promotion failed or blocked.")
+            return rc
+
     return 0
 
 
