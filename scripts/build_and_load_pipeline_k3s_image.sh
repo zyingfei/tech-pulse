@@ -17,7 +17,7 @@ $DOCKER_CMD info >/dev/null 2>&1 || { sudo docker info >/dev/null 2>&1 && DOCKER
 IMAGE_TAG="techpulse/pipeline:${PIPELINE_K3S_IMAGE_TAG:-test-env}"
 
 echo "[build] pipeline -> ${IMAGE_TAG}"
-$DOCKER_CMD build -t "$IMAGE_TAG" -f deploy/pipeline.Dockerfile .
+DOCKER_BUILDKIT=1 $DOCKER_CMD build -t "$IMAGE_TAG" -f deploy/pipeline.Dockerfile .
 
 IMAGE_TAR="$(mktemp -t techpulse-pipeline.XXXXXX.tar)"
 trap 'sudo rm -f "$IMAGE_TAR"' EXIT
@@ -30,11 +30,11 @@ $DOCKER_CMD save "$IMAGE_TAG" -o "$IMAGE_TAR"
 if command -v k3s >/dev/null 2>&1; then
   sudo k3s ctr images rm "docker.io/${IMAGE_TAG}" 2>/dev/null || true
   echo "[load] importing pipeline image into k3s via k3s ctr"
-  sudo k3s ctr images import "$IMAGE_TAR"
+  sudo k3s ctr images import --no-unpack "$IMAGE_TAR"
 elif command -v ctr >/dev/null 2>&1; then
   sudo ctr -n k8s.io images rm "docker.io/${IMAGE_TAG}" 2>/dev/null || true
   echo "[load] importing pipeline image into k3s via ctr"
-  sudo ctr -n k8s.io images import "$IMAGE_TAR"
+  sudo ctr -n k8s.io images import --no-unpack "$IMAGE_TAR"
 else
   echo "[error] neither 'k3s' nor 'ctr' available" >&2; exit 1
 fi
