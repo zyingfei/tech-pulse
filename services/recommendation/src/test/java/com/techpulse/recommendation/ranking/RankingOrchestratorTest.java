@@ -14,10 +14,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
-class HeuristicRankerTest {
+class RankingOrchestratorTest {
 
     private JdbcDataSource dataSource;
-    private HeuristicRanker ranker;
+    private RankingOrchestrator ranker;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -37,7 +37,8 @@ class HeuristicRankerTest {
         RankingPolicyQueryService policyService =
                 new RankingPolicyQueryService(jdbcTemplate, new ObjectMapper());
         TechFeatureQueryService featureService = new TechFeatureQueryService(namedJdbc);
-        ranker = new HeuristicRanker(policyService, featureService);
+        LinearScorer scorer = new LinearScorer();
+        ranker = new RankingOrchestrator(policyService, featureService, scorer);
     }
 
     private static void initSchema(DataSource ds) throws Exception {
@@ -50,7 +51,18 @@ class HeuristicRankerTest {
               feature_set_version TEXT,
               weights TEXT NOT NULL,
               is_active BOOLEAN DEFAULT FALSE,
+              surface TEXT,
               created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)
+          """);
+            stmt.execute(
+                    """
+          CREATE TABLE active_feature_snapshot (
+              surface TEXT PRIMARY KEY,
+              snapshot_ver TEXT NOT NULL,
+              feature_set_version TEXT NOT NULL,
+              activated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+              activated_by TEXT,
+              evaluation_report_id TEXT)
           """);
             stmt.execute(
                     """
@@ -77,6 +89,28 @@ class HeuristicRankerTest {
               community_size INT NOT NULL DEFAULT 0,
               computed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
               PRIMARY KEY (tech_id, feature_snapshot_ver))
+          """);
+            stmt.execute(
+                    """
+          CREATE TABLE feature_snapshot (
+              version TEXT PRIMARY KEY,
+              feature_set_version TEXT,
+              snapshot_url TEXT,
+              created_by TEXT,
+              created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)
+          """);
+            stmt.execute(
+                    """
+          CREATE TABLE entity_feature (
+              tech_id TEXT NOT NULL,
+              snapshot_ver TEXT NOT NULL,
+              feature_set_version TEXT NOT NULL,
+              feature_name TEXT NOT NULL,
+              source_key TEXT NOT NULL,
+              "value" DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+              confidence DOUBLE PRECISION NOT NULL DEFAULT 1.0,
+              computed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY (tech_id, snapshot_ver, feature_set_version, feature_name, source_key))
           """);
         }
     }
@@ -129,8 +163,7 @@ class HeuristicRankerTest {
     void ranksEntitiesByWeightedScoreDescending() {
         // entity-a: growth 0.9*0.5 + breakout 0.1*0.5 = 0.50
         // entity-b: growth 0.2*0.5 + breakout 0.8*0.5 = 0.50
-        // Tie — both should appear, ordered by score desc.
-        HeuristicRanker.RankResult result =
+        RankingOrchestrator.RankResult result =
                 ranker.rank(List.of("entity-a", "entity-b"), 10, false, "");
 
         assertThat(result.recommendations()).hasSize(2);
@@ -144,7 +177,7 @@ class HeuristicRankerTest {
     void highBreakoutEntityRanksFirst() {
         // high-breakout: breakout 0.9*0.5 + growth 0.2*0.5 = 0.55
         // low-breakout:  breakout 0.1*0.5 + growth 0.1*0.5 = 0.10
-        HeuristicRanker.RankResult result =
+        RankingOrchestrator.RankResult result =
                 ranker.rank(List.of("low-breakout", "high-breakout"), 10, false, "");
 
         assertThat(result.recommendations().get(0).getEntityId()).isEqualTo("high-breakout");
@@ -153,14 +186,14 @@ class HeuristicRankerTest {
 
     @Test
     void limitIsRespected() {
-        HeuristicRanker.RankResult result = ranker.rank(List.of("a", "b", "c"), 2, false, "");
+        RankingOrchestrator.RankResult result = ranker.rank(List.of("a", "b", "c"), 2, false, "");
 
         assertThat(result.recommendations()).hasSize(2);
     }
 
     @Test
     void debugModePropagatesFeatureValues() {
-        HeuristicRanker.RankResult result = ranker.rank(List.of("entity-x"), 10, true, "");
+        RankingOrchestrator.RankResult result = ranker.rank(List.of("entity-x"), 10, true, "");
 
         Recommendation rec = result.recommendations().get(0);
         assertThat(rec.getFeatureValuesList()).isNotEmpty();
@@ -171,7 +204,7 @@ class HeuristicRankerTest {
     @Test
     void reasonRefBreakoutSetForHighBreakoutScore() {
         // entity-z has breakout_score = 0.9 → should get "breakout" reason
-        HeuristicRanker.RankResult result = ranker.rank(List.of("entity-z"), 10, false, "");
+        RankingOrchestrator.RankResult result = ranker.rank(List.of("entity-z"), 10, false, "");
 
         Recommendation rec = result.recommendations().get(0);
         assertThat(rec.getReasonRefsList()).anyMatch(r -> "breakout".equals(r.getKey()));
@@ -179,7 +212,7 @@ class HeuristicRankerTest {
 
     @Test
     void emptyInputReturnsEmptyResult() {
-        HeuristicRanker.RankResult result = ranker.rank(List.of(), 10, false, "");
+        RankingOrchestrator.RankResult result = ranker.rank(List.of(), 10, false, "");
 
         assertThat(result.recommendations()).isEmpty();
         assertThat(result.policyVersion()).isEqualTo("none");
@@ -187,9 +220,37 @@ class HeuristicRankerTest {
 
     @Test
     void policyAndFeatureSetVersionSurfacedInResult() {
-        HeuristicRanker.RankResult result = ranker.rank(List.of("entity-x"), 10, false, "");
+        RankingOrchestrator.RankResult result = ranker.rank(List.of("entity-x"), 10, false, "");
 
         assertThat(result.policyVersion()).isEqualTo("test-policy-v1");
         assertThat(result.featureSetVersion()).isEqualTo("v1");
+    }
+
+    @Test
+    void perFeatureConfidenceGating() throws Exception {
+        // Seed entity_feature with different confidences to test per-feature gating
+        try (Connection conn = dataSource.getConnection();
+                Statement stmt = conn.createStatement()) {
+            stmt.execute(
+                    "INSERT INTO feature_snapshot (version, feature_set_version, created_by) VALUES ('test-snap', 'v2', 'test')");
+            stmt.execute(
+                    "INSERT INTO active_feature_snapshot (surface, snapshot_ver, feature_set_version) VALUES ('default', 'test-snap', 'v2')");
+            // high-conf entity: value=0.8, confidence=1.0 → contribution = 0.8 * 0.5 * 1.0 = 0.4
+            stmt.execute(
+                    "INSERT INTO entity_feature (tech_id, snapshot_ver, feature_set_version, feature_name, source_key, \"value\", confidence) VALUES ('high-conf', 'test-snap', 'v2', 'growth_score', 'composite', 0.8, 1.0)");
+            // low-conf entity: value=0.8, confidence=0.2 → contribution = 0.8 * 0.5 * 0.2 = 0.08
+            stmt.execute(
+                    "INSERT INTO entity_feature (tech_id, snapshot_ver, feature_set_version, feature_name, source_key, \"value\", confidence) VALUES ('low-conf', 'test-snap', 'v2', 'growth_score', 'composite', 0.8, 0.2)");
+            stmt.execute("INSERT INTO technology (id, quality_score) VALUES ('high-conf', 0.5)");
+            stmt.execute("INSERT INTO technology (id, quality_score) VALUES ('low-conf', 0.5)");
+        }
+
+        RankingOrchestrator.RankResult result =
+                ranker.rank(List.of("high-conf", "low-conf"), 10, false, "");
+
+        // high-conf should rank above low-conf (same value, different confidence)
+        assertThat(result.recommendations().get(0).getEntityId()).isEqualTo("high-conf");
+        assertThat(result.recommendations().get(0).getScore())
+                .isGreaterThan(result.recommendations().get(1).getScore());
     }
 }
