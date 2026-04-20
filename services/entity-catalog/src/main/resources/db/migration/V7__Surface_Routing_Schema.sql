@@ -1,0 +1,12 @@
+-- Surface routing schema additions.
+--
+-- Surface policies (trending-now-v1, discover-v1) were seeded in V5 as inactive.
+-- They remain inactive here — activate them explicitly after evaluation/promote
+-- flow confirms entity_feature snapshots are healthy:
+--
+--   UPDATE ranking_policy SET is_active = TRUE WHERE version = 'trending-now-v1';
+--   UPDATE ranking_policy SET is_active = TRUE WHERE version = 'discover-v1';
+--
+-- This migration is intentionally a no-op to avoid activating v2 policies before
+-- a promoted entity_feature snapshot exists.
+SELECT 1;
