@@ -1,0 +1,162 @@
+package com.techpulse.recommendation.ranking;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.techpulse.proto.recommendation.Recommendation;
+import java.sql.Connection;
+import java.sql.Statement;
+import java.util.List;
+import javax.sql.DataSource;
+import org.h2.jdbcx.JdbcDataSource;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+
+class HeuristicRankerTest {
+
+  private JdbcDataSource dataSource;
+  private HeuristicRanker ranker;
+
+  @BeforeEach
+  void setUp() throws Exception {
+    dataSource = new JdbcDataSource();
+    dataSource.setURL("jdbc:h2:mem:ranker_test_" + System.nanoTime() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1");
+    dataSource.setUser("sa");
+    dataSource.setPassword("");
+
+    initSchema(dataSource);
+    seedPolicyAndFeatures(dataSource);
+
+    JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+    NamedParameterJdbcTemplate namedJdbc = new NamedParameterJdbcTemplate(dataSource);
+    RankingPolicyQueryService policyService = new RankingPolicyQueryService(jdbcTemplate, new ObjectMapper());
+    TechFeatureQueryService featureService = new TechFeatureQueryService(namedJdbc);
+    ranker = new HeuristicRanker(policyService, featureService);
+  }
+
+  private static void initSchema(DataSource ds) throws Exception {
+    try (Connection conn = ds.getConnection(); Statement stmt = conn.createStatement()) {
+      stmt.execute("""
+          CREATE TABLE ranking_policy (
+              version TEXT PRIMARY KEY,
+              feature_set_version TEXT,
+              weights TEXT NOT NULL,
+              is_active BOOLEAN DEFAULT FALSE,
+              created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)
+          """);
+      stmt.execute("""
+          CREATE TABLE technology (
+              id TEXT PRIMARY KEY,
+              quality_score FLOAT DEFAULT 0.0)
+          """);
+      stmt.execute("""
+          CREATE TABLE trend_summary (
+              tech_id TEXT PRIMARY KEY,
+              growth_score FLOAT DEFAULT 0.0,
+              momentum_score FLOAT DEFAULT 0.0,
+              breakout_score FLOAT DEFAULT 0.0)
+          """);
+    }
+  }
+
+  private static void seedPolicyAndFeatures(DataSource ds) throws Exception {
+    try (Connection conn = ds.getConnection(); Statement stmt = conn.createStatement()) {
+      stmt.execute("""
+          INSERT INTO ranking_policy (version, feature_set_version, weights, is_active)
+          VALUES ('test-policy-v1', 'v1',
+              '{"growth_score": 0.5, "breakout_score": 0.5, "freshness_score": 0.0,
+                "momentum_score": 0.0, "pagerank": 0.0, "bridge_score": 0.0,
+                "community_size": 0.0, "semantic_similarity": 0.0}',
+              TRUE)
+          """);
+      stmt.execute("INSERT INTO technology (id, quality_score) VALUES ('entity-a', 0.5)");
+      stmt.execute("INSERT INTO technology (id, quality_score) VALUES ('entity-b', 0.3)");
+      stmt.execute("INSERT INTO technology (id, quality_score) VALUES ('low-breakout', 0.1)");
+      stmt.execute("INSERT INTO technology (id, quality_score) VALUES ('high-breakout', 0.9)");
+      stmt.execute("INSERT INTO technology (id, quality_score) VALUES ('entity-x', 0.8)");
+      stmt.execute("INSERT INTO technology (id, quality_score) VALUES ('entity-z', 0.5)");
+      stmt.execute("INSERT INTO technology (id, quality_score) VALUES ('a', 0.9)");
+      stmt.execute("INSERT INTO technology (id, quality_score) VALUES ('b', 0.7)");
+      stmt.execute("INSERT INTO technology (id, quality_score) VALUES ('c', 0.5)");
+
+      stmt.execute("INSERT INTO trend_summary (tech_id, growth_score, momentum_score, breakout_score) VALUES ('entity-a', 0.9, 0.1, 0.1)");
+      stmt.execute("INSERT INTO trend_summary (tech_id, growth_score, momentum_score, breakout_score) VALUES ('entity-b', 0.2, 0.1, 0.8)");
+      stmt.execute("INSERT INTO trend_summary (tech_id, growth_score, momentum_score, breakout_score) VALUES ('low-breakout', 0.1, 0.1, 0.1)");
+      stmt.execute("INSERT INTO trend_summary (tech_id, growth_score, momentum_score, breakout_score) VALUES ('high-breakout', 0.2, 0.1, 0.9)");
+      stmt.execute("INSERT INTO trend_summary (tech_id, growth_score, momentum_score, breakout_score) VALUES ('entity-x', 0.8, 0.5, 0.3)");
+      stmt.execute("INSERT INTO trend_summary (tech_id, growth_score, momentum_score, breakout_score) VALUES ('entity-z', 0.2, 0.3, 0.9)");
+      stmt.execute("INSERT INTO trend_summary (tech_id, growth_score, momentum_score, breakout_score) VALUES ('a', 0.9, 0.8, 0.7)");
+      stmt.execute("INSERT INTO trend_summary (tech_id, growth_score, momentum_score, breakout_score) VALUES ('b', 0.7, 0.6, 0.5)");
+      stmt.execute("INSERT INTO trend_summary (tech_id, growth_score, momentum_score, breakout_score) VALUES ('c', 0.5, 0.4, 0.3)");
+    }
+  }
+
+  @Test
+  void ranksEntitiesByWeightedScoreDescending() {
+    // entity-a: growth 0.9*0.5 + breakout 0.1*0.5 = 0.50
+    // entity-b: growth 0.2*0.5 + breakout 0.8*0.5 = 0.50
+    // Tie — both should appear, ordered by score desc.
+    HeuristicRanker.RankResult result = ranker.rank(List.of("entity-a", "entity-b"), 10, false);
+
+    assertThat(result.recommendations()).hasSize(2);
+    assertThat(result.recommendations().get(0).getRank()).isEqualTo(1);
+    assertThat(result.recommendations().get(1).getRank()).isEqualTo(2);
+    assertThat(result.recommendations().get(0).getScore())
+        .isGreaterThanOrEqualTo(result.recommendations().get(1).getScore());
+  }
+
+  @Test
+  void highBreakoutEntityRanksFirst() {
+    // high-breakout: breakout 0.9*0.5 + growth 0.2*0.5 = 0.55
+    // low-breakout:  breakout 0.1*0.5 + growth 0.1*0.5 = 0.10
+    HeuristicRanker.RankResult result =
+        ranker.rank(List.of("low-breakout", "high-breakout"), 10, false);
+
+    assertThat(result.recommendations().get(0).getEntityId()).isEqualTo("high-breakout");
+    assertThat(result.recommendations().get(1).getEntityId()).isEqualTo("low-breakout");
+  }
+
+  @Test
+  void limitIsRespected() {
+    HeuristicRanker.RankResult result = ranker.rank(List.of("a", "b", "c"), 2, false);
+
+    assertThat(result.recommendations()).hasSize(2);
+  }
+
+  @Test
+  void debugModePropagatesFeatureValues() {
+    HeuristicRanker.RankResult result = ranker.rank(List.of("entity-x"), 10, true);
+
+    Recommendation rec = result.recommendations().get(0);
+    assertThat(rec.getFeatureValuesList()).isNotEmpty();
+    assertThat(rec.getFeatureValuesList())
+        .anyMatch(fv -> "growth_score".equals(fv.getFeatureRef().getKey()));
+  }
+
+  @Test
+  void reasonRefBreakoutSetForHighBreakoutScore() {
+    // entity-z has breakout_score = 0.9 → should get "breakout" reason
+    HeuristicRanker.RankResult result = ranker.rank(List.of("entity-z"), 10, false);
+
+    Recommendation rec = result.recommendations().get(0);
+    assertThat(rec.getReasonRefsList()).anyMatch(r -> "breakout".equals(r.getKey()));
+  }
+
+  @Test
+  void emptyInputReturnsEmptyResult() {
+    HeuristicRanker.RankResult result = ranker.rank(List.of(), 10, false);
+
+    assertThat(result.recommendations()).isEmpty();
+    assertThat(result.policyVersion()).isEqualTo("none");
+  }
+
+  @Test
+  void policyAndFeatureSetVersionSurfacedInResult() {
+    HeuristicRanker.RankResult result = ranker.rank(List.of("entity-x"), 10, false);
+
+    assertThat(result.policyVersion()).isEqualTo("test-policy-v1");
+    assertThat(result.featureSetVersion()).isEqualTo("v1");
+  }
+}

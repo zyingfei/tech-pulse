@@ -1,5 +1,7 @@
 package com.techpulse.recommendation.grpc;
 
+import com.google.protobuf.Timestamp;
+import com.techpulse.proto.common.ResponseMetadata;
 import com.techpulse.proto.recommendation.DiscoverTechnologiesRequest;
 import com.techpulse.proto.recommendation.DiscoverTechnologiesResponse;
 import com.techpulse.proto.recommendation.ExplainRankingRequest;
@@ -7,25 +9,70 @@ import com.techpulse.proto.recommendation.ExplainRankingResponse;
 import com.techpulse.proto.recommendation.RankCandidatesRequest;
 import com.techpulse.proto.recommendation.RankCandidatesResponse;
 import com.techpulse.proto.recommendation.RecommendationServiceGrpc;
+import com.techpulse.proto.registry.FeatureRef;
+import com.techpulse.proto.registry.PolicyRef;
+import com.techpulse.recommendation.candidate.CandidateContext;
+import com.techpulse.recommendation.candidate.CandidateProvider;
+import com.techpulse.recommendation.ranking.HeuristicRanker;
+import com.techpulse.recommendation.ranking.HeuristicRanker.RankResult;
 import io.grpc.stub.StreamObserver;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import net.devh.boot.grpc.server.service.GrpcService;
 
 @GrpcService
 public class RecommendationServiceImpl
     extends RecommendationServiceGrpc.RecommendationServiceImplBase {
+
+  private final List<CandidateProvider> candidateProviders;
+  private final HeuristicRanker ranker;
+
+  public RecommendationServiceImpl(
+      List<CandidateProvider> candidateProviders, HeuristicRanker ranker) {
+    this.candidateProviders = candidateProviders;
+    this.ranker = ranker;
+  }
+
   @Override
   public void discoverTechnologies(
       DiscoverTechnologiesRequest request,
       StreamObserver<DiscoverTechnologiesResponse> responseObserver) {
-    responseObserver.onNext(DiscoverTechnologiesResponse.newBuilder().build());
+
+    int limit = request.getLimit() > 0 ? request.getLimit() : 10;
+    boolean debug = request.getContext().getDebug();
+
+    CandidateContext ctx =
+        new CandidateContext(request.getQuery(), request.getSeedEntityIdsList(), limit);
+
+    List<String> candidates = gatherCandidates(ctx);
+    RankResult result = ranker.rank(candidates, limit, debug);
+
+    responseObserver.onNext(
+        DiscoverTechnologiesResponse.newBuilder()
+            .addAllRecommendations(result.recommendations())
+            .setMetadata(buildMetadata(result))
+            .build());
     responseObserver.onCompleted();
   }
 
   @Override
   public void rankCandidates(
       RankCandidatesRequest request, StreamObserver<RankCandidatesResponse> responseObserver) {
-    responseObserver.onNext(RankCandidatesResponse.newBuilder().build());
+
+    List<String> entityIds = request.getEntityIdsList();
+    boolean debug = request.getContext().getDebug();
+
+    RankResult result = ranker.rank(entityIds, entityIds.size(), debug);
+
+    responseObserver.onNext(
+        RankCandidatesResponse.newBuilder()
+            .addAllRankedResults(result.recommendations())
+            .setMetadata(buildMetadata(result))
+            .build());
     responseObserver.onCompleted();
   }
 
@@ -34,11 +81,42 @@ public class RecommendationServiceImpl
       ExplainRankingRequest request, StreamObserver<ExplainRankingResponse> responseObserver) {
     responseObserver.onNext(
         ExplainRankingResponse.newBuilder()
-            .setExplanation("Ranking is not implemented yet.")
+            .setExplanation(
+                "ExplainRanking has moved to InsightService. See proto deprecation notice.")
             .addAllEvidenceIds(Collections.emptyList())
             .setPrimaryReasonRef(request.getReasonRef())
             .addAllSupportingReasonRefs(Collections.emptyList())
             .build());
     responseObserver.onCompleted();
+  }
+
+  /**
+   * Calls all providers and returns a de-duplicated, stable-ordered list of entity IDs.
+   * Provider order determines precedence for de-duplication.
+   */
+  private List<String> gatherCandidates(CandidateContext ctx) {
+    Set<String> seen = new LinkedHashSet<>();
+    for (CandidateProvider provider : candidateProviders) {
+      seen.addAll(provider.generateCandidates(ctx));
+    }
+    return new ArrayList<>(seen);
+  }
+
+  private ResponseMetadata buildMetadata(RankResult result) {
+    Instant now = Instant.now();
+    return ResponseMetadata.newBuilder()
+        .setGeneratedAt(
+            Timestamp.newBuilder()
+                .setSeconds(now.getEpochSecond())
+                .setNanos(now.getNano()))
+        .setRankingPolicyRef(
+            PolicyRef.newBuilder()
+                .setKey(result.policyVersion())
+                .setVersionId(result.policyVersion()))
+        .setFeatureSetRef(
+            FeatureRef.newBuilder()
+                .setKey(result.featureSetVersion())
+                .setVersionId(result.featureSetVersion()))
+        .build();
   }
 }
