@@ -1,131 +1,178 @@
 #!/usr/bin/env python3
 """
 Ingest technology entities from Wikidata via SPARQL.
+
+Runs one lightweight query per tech category to stay within the Wikidata
+60-second query timeout, then merges and deduplicates the results.
 """
 
 import os
 import sys
-import polars as pl
+import time
 import json
 from pathlib import Path
+
+import polars as pl
+
 from utils import download_with_cache
 
-# Configuration
 CONFIG = {
     "sparql_endpoint": "https://query.wikidata.org/sparql",
     "output_path": os.getenv("OUTPUT_PATH", "data/tech_entities_wikidata.parquet"),
 }
 
-# The SPARQL query to fetch technology entities
-QUERY = """
-SELECT ?item ?itemLabel ?itemDescription ?typeLabel (GROUP_CONCAT(DISTINCT ?alias; separator="|") AS ?aliases)
-WHERE {
-  {
-    ?item wdt:P31/wdt:P279* wd:Q9143 . # Programming Language
-    BIND("language" AS ?typeLabel)
-  } UNION {
-    ?item wdt:P31/wdt:P279* wd:Q188860 . # Software Library
-    BIND("library" AS ?typeLabel)
-  } UNION {
-    ?item wdt:P31/wdt:P279* wd:Q183046 . # Software Framework
-    BIND("framework" AS ?typeLabel)
-  } UNION {
-    ?item wdt:P31/wdt:P279* wd:Q8513 . # Database management system
-    BIND("database" AS ?typeLabel)
-  } UNION {
-    ?item wdt:P31/wdt:P279* wd:Q28539 . # Web server
-    BIND("infrastructure" AS ?typeLabel)
-  } UNION {
-    ?item wdt:P31/wdt:P279* wd:Q1366112 . # Build automation software
-    BIND("devops" AS ?typeLabel)
-  } UNION {
-    ?item wdt:P31/wdt:P279* wd:Q19846764 . # Monitoring software
-    BIND("monitoring" AS ?typeLabel)
-  } UNION {
-    ?item wdt:P31/wdt:P279* wd:Q1071517 . # Version control software
-    BIND("devops" AS ?typeLabel)
-  } UNION {
-    ?item wdt:P31/wdt:P279* wd:Q862889 . # Search engine software
-    BIND("search" AS ?typeLabel)
-  } UNION {
-    ?item wdt:P31/wdt:P279* wd:Q17053950 . # Platform software (Docker, etc.)
-    BIND("infrastructure" AS ?typeLabel)
-  } UNION {
-    ?item wdt:P31/wdt:P279* wd:Q506883 . # Package manager
-    BIND("devops" AS ?typeLabel)
-  } UNION {
-    ?item wdt:P31/wdt:P279* wd:Q15543073 . # Configuration management software
-    BIND("devops" AS ?typeLabel)
-  } UNION {
-    ?item wdt:P31/wdt:P279* wd:Q7397 . # Generic software — filtered to tech-relevant by requiring P18 image or P856 website or P1324 source code repository
-    FILTER EXISTS { ?item wdt:P1324 [] }  # Must have a source code repository
-    BIND("software" AS ?typeLabel)
-  }
+# Each entry: (wikidata_qid, type_label)
+CATEGORIES = [
+    ("Q9143",     "language"),       # Programming language
+    ("Q188860",   "library"),        # Software library
+    ("Q183046",   "framework"),      # Software framework
+    ("Q8513",     "database"),       # Database management system
+    ("Q28539",    "infrastructure"), # Web server
+    ("Q1366112",  "devops"),         # Build automation software
+    ("Q19846764", "monitoring"),     # Monitoring software
+    ("Q1071517",  "devops"),         # Version control software
+    ("Q862889",   "search"),         # Search engine software
+    ("Q17053950", "infrastructure"), # Platform software (Docker, Kubernetes, etc.)
+    ("Q506883",   "devops"),         # Package manager
+    ("Q15543073", "devops"),         # Configuration management software
+]
 
-  # Get labels and descriptions
-  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
-
-  # Get aliases
-  OPTIONAL { ?item skos:altLabel ?alias . FILTER(LANG(?alias) = "en") }
-}
-GROUP BY ?item ?itemLabel ?itemDescription ?typeLabel
-LIMIT $LIMIT
+# Per-category query — no GROUP BY / GROUP_CONCAT (aliases fetched separately)
+PER_CATEGORY_QUERY = """\
+SELECT DISTINCT ?item ?itemLabel ?itemDescription
+WHERE {{
+  ?item wdt:P31/wdt:P279* wd:{qid} .
+  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
+}}
+LIMIT {limit}
 """
+
+# Light alias query run after entity harvest (one bulk lookup per batch)
+ALIAS_QUERY = """\
+SELECT ?item (GROUP_CONCAT(DISTINCT ?alias; separator="|") AS ?aliases)
+WHERE {{
+  VALUES ?item {{ {items} }}
+  OPTIONAL {{ ?item skos:altLabel ?alias . FILTER(LANG(?alias) = "en") }}
+}}
+GROUP BY ?item
+LIMIT {limit}
+"""
+
+HEADERS = {
+    "User-Agent": "TechPulseBot/1.1 (https://github.com/zyingfei/tech-pulse)",
+    "Accept": "application/sparql-results+json",
+    "Content-Type": "application/x-www-form-urlencoded",
+}
+
+SPARQL_RETRY_DELAY = 5  # seconds between retries
+SPARQL_RETRIES = 2
+
+
+def _sparql(endpoint: str, query: str) -> list[dict]:
+    """Execute a SPARQL query and return bindings, retrying on 429/5xx."""
+    for attempt in range(SPARQL_RETRIES + 1):
+        try:
+            content = download_with_cache(
+                endpoint,
+                cache_dir=".cache/api/wikidata",
+                method="POST",
+                data={"query": query},
+                headers=HEADERS,
+            )
+            return json.loads(content).get("results", {}).get("bindings", [])
+        except Exception as exc:
+            if attempt < SPARQL_RETRIES:
+                print(f"  [Retry {attempt + 1}] {exc}  — waiting {SPARQL_RETRY_DELAY}s")
+                time.sleep(SPARQL_RETRY_DELAY)
+            else:
+                raise
+
+
+def fetch_category(endpoint: str, qid: str, type_label: str, per_cat_limit: int) -> list[dict]:
+    """Fetch entities for a single Wikidata category."""
+    query = PER_CATEGORY_QUERY.format(qid=qid, limit=per_cat_limit)
+    print(f"  [{qid}] querying ({type_label}) ...")
+    bindings = _sparql(endpoint, query)
+    rows = []
+    for b in bindings:
+        wd_id = b.get("item", {}).get("value", "").split("/")[-1]
+        if not wd_id:
+            continue
+        rows.append({
+            "wd_id": wd_id,
+            "display_name": b.get("itemLabel", {}).get("value", ""),
+            "description": b.get("itemDescription", {}).get("value", ""),
+            "type": type_label,
+        })
+    print(f"  [{qid}] {len(rows)} entities")
+    return rows
+
+
+def fetch_aliases(endpoint: str, wd_ids: list[str], batch_size: int = 200) -> dict[str, str]:
+    """Fetch en aliases for a list of Wikidata IDs in batches."""
+    alias_map: dict[str, str] = {}
+    for i in range(0, len(wd_ids), batch_size):
+        batch = wd_ids[i : i + batch_size]
+        items_str = " ".join(f"wd:{wid}" for wid in batch)
+        query = ALIAS_QUERY.format(items=items_str, limit=batch_size * 20)
+        try:
+            bindings = _sparql(endpoint, query)
+        except Exception as exc:
+            print(f"  [aliases] batch {i//batch_size} failed: {exc} — skipping aliases for batch")
+            continue
+        for b in bindings:
+            wd_id = b.get("item", {}).get("value", "").split("/")[-1]
+            aliases = b.get("aliases", {}).get("value", "")
+            if wd_id and aliases:
+                alias_map[wd_id] = aliases
+    return alias_map
+
 
 def main() -> int:
     endpoint = CONFIG["sparql_endpoint"]
     output_path = Path(CONFIG["output_path"])
-    wikidata_limit = int(os.getenv("PIPELINE_WIKIDATA_LIMIT", "5000"))
-    query = QUERY.replace("$LIMIT", str(wikidata_limit))
+    # Per-category limit; total may be up to len(CATEGORIES) * this
+    per_cat_limit = int(os.getenv("PIPELINE_WIKIDATA_LIMIT", "5000"))
 
-    print(f"Fetching technology entities from Wikidata (limit={wikidata_limit})...")
-    
-    # Wikidata WDQS requires a descriptive User-Agent
-    # and Content-Type: application/x-www-form-urlencoded for POST queries
-    headers = {
-        "User-Agent": "TechPulseBot/1.1 (https://github.com/zyingfei/tech-pulse; contact: yingfei@example.com)",
-        "Accept": "application/sparql-results+json",
-        "Content-Type": "application/x-www-form-urlencoded"
-    }
-    
-    # Using POST safely handles long queries without hitting URL length limits
-    payload = {"query": query}
-    
-    try:
-        # Pass headers and POST data to the cache utility
-        content = download_with_cache(
-            endpoint, 
-            cache_dir=".cache/api/wikidata", 
-            method="POST", 
-            data=payload, 
-            headers=headers
-        )
-        data = json.loads(content)
-    except Exception as e:
-        print(f"ERROR: Wikidata query failed: {e}", file=sys.stderr)
-        return 1
+    print(f"Fetching technology entities from Wikidata (limit={per_cat_limit})...")
 
-    # Extract results
-    results = data.get("results", {}).get("bindings", [])
-    rows = []
-    for res in results:
-        rows.append({
-            "wd_id": res.get("item", {}).get("value", "").split("/")[-1],
-            "display_name": res.get("itemLabel", {}).get("value", ""),
-            "description": res.get("itemDescription", {}).get("value", ""),
-            "type": res.get("typeLabel", {}).get("value", ""),
-            "aliases": res.get("aliases", {}).get("value", ""),
-        })
+    all_rows: dict[str, dict] = {}  # wd_id → row (dedup by wd_id)
+    for qid, type_label in CATEGORIES:
+        try:
+            rows = fetch_category(endpoint, qid, type_label, per_cat_limit)
+        except Exception as exc:
+            print(f"  [{qid}] ERROR: {exc} — skipping category", file=sys.stderr)
+            continue
+        for row in rows:
+            wid = row["wd_id"]
+            if wid not in all_rows:
+                all_rows[wid] = row
+            # If already seen with a different type, keep first type (first category wins)
 
-    if not rows:
+    if not all_rows:
         print("ERROR: No technology entities returned from Wikidata", file=sys.stderr)
         return 1
 
-    df = pl.DataFrame(rows)
-    
-    # Derive canonical_name
+    print(f"Total unique entities before alias fetch: {len(all_rows)}")
+
+    # Fetch aliases in batches
+    print("Fetching aliases...")
+    alias_map = fetch_aliases(endpoint, list(all_rows.keys()))
+    for wid, aliases in alias_map.items():
+        if wid in all_rows:
+            all_rows[wid]["aliases"] = aliases
+
+    # Build DataFrame
+    rows_list = list(all_rows.values())
+    for r in rows_list:
+        r.setdefault("aliases", "")
+
+    df = pl.DataFrame(rows_list)
     df = df.with_columns(
-        pl.col("display_name").str.to_lowercase().str.replace_all(r"[^a-z0-9]", "-").alias("canonical_name")
+        pl.col("display_name")
+        .str.to_lowercase()
+        .str.replace_all(r"[^a-z0-9]", "-")
+        .alias("canonical_name")
     )
 
     print(f"Wikidata entities fetched: {df.shape[0]}")
@@ -134,8 +181,8 @@ def main() -> int:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     df.write_parquet(output_path)
     print(f"✅  Written: {output_path}")
-
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())
