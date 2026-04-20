@@ -5,6 +5,14 @@ namespace: techpulse
 
 resources:
   - namespace.yaml
+  # Infrastructure
+  - postgres.yaml
+  - redis.yaml
+  - redpanda.yaml
+  # Application services
+  - entity-catalog.yaml
+  - gateway.yaml
+  - java-services.yaml
   - frontend.yaml
 
 labels:
