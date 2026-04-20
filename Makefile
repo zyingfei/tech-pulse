@@ -50,8 +50,7 @@ smoke: ## Run compose smoke checks
 	./scripts/smoke_compose.sh
 
 clean: ## Stop everything and remove volumes
-	$(DC) -f deploy/docker-compose.yml down -v
-	$(DC) -f deploy/docker-compose.infra.yml down -v
+	$(DC) -f deploy/docker-compose.infra.yml -f deploy/docker-compose.yml down -v
 
 # ====================================================================================
 # Local Workflow
