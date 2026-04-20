@@ -269,10 +269,15 @@ jobs:
               raise SystemExit(payload["errors"])
 
           search = payload["data"]["searchTechnologies"]
-          assert search["totalCount"] == 1, search
-          assert len(search["items"]) == 1, search
-          tech = search["items"][0]["technology"]
-          assert tech["canonicalName"] == "Kubernetes", tech
-          assert tech["aliases"] == ["k8s"], tech
-          assert tech["maturity"] == "mature", tech
+          # With a full entity catalog (25k+ entities), "kubernetes" may match descriptions
+          # of related techs (CNPG, CRI-O, Flux, Rancher, etc.).  Assert Kubernetes is present.
+          assert search["totalCount"] >= 1, search
+          k8s = next(
+              (item["technology"] for item in search["items"]
+               if item["technology"]["canonicalName"] == "Kubernetes"),
+              None,
+          )
+          assert k8s is not None, f"Kubernetes not found in results: {search}"
+          assert "k8s" in k8s["aliases"], k8s
+          assert k8s["maturity"] == "mature", k8s
           PY
