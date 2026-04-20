@@ -27,25 +27,28 @@ import polars as pl
 import psycopg2
 from psycopg2.extras import execute_values
 
+import math
+
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / "data"
 SQL_DIR = ROOT_DIR / "services/entity-catalog/src/main/resources/db/migration"
 
-# Well-known tech entities that should rank highly in the catalog (quality_score=1.0).
-# These are the seeded entity IDs from resolve_entities.SEEDED_ENTITY_IDS plus their
-# primary aliases.  Score is written on every load so re-ingestion doesn't reset them.
-HIGH_QUALITY_ENTITY_IDS: frozenset[str] = frozenset({
-    "java", "python", "postgresql", "redis", "kubernetes", "react", "kafka",
-    "terraform", "spring-boot", "airflow", "docker", "nginx", "go", "rust",
-    "typescript", "javascript", "nodejs", "elasticsearch", "git", "ansible",
-    "helm", "prometheus", "grafana", "mongodb", "mysql", "sqlite", "vue",
-    "angular", "nextjs", "flask", "django", "fastapi", "pytorch", "tensorflow",
-    "linux",
-})
-
 DEFAULT_DB_URL = os.getenv(
     "DATABASE_URL", "postgresql://techpulse:techpulse@localhost:5432/techpulse"
 )
+
+
+def _log_normalize(value: float, log_max: float) -> float:
+    """Log-normalize a popularity value to [0, 1].
+
+    Uses log1p so that zero maps to 0 and the most popular entity maps to 1.
+    This compresses the long tail of popularity distributions — the same
+    approach used by large recommendation platforms to rank entity candidates
+    by source-evidence strength without hardcoding any entity names.
+    """
+    if log_max <= 0 or value <= 0:
+        return 0.0
+    return min(1.0, math.log1p(value) / log_max)
 
 
 def load_schema(conn) -> None:
@@ -160,16 +163,29 @@ def load_entities_and_aliases(conn, snapshot_path: Path, alias_path: Path) -> No
     if len(df_tech) < before:
         print(f"[load] deduplicated entity_snapshot: {before} → {len(df_tech)} rows")
 
+    # Include popularity_score from the snapshot — it is the sum of evidence-based
+    # signals (download counts, dependent counts, etc.) across all source records
+    # in the entity cluster.  We log-normalize it so the most-popular entity gets
+    # quality_score=1.0 and the long tail compresses gracefully.
+    pop_col = "popularity_score" if "popularity_score" in df_tech.columns else None
     tech_records = df_tech.select(
         [
             pl.col("entity_id").alias("id"),
             pl.col("display_name").alias("name"),
             pl.col("description"),
+            *(
+                [pl.col("popularity_score").fill_null(0.0).alias("popularity_score")]
+                if pop_col
+                else [pl.lit(0.0).alias("popularity_score")]
+            ),
         ]
     ).to_dicts()
 
+    max_pop = max((r["popularity_score"] for r in tech_records), default=1.0)
+    log_max = math.log1p(max_pop)
+
     with conn.cursor() as cur:
-        print(f"[load] upserting {len(tech_records)} technologies")
+        print(f"[load] upserting {len(tech_records)} technologies (max_popularity={max_pop:.1f})")
         execute_values(
             cur,
             """
@@ -184,7 +200,7 @@ def load_entities_and_aliases(conn, snapshot_path: Path, alias_path: Path) -> No
                     r["id"],
                     r["name"],
                     r.get("description"),
-                    1.0 if r["id"] in HIGH_QUALITY_ENTITY_IDS else 0.0,
+                    _log_normalize(r["popularity_score"], log_max),
                 )
                 for r in tech_records
             ],

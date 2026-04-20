@@ -26,42 +26,19 @@ DATA_DIR = ROOT_DIR / "data"
 MIN_COMENTION = 2
 MIN_NAME_LENGTH = 3
 
+# Minimum number of distinct data sources an entity must appear in before its
+# names are added to the co-mention lookup.  Source diversity is a stronger
+# signal than any hardcoded list: a single-source entity (e.g. a low-quality
+# npm package named "with" that only appears in deps.dev) is unlikely to be a
+# meaningful tech signal, while a real technology typically appears in Wikidata
+# AND deps.dev AND GitHub AND HN discussion.
+MIN_SOURCE_COUNT = 2
+
 CASE_SENSITIVE_NAMES = {
     "go", "rust", "swift", "dart", "ruby", "julia", "scala",
     "spring", "flask", "express", "next", "vue", "react",
     "kafka", "redis", "docker", "ansible", "terraform",
 }
-
-# Common English words that should never be treated as tech entities.
-# These appear as single-word entity names/aliases (e.g. npm packages, generic
-# Wikidata labels) and produce noisy co-mention edges when matched against titles.
-STOPWORDS: frozenset[str] = frozenset({
-    "a", "an", "the", "and", "or", "not", "but", "nor", "so", "yet",
-    "in", "on", "at", "to", "for", "of", "by", "as", "is", "it",
-    "be", "do", "go", "if", "me", "my", "no", "up", "us", "we",
-    "all", "and", "any", "are", "but", "can", "did", "few", "for",
-    "get", "got", "had", "has", "her", "him", "his", "how", "its",
-    "let", "may", "new", "now", "old", "one", "our", "out", "own",
-    "put", "run", "see", "set", "she", "the", "too", "two", "use",
-    "was", "way", "who", "why", "yes", "yet", "you",
-    "also", "back", "been", "call", "came", "come", "each", "even",
-    "from", "give", "have", "here", "just", "know", "last", "like",
-    "long", "look", "made", "make", "more", "most", "move", "much",
-    "need", "next", "only", "open", "over", "part", "same", "seem",
-    "some", "such", "take", "than", "that", "them", "then", "they",
-    "this", "time", "turn", "used", "very", "well", "when", "will",
-    "with", "your",
-    # Generic technical jargon that are too broad as entity names
-    "core", "base", "data", "emit", "hook", "init", "main", "node",
-    "port", "read", "repo", "root", "send", "show", "size", "sort",
-    "sync", "test", "type", "util", "view", "work", "write",
-    "cluster", "server", "client", "source", "target", "worker",
-    "module", "plugin", "helper", "parser", "loader", "logger",
-    "config", "option", "output", "format", "result", "status",
-    "create", "delete", "update", "insert", "select", "filter",
-    "package", "project", "release", "version", "manager",
-    "handler", "builder", "service", "context", "request", "response",
-})
 
 _WORD_RE = re.compile(r"^\w+$")
 
@@ -79,6 +56,13 @@ def _build_lookup(snapshot_path: Path):
     name_to_eid: dict[str, str] = {}
 
     for row in df.iter_rows(named=True):
+        # Source diversity gate: skip entities seen in fewer than MIN_SOURCE_COUNT
+        # distinct sources.  This is an evidence-based signal — real technologies
+        # typically appear across multiple ingestion sources (Wikidata, deps.dev,
+        # GitHub, HN) while low-quality entities (common English words that happen
+        # to be npm package names, obscure stubs) usually appear in only one.
+        if (row.get("source_count") or 0) < MIN_SOURCE_COUNT:
+            continue
         eid = row["entity_id"]
         for name in [row.get("display_name", ""), row.get("canonical_name", "")]:
             if name and len(name) >= MIN_NAME_LENGTH:
@@ -93,8 +77,6 @@ def _build_lookup(snapshot_path: Path):
 
     for name, eid in name_to_eid.items():
         if _WORD_RE.match(name):
-            if name in STOPWORDS:
-                continue  # drop generic English words / jargon
             (cs_words if name in CASE_SENSITIVE_NAMES else ci_words)[name] = eid
         else:
             phrases[name] = eid

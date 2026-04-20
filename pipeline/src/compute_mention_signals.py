@@ -32,42 +32,17 @@ DATA_DIR = ROOT_DIR / "data"
 
 MIN_NAME_LENGTH = 3
 
+# Minimum number of distinct data sources an entity must appear in before its
+# names are included in the mention-signal lookup.  Kept in sync with
+# extract_comention_edges.py.  See that file for the rationale.
+MIN_SOURCE_COUNT = 2
+
 CASE_SENSITIVE_NAMES = {
     "go", "rust", "swift", "dart", "ruby", "julia", "scala",
     "spring", "flask", "express", "next", "vue", "react",
     "kafka", "redis", "docker", "ansible", "terraform",
     "helm", "nginx", "git",
 }
-
-# Common English words that should never be treated as tech entity names.
-# Kept in sync with extract_comention_edges.py.
-STOPWORDS: frozenset[str] = frozenset({
-    "a", "an", "the", "and", "or", "not", "but", "nor", "so", "yet",
-    "in", "on", "at", "to", "for", "of", "by", "as", "is", "it",
-    "be", "do", "go", "if", "me", "my", "no", "up", "us", "we",
-    "all", "and", "any", "are", "but", "can", "did", "few", "for",
-    "get", "got", "had", "has", "her", "him", "his", "how", "its",
-    "let", "may", "new", "now", "old", "one", "our", "out", "own",
-    "put", "run", "see", "set", "she", "the", "too", "two", "use",
-    "was", "way", "who", "why", "yes", "yet", "you",
-    "also", "back", "been", "call", "came", "come", "each", "even",
-    "from", "give", "have", "here", "just", "know", "last", "like",
-    "long", "look", "made", "make", "more", "most", "move", "much",
-    "need", "next", "only", "open", "over", "part", "same", "seem",
-    "some", "such", "take", "than", "that", "them", "then", "they",
-    "this", "time", "turn", "used", "very", "well", "when", "will",
-    "with", "your",
-    # Generic technical jargon that are too broad as entity names
-    "core", "base", "data", "emit", "hook", "init", "main", "node",
-    "port", "read", "repo", "root", "send", "show", "size", "sort",
-    "sync", "test", "type", "util", "view", "work", "write",
-    "cluster", "server", "client", "source", "target", "worker",
-    "module", "plugin", "helper", "parser", "loader", "logger",
-    "config", "option", "output", "format", "result", "status",
-    "create", "delete", "update", "insert", "select", "filter",
-    "package", "project", "release", "version", "manager",
-    "handler", "builder", "service", "context", "request", "response",
-})
 
 _WORD_RE = re.compile(r"^\w+$")
 
@@ -84,6 +59,8 @@ def _build_lookup(snapshot_path: Path):
     df = pl.read_parquet(snapshot_path)
     name_to_eid: dict[str, str] = {}
     for row in df.iter_rows(named=True):
+        if (row.get("source_count") or 0) < MIN_SOURCE_COUNT:
+            continue
         eid = row["entity_id"]
         for name in [row.get("display_name", ""), row.get("canonical_name", "")]:
             if name and len(name) >= MIN_NAME_LENGTH:
@@ -98,8 +75,6 @@ def _build_lookup(snapshot_path: Path):
 
     for name, eid in name_to_eid.items():
         if _WORD_RE.match(name):
-            if name in STOPWORDS:
-                continue  # drop generic English words / jargon
             (cs_words if name in CASE_SENSITIVE_NAMES else ci_words)[name] = eid
         else:
             phrases[name] = eid
