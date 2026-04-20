@@ -64,6 +64,9 @@ public class PipelineService {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Either 'preset' or 'runSpec' must be provided");
         }
+        if (request.isForce()) {
+            spec.setForce(true);
+        }
 
         String specHash = spec.computeHash();
 

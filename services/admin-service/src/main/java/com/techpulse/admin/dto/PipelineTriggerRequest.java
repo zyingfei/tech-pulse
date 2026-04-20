@@ -9,6 +9,7 @@ public class PipelineTriggerRequest {
     private Map<String, Object> overrides;
     private PipelineRunSpec runSpec;
     private String notes;
+    private boolean force;
 
     public String getPreset() {
         return preset;
@@ -40,5 +41,13 @@ public class PipelineTriggerRequest {
 
     public void setNotes(String notes) {
         this.notes = notes;
+    }
+
+    public boolean isForce() {
+        return force;
+    }
+
+    public void setForce(boolean force) {
+        this.force = force;
     }
 }
