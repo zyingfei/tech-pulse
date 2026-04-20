@@ -11,6 +11,7 @@ type Query {
   discoverTechnologies(input: DiscoverInput): DiscoveryResult
   getTrendSeries(entityId: ID!, window: TrendWindowInput!): TrendSeriesResult
   getRelatedTechnologies(entityId: ID!, first: Int = 10): RelatedTechResult
+  trendingNow(category: String, limit: Int = 10): TrendingNowResult
   """
   Side-by-side comparison of 2-3 technologies (PRD US-2).
   Composes BatchGetEntities + BatchGetTrendSummary + BatchGetGraphSummary.
@@ -195,4 +196,15 @@ type RelatedTech {
   technology: Technology!
   relationType: String!      # taxonomy_term.term_key (e.g., 'depends_on', 'used_with')
   strength: Float!
+}
+
+type TrendingNowResult {
+  items: [TrendingTech!]!
+  schemaVersion: SchemaVersion
+}
+
+type TrendingTech {
+  technology: Technology!
+  trendSummary: TrendSummary!
+  rank: Int!
 }
