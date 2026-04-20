@@ -228,12 +228,13 @@ jobs:
         if: ${{ inputs.run_smoke }}
         run: |
           smoke_host="${TEST_ENV_HOST:-localhost}"
-          # Retry up to 12 times (60s) to handle brief NodePort routing gaps after rollout
-          for i in $(seq 1 12); do
-            if curl -fsS "http://${smoke_host}:${FRONTEND_PORT}/healthz" >/dev/null 2>&1; then
-              break
-            fi
-            echo "[smoke] frontend not ready yet (attempt ${i}/12) — retrying in 5s"
+          # Retry up to 24 times (120s) for both services to handle NodePort routing gaps after rollout
+          for i in $(seq 1 24); do
+            fe_ok=false; gw_ok=false
+            curl -fsS "http://${smoke_host}:${FRONTEND_PORT}/healthz" >/dev/null 2>&1 && fe_ok=true
+            curl -fsS "http://${smoke_host}:${GATEWAY_PORT}/actuator/health" 2>/dev/null | grep -q '"status":"UP"' && gw_ok=true
+            if $fe_ok && $gw_ok; then break; fi
+            echo "[smoke] not ready yet (attempt ${i}/24, frontend=${fe_ok} gateway=${gw_ok}) — retrying in 5s"
             sleep 5
           done
           curl -fsS "http://${smoke_host}:${FRONTEND_PORT}/healthz"
