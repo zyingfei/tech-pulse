@@ -151,10 +151,20 @@ jobs:
 
           FORCE="${{ inputs.pipeline_force }}"
           echo "[pipeline] triggering preset=${PRESET} force=${FORCE} via admin-service at ${ADMIN_URL}"
-          TRIGGER_RESP=$(curl -fsS -X POST \
-            -H 'Content-Type: application/json' \
-            -d "{\"preset\":\"${PRESET}\",\"force\":${FORCE},\"notes\":\"CI run - ${{ github.run_id }}\"}" \
-            "${ADMIN_URL}/pipeline/trigger")
+          # Retry up to 12 × 5s = 60s to handle brief NodePort routing gaps after rollout
+          TRIGGER_RESP=""
+          for i in $(seq 1 12); do
+            TRIGGER_RESP=$(curl -fsS -X POST \
+              -H 'Content-Type: application/json' \
+              -d "{\"preset\":\"${PRESET}\",\"force\":${FORCE},\"notes\":\"CI run - ${{ github.run_id }}\"}" \
+              "${ADMIN_URL}/pipeline/trigger" 2>/dev/null) && break
+            echo "[pipeline] admin-service not ready yet (attempt ${i}/12) — retrying in 5s"
+            sleep 5
+          done
+          if [ -z "$TRIGGER_RESP" ]; then
+            echo "[pipeline] ERROR: admin-service did not respond after 60s" >&2
+            exit 1
+          fi
 
           RUN_ID=$(echo "$TRIGGER_RESP" | python3 -c "import json,sys; print(json.load(sys.stdin)['sourceRunId'])")
           JOB_NAME=$(echo "$TRIGGER_RESP" | python3 -c "import json,sys; print(json.load(sys.stdin)['jobName'])")
