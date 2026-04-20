@@ -28,7 +28,7 @@ def main() -> int:
         dataset = load_dataset(dataset_name, split=CONFIG["split"], streaming=True)
         rows = []
         for i, row in enumerate(dataset):
-            if i >= max_rows:
+            if max_rows > 0 and i >= max_rows:
                 break
             rows.append(row)
         df = pl.DataFrame(rows)

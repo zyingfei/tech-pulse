@@ -31,8 +31,8 @@ CORPUS_PROFILES: dict[str, dict[str, str]] = {
     },
     "homelab_full": {
         "PIPELINE_GH_ARCHIVE_MAX_EVENTS": "200000",
-        "PIPELINE_GITHUB_MAX_ROWS": "0",  # 0 = unlimited
-        "PIPELINE_HN_MAX_ROWS": "0",
+        "PIPELINE_GITHUB_MAX_ROWS": "2000000",
+        "PIPELINE_HN_MAX_ROWS": "1000000",
         "PIPELINE_WIKIDATA_LIMIT": "50000",
     },
 }
