@@ -66,13 +66,13 @@ test: ## Run local tests
 fmt: ## Format codebase
 	./gradlew spotlessApply
 
-pipeline: ## Run the batch ETL pipeline
+pipeline: ## Run the full 5-stage ETL pipeline (ingest → resolve → load → features → search index)
 	./scripts/run_pipeline.sh
 
-seed-postgres: ## Seed Postgres from Parquet snapshots on the active test host
-	cd pipeline && DATABASE_URL="$${DATABASE_URL:-$(SEED_DATABASE_URL)}" uv run --frozen python src/load_postgres.py
+seed-postgres: ## Manual bypass: reload Postgres from existing Parquet snapshots (skips ingest/resolve)
+	cd pipeline && DATABASE_URL="$${DATABASE_URL:-$(SEED_DATABASE_URL)}" uv run --with polars --with psycopg2-binary python src/load_postgres.py
 
-load-postgres: seed-postgres ## Backwards-compatible alias for seeding Postgres on the active test host
+load-postgres: seed-postgres ## Backwards-compatible alias for seed-postgres
 
 deploy: ## Apply the K3s bootstrap manifests
 	./scripts/deploy_k3s.sh

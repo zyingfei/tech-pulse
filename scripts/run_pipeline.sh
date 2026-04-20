@@ -36,4 +36,6 @@ uv run \
   --with requests \
   --with datasets \
   --with pyarrow \
+  --with meilisearch \
+  --with psycopg2-binary \
   pipeline/src/prefect_pipeline.py

@@ -123,13 +123,17 @@ jobs:
         if: ${{ inputs.deploy }}
         run: ./scripts/build_and_load_java_k3s_images.sh
 
+      - name: Prune Docker build artifacts
+        if: ${{ inputs.deploy }}
+        run: docker system prune -af --filter "until=24h" || true
+
       - name: Apply K3s manifests
         if: ${{ inputs.deploy }}
         run: make deploy
 
       - name: Wait for Postgres readiness
         if: ${{ inputs.deploy }}
-        run: kubectl -n techpulse rollout status statefulset/postgres --timeout=120s
+        run: kubectl -n techpulse rollout status statefulset/postgres --timeout=180s
 
       - name: Seed Postgres (K3s)
         if: ${{ inputs.deploy && inputs.seed_postgres }}
