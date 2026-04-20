@@ -34,50 +34,70 @@ CASE_SENSITIVE_NAMES = {
 }
 
 
-def _build_entity_patterns(snapshot_path: Path) -> list[tuple[re.Pattern, str]]:
-    """Build regex patterns from entity names/aliases, returning (pattern, entity_id) pairs."""
+def _build_entity_patterns(
+    snapshot_path: Path,
+) -> tuple[re.Pattern | None, re.Pattern | None, dict[str, str]]:
+    """Build two combined alternation patterns (case-sensitive + case-insensitive)
+    and a lowercase-name → entity_id lookup dict.
+
+    Using a single combined pattern reduces per-title regex calls from O(N) to O(1),
+    giving ~N× speedup for large entity catalogs.
+    """
     df = pl.read_parquet(snapshot_path)
-    # Collect all (name, entity_id) pairs
     name_to_eid: dict[str, str] = {}
 
     for row in df.iter_rows(named=True):
         eid = row["entity_id"]
-        display = row["display_name"]
-        canonical = row["canonical_name"]
-
-        # Prefer longer/more specific names
-        for name in [display, canonical]:
+        for name in [row.get("display_name", ""), row.get("canonical_name", "")]:
             if name and len(name) >= MIN_NAME_LENGTH:
                 name_to_eid.setdefault(name.lower(), eid)
-
-        aliases = row.get("aliases") or []
-        for alias in aliases:
+        for alias in (row.get("aliases") or []):
             if alias and len(alias) >= MIN_NAME_LENGTH:
                 name_to_eid.setdefault(alias.lower(), eid)
 
-    # Build patterns sorted by length (longest first, to prefer specific matches)
-    patterns: list[tuple[re.Pattern, str]] = []
-    for name, eid in sorted(name_to_eid.items(), key=lambda x: -len(x[0])):
-        escaped = re.escape(name)
-        if name in CASE_SENSITIVE_NAMES:
-            # Case-sensitive word boundary match
-            pat = re.compile(rf"\b{escaped}\b")
-        else:
-            # Case-insensitive word boundary match
-            pat = re.compile(rf"\b{escaped}\b", re.IGNORECASE)
-        patterns.append((pat, eid))
+    # Split into case-sensitive and case-insensitive groups; longest alternatives first
+    # so the regex engine tries more specific names before shorter prefixes.
+    cs_names = sorted(
+        (n for n in name_to_eid if n in CASE_SENSITIVE_NAMES), key=len, reverse=True
+    )
+    ci_names = sorted(
+        (n for n in name_to_eid if n not in CASE_SENSITIVE_NAMES), key=len, reverse=True
+    )
 
-    return patterns
+    cs_pat = (
+        re.compile(r"\b(" + "|".join(re.escape(n) for n in cs_names) + r")\b")
+        if cs_names
+        else None
+    )
+    ci_pat = (
+        re.compile(
+            r"\b(" + "|".join(re.escape(n) for n in ci_names) + r")\b",
+            re.IGNORECASE,
+        )
+        if ci_names
+        else None
+    )
+    return cs_pat, ci_pat, name_to_eid
 
 
 def _find_entities_in_text(
-    text: str, patterns: list[tuple[re.Pattern, str]]
+    text: str,
+    cs_pat: re.Pattern | None,
+    ci_pat: re.Pattern | None,
+    name_to_eid: dict[str, str],
 ) -> set[str]:
-    """Find all entity IDs mentioned in the given text."""
+    """Single-pass entity detection using combined alternation patterns."""
     found: set[str] = set()
-    for pat, eid in patterns:
-        if pat.search(text):
-            found.add(eid)
+    if cs_pat:
+        for m in cs_pat.finditer(text):
+            eid = name_to_eid.get(m.group(0).lower())
+            if eid:
+                found.add(eid)
+    if ci_pat:
+        for m in ci_pat.finditer(text):
+            eid = name_to_eid.get(m.group(0).lower())
+            if eid:
+                found.add(eid)
     return found
 
 
@@ -100,8 +120,9 @@ def main() -> int:
         return 1
 
     print("[comen] building entity patterns...")
-    patterns = _build_entity_patterns(snapshot_path)
-    print(f"[comen] {len(patterns)} entity patterns loaded")
+    cs_pat, ci_pat, name_to_eid = _build_entity_patterns(snapshot_path)
+    n_patterns = len(name_to_eid)
+    print(f"[comen] {n_patterns} entity names → 2 combined alternation patterns")
 
     print("[comen] reading HN titles...")
     df_hn = pl.read_parquet(hn_path)
@@ -119,7 +140,7 @@ def main() -> int:
         if not title:
             continue
 
-        found_entities = _find_entities_in_text(title, patterns)
+        found_entities = _find_entities_in_text(title, cs_pat, ci_pat, name_to_eid)
         if len(found_entities) >= 2:
             multi_mention_count += 1
             for a, b in combinations(sorted(found_entities), 2):

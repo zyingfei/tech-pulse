@@ -37,7 +37,10 @@ CASE_SENSITIVE_NAMES = {
 }
 
 
-def _build_entity_patterns(snapshot_path: Path) -> list[tuple[re.Pattern, str]]:
+def _build_entity_patterns(
+    snapshot_path: Path,
+) -> tuple[re.Pattern | None, re.Pattern | None, dict[str, str]]:
+    """Build combined alternation patterns for O(1) per-title entity detection."""
     df = pl.read_parquet(snapshot_path)
     name_to_eid: dict[str, str] = {}
     for row in df.iter_rows(named=True):
@@ -49,25 +52,50 @@ def _build_entity_patterns(snapshot_path: Path) -> list[tuple[re.Pattern, str]]:
             if alias and len(alias) >= MIN_NAME_LENGTH:
                 name_to_eid.setdefault(alias.lower(), eid)
 
-    patterns: list[tuple[re.Pattern, str]] = []
-    for name, eid in sorted(name_to_eid.items(), key=lambda x: -len(x[0])):
-        escaped = re.escape(name)
-        flags = 0 if name in CASE_SENSITIVE_NAMES else re.IGNORECASE
-        patterns.append((re.compile(rf"\b{escaped}\b", flags), eid))
-    return patterns
+    cs_names = sorted(
+        (n for n in name_to_eid if n in CASE_SENSITIVE_NAMES), key=len, reverse=True
+    )
+    ci_names = sorted(
+        (n for n in name_to_eid if n not in CASE_SENSITIVE_NAMES), key=len, reverse=True
+    )
+    cs_pat = (
+        re.compile(r"\b(" + "|".join(re.escape(n) for n in cs_names) + r")\b")
+        if cs_names else None
+    )
+    ci_pat = (
+        re.compile(
+            r"\b(" + "|".join(re.escape(n) for n in ci_names) + r")\b", re.IGNORECASE
+        )
+        if ci_names else None
+    )
+    return cs_pat, ci_pat, name_to_eid
 
 
-def _find_entities_in_text(text: str, patterns: list[tuple[re.Pattern, str]]) -> set[str]:
+def _find_entities_in_text(
+    text: str,
+    cs_pat: re.Pattern | None,
+    ci_pat: re.Pattern | None,
+    name_to_eid: dict[str, str],
+) -> set[str]:
     found: set[str] = set()
-    for pat, eid in patterns:
-        if pat.search(text):
-            found.add(eid)
+    if cs_pat:
+        for m in cs_pat.finditer(text):
+            eid = name_to_eid.get(m.group(0).lower())
+            if eid:
+                found.add(eid)
+    if ci_pat:
+        for m in ci_pat.finditer(text):
+            eid = name_to_eid.get(m.group(0).lower())
+            if eid:
+                found.add(eid)
     return found
 
 
 def compute_hn_signals(
     discussion_path: Path,
-    patterns: list[tuple[re.Pattern, str]],
+    cs_pat: re.Pattern | None,
+    ci_pat: re.Pattern | None,
+    name_to_eid: dict[str, str],
 ) -> dict[tuple[str, str], float]:
     """Return {(entity_id, week_ts): mention_count}."""
     if not discussion_path.exists():
@@ -79,9 +107,6 @@ def compute_hn_signals(
         print("[signals] unexpected schema in discussion_signals.parquet — skipping")
         return {}
 
-    # Truncate timestamp to week (Monday).
-    # timestamp may be stored as i64 (Unix epoch seconds) or as a datetime —
-    # cast to datetime first to handle both.
     ts_col = pl.col("timestamp")
     if df.schema["timestamp"] in (pl.Int64, pl.Int32, pl.UInt32, pl.UInt64):
         ts_col = pl.from_epoch(ts_col, time_unit="s")
@@ -93,8 +118,8 @@ def compute_hn_signals(
         week = row.get("week")
         if not title or week is None:
             continue
-        for eid in _find_entities_in_text(title, patterns):
-            counts[(eid, str(week))] = counts[(eid, str(week))] + 1.0
+        for eid in _find_entities_in_text(title, cs_pat, ci_pat, name_to_eid):
+            counts[(eid, str(week))] += 1.0
 
     print(f"[signals] HN: {len(counts)} (entity, week) mention pairs from {len(df)} posts")
     return dict(counts)
@@ -102,7 +127,9 @@ def compute_hn_signals(
 
 def compute_gh_signals(
     gh_archive_path: Path,
-    patterns: list[tuple[re.Pattern, str]],
+    cs_pat: re.Pattern | None,
+    ci_pat: re.Pattern | None,
+    name_to_eid: dict[str, str],
 ) -> dict[tuple[str, str], float]:
     """Return {(entity_id, week_ts): event_count} from GH Archive repo names."""
     if not gh_archive_path.exists():
@@ -121,12 +148,12 @@ def compute_gh_signals(
 
     counts: dict[tuple[str, str], float] = defaultdict(float)
     for row in df.iter_rows(named=True):
-        repo_name = (row.get("repo_name") or "").split("/")[-1]  # strip org prefix
+        repo_name = (row.get("repo_name") or "").split("/")[-1]
         week = row.get("week")
         if not repo_name or week is None:
             continue
-        for eid in _find_entities_in_text(repo_name, patterns):
-            counts[(eid, str(week))] = counts[(eid, str(week))] + 1.0
+        for eid in _find_entities_in_text(repo_name, cs_pat, ci_pat, name_to_eid):
+            counts[(eid, str(week))] += 1.0
 
     print(f"[signals] GH Archive: {len(counts)} (entity, week) event pairs from {len(df)} events")
     return dict(counts)
@@ -175,11 +202,11 @@ def main() -> int:
         return 1
 
     print("[signals] building entity match patterns...")
-    patterns = _build_entity_patterns(snapshot_path)
-    print(f"[signals] {len(patterns)} entity patterns built")
+    cs_pat, ci_pat, name_to_eid = _build_entity_patterns(snapshot_path)
+    print(f"[signals] {len(name_to_eid)} entity names → 2 combined alternation patterns")
 
-    hn_signals = compute_hn_signals(discussion_path, patterns)
-    gh_signals = compute_gh_signals(gh_archive_path, patterns)
+    hn_signals = compute_hn_signals(discussion_path, cs_pat, ci_pat, name_to_eid)
+    gh_signals = compute_gh_signals(gh_archive_path, cs_pat, ci_pat, name_to_eid)
 
     if not hn_signals and not gh_signals:
         print("[signals] no signals computed — trend_metric will remain empty")
