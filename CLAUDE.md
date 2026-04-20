@@ -51,6 +51,30 @@ bd close <id>         # Complete work
 <!-- END BEADS INTEGRATION -->
 
 
+## Beads Remote & Worktree Setup
+
+The beads Dolt database is synced to `zyingfei/dolt-repo` on GitHub.
+
+```bash
+# Remote is already configured — verify with:
+bd dolt remote list          # → origin  git+https://github.com/zyingfei/dolt-repo.git
+
+# Sync at session start/end:
+bd dolt pull                 # pull latest from remote
+bd dolt push                 # push local commits to remote
+```
+
+**`.beads/config.yaml`** (already set):
+```yaml
+sync.remote: "git+https://github.com/zyingfei/dolt-repo.git"
+dolt.force_push: true        # allows push even when behind remote (safe for single-writer)
+```
+
+**Worktree notes:**
+- Worktrees inside the repo (`.claude/worktrees/…`) work automatically — `bd` walks up the tree to find `.beads/`.
+- Worktrees stored *outside* the repo root require: `export BEADS_DIR=/path/to/tech-pulse/.beads`
+- The `dolt` CLI (`brew install dolt`) is needed for emergency recovery (e.g. `dolt push --force --data-dir .beads/embeddeddolt/tech_pulse origin main`).
+
 ## Build & Test
 
 _Add your build and test commands here_
