@@ -194,10 +194,17 @@ def compute_from_metrics(df: pl.DataFrame) -> dict[str, dict[str, float]]:
         z = _safe_zscore_last(values)
         breakout = max(0.0, min(1.0, (z - 1.0) / 2.0)) if z > 1.0 else 0.0
 
+        # --- Confidence: log-scaled evidence count ---
+        # K=100: entity needs ~100 total events in window for full confidence.
+        # A tiny project 1→3 mentions has high growth but low confidence.
+        total_events = sum(values)
+        confidence = min(1.0, math.log1p(total_events) / math.log1p(100))
+
         results[tech_id] = {
             "growth_score": growth,
             "momentum_score": momentum,
             "breakout_score": breakout,
+            "confidence": confidence,
         }
 
     return results
@@ -208,13 +215,18 @@ def compute_from_quality(quality_scores: dict[str, float]) -> dict[str, dict[str
     Fallback when trend_metric is empty: derive scores from quality_score.
 
     quality_score is already [0, 1]; momentum and breakout are set conservatively.
+    Scores are heavily discounted (×0.1) so that quality-fallback entities never
+    outrank entities with real metric data in trendingNow.  This prevents
+    "popular mature technology" from pretending to be "currently trending."
     """
+    FALLBACK_DISCOUNT = 0.1
     results: dict[str, dict[str, float]] = {}
     for tech_id, qs in quality_scores.items():
         results[tech_id] = {
-            "growth_score": qs * 0.8,
-            "momentum_score": qs * 0.6,
-            "breakout_score": max(0.0, (qs - 0.7) * 3.3),  # non-zero only for high quality
+            "growth_score": qs * 0.8 * FALLBACK_DISCOUNT,
+            "momentum_score": qs * 0.6 * FALLBACK_DISCOUNT,
+            "breakout_score": max(0.0, (qs - 0.7) * 3.3) * FALLBACK_DISCOUNT,
+            "confidence": 0.0,
         }
     return results
 
@@ -225,24 +237,37 @@ def merge_scores(
 ) -> pl.DataFrame:
     """
     Merge metric-derived and quality-fallback scores.
-    Entities with metric data use computed scores;
-    entities without metric data fall back to quality-derived scores.
+
+    Entities with metric data use computed scores weighted by confidence.
+    Entities without metric data fall back to heavily-discounted quality scores.
+    The confidence weighting is baked into the stored scores so the downstream
+    gateway ranking formula works without needing a separate confidence column.
     """
     all_ids = set(quality_scores.keys()) | set(metric_scores.keys())
     fallback = compute_from_quality(quality_scores)
 
+    metrics_count = 0
+    fallback_count = 0
     rows = []
     for tech_id in sorted(all_ids):
-        scores = metric_scores.get(tech_id) or fallback.get(tech_id) or {}
+        scores = metric_scores.get(tech_id)
+        if scores:
+            metrics_count += 1
+            conf = scores.get("confidence", 1.0)
+        else:
+            fallback_count += 1
+            scores = fallback.get(tech_id) or {}
+            conf = 1.0  # fallback scores are already discounted
         rows.append(
             {
                 "tech_id": tech_id,
-                "growth_score": float(scores.get("growth_score", 0.0)),
-                "momentum_score": float(scores.get("momentum_score", 0.0)),
-                "breakout_score": float(scores.get("breakout_score", 0.0)),
+                "growth_score": float(scores.get("growth_score", 0.0)) * conf,
+                "momentum_score": float(scores.get("momentum_score", 0.0)) * conf,
+                "breakout_score": float(scores.get("breakout_score", 0.0)) * conf,
             }
         )
 
+    print(f"[trend] merge: {metrics_count} from metrics, {fallback_count} from quality fallback")
     return pl.DataFrame(rows)
 
 
