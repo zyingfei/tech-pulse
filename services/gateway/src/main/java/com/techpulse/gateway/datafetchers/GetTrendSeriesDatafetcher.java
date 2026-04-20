@@ -89,8 +89,9 @@ public class GetTrendSeriesDatafetcher {
         return result;
     }
 
-    // DGS coerces DateTime scalars to OffsetDateTime; fall back to String parse for tests.
+    // DateTimeScalar returns Instant; fall back to OffsetDateTime (extended scalars) or String (tests).
     private static Instant toInstant(Object value) {
+        if (value instanceof Instant instant) return instant;
         if (value instanceof OffsetDateTime odt) return odt.toInstant();
         if (value instanceof String s && !s.isEmpty()) return Instant.parse(s);
         return null;
