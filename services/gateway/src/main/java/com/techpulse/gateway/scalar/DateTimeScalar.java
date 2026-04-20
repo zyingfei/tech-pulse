@@ -7,6 +7,7 @@ import graphql.schema.CoercingParseLiteralException;
 import graphql.schema.CoercingParseValueException;
 import graphql.schema.CoercingSerializeException;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 
 /** DateTime scalar: serializes as ISO-8601 string, accepts String inputs. */
@@ -18,11 +19,14 @@ public class DateTimeScalar implements Coercing<Instant, String> {
         if (dataFetcherResult instanceof Instant instant) {
             return instant.toString();
         }
+        if (dataFetcherResult instanceof OffsetDateTime odt) {
+            return odt.toInstant().toString();
+        }
         if (dataFetcherResult instanceof String s) {
             return s;
         }
         throw new CoercingSerializeException(
-                "Expected Instant or String, got: " + dataFetcherResult);
+                "Expected Instant, OffsetDateTime, or String, got: " + dataFetcherResult);
     }
 
     @Override

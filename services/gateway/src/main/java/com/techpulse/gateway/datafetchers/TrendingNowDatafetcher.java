@@ -55,12 +55,16 @@ public class TrendingNowDatafetcher {
         RequestContext context =
                 RequestContext.newBuilder().setRequestId(UUID.randomUUID().toString()).build();
 
-        // 1. Search catalog for candidate entities. Use a generous limit since we
-        //    will filter and re-rank by trend scores.
+        // 1. Fetch a broad candidate pool from the catalog (sorted by quality_score DESC).
+        //    With 5k+ entities a small multiple of effectiveLimit gives a biased sample;
+        //    use a fixed floor of 500 so that high-trend entities not in the top-N by
+        //    quality score still get considered.  Trend-signal re-ranking then picks the
+        //    true top-N by momentum+breakout.
+        int candidateLimit = Math.max(effectiveLimit * 5, 500);
         SearchEntitiesRequest.Builder searchBuilder =
                 SearchEntitiesRequest.newBuilder()
                         .setQuery("")
-                        .setLimit(effectiveLimit * 5) // over-fetch to allow filtering/ranking
+                        .setLimit(candidateLimit)
                         .setContext(context);
         SearchEntitiesResponse searchResponse =
                 getCatalogStub().searchEntities(searchBuilder.build());

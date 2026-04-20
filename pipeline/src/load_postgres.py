@@ -28,6 +28,18 @@ ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / "data"
 SQL_DIR = ROOT_DIR / "services/entity-catalog/src/main/resources/db/migration"
 
+# Well-known tech entities that should rank highly in the catalog (quality_score=1.0).
+# These are the seeded entity IDs from resolve_entities.SEEDED_ENTITY_IDS plus their
+# primary aliases.  Score is written on every load so re-ingestion doesn't reset them.
+HIGH_QUALITY_ENTITY_IDS: frozenset[str] = frozenset({
+    "java", "python", "postgresql", "redis", "kubernetes", "react", "kafka",
+    "terraform", "spring-boot", "airflow", "docker", "nginx", "go", "rust",
+    "typescript", "javascript", "nodejs", "elasticsearch", "git", "ansible",
+    "helm", "prometheus", "grafana", "mongodb", "mysql", "sqlite", "vue",
+    "angular", "nextjs", "flask", "django", "fastapi", "pytorch", "tensorflow",
+    "linux",
+})
+
 DEFAULT_DB_URL = os.getenv(
     "DATABASE_URL", "postgresql://techpulse:techpulse@localhost:5432/techpulse"
 )
@@ -155,12 +167,21 @@ def load_data(conn, snapshot_path: Path, alias_path: Path) -> None:
         execute_values(
             cur,
             """
-            INSERT INTO technology (id, name, description) VALUES %s
+            INSERT INTO technology (id, name, description, quality_score) VALUES %s
             ON CONFLICT (id) DO UPDATE
-                SET name        = EXCLUDED.name,
-                    description = EXCLUDED.description
+                SET name          = EXCLUDED.name,
+                    description   = EXCLUDED.description,
+                    quality_score = EXCLUDED.quality_score
             """,
-            [(r["id"], r["name"], r.get("description")) for r in tech_records],
+            [
+                (
+                    r["id"],
+                    r["name"],
+                    r.get("description"),
+                    1.0 if r["id"] in HIGH_QUALITY_ENTITY_IDS else 0.0,
+                )
+                for r in tech_records
+            ],
         )
 
         print(f"[load] reading aliases from {alias_path}")
