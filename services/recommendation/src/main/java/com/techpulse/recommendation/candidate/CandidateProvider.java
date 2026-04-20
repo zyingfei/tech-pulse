@@ -10,12 +10,12 @@ import java.util.List;
  */
 public interface CandidateProvider {
 
-  String name();
+    String name();
 
-  /**
-   * Returns candidate entity IDs.
-   *
-   * @param context carries the query text, seed entity IDs, and request limit hint
-   */
-  List<String> generateCandidates(CandidateContext context);
+    /**
+     * Returns candidate entity IDs.
+     *
+     * @param context carries the query text, seed entity IDs, and request limit hint
+     */
+    List<String> generateCandidates(CandidateContext context);
 }

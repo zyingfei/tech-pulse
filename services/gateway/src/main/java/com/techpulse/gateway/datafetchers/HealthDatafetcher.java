@@ -6,8 +6,8 @@ import com.netflix.graphql.dgs.DgsQuery;
 @DgsComponent
 public class HealthDatafetcher {
 
-  @DgsQuery
-  public String healthCheck() {
-    return "UP";
-  }
+    @DgsQuery
+    public String healthCheck() {
+        return "UP";
+    }
 }

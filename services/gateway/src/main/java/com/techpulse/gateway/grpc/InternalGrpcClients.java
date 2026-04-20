@@ -11,45 +11,48 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class InternalGrpcClients {
-  @GrpcClient("catalog-service")
-  private CatalogServiceGrpc.CatalogServiceBlockingStub catalogServiceStub;
+    @GrpcClient("catalog-service")
+    private CatalogServiceGrpc.CatalogServiceBlockingStub catalogServiceStub;
 
-  @GrpcClient("trend-service")
-  private TrendServiceGrpc.TrendServiceBlockingStub trendServiceStub;
+    @GrpcClient("trend-service")
+    private TrendServiceGrpc.TrendServiceBlockingStub trendServiceStub;
 
-  @GrpcClient("graph-service")
-  private GraphServiceGrpc.GraphServiceBlockingStub graphServiceStub;
+    @GrpcClient("graph-service")
+    private GraphServiceGrpc.GraphServiceBlockingStub graphServiceStub;
 
-  @GrpcClient("recommendation-service")
-  private RecommendationServiceGrpc.RecommendationServiceBlockingStub recommendationServiceStub;
+    @GrpcClient("recommendation-service")
+    private RecommendationServiceGrpc.RecommendationServiceBlockingStub recommendationServiceStub;
 
-  @GrpcClient("insight-service")
-  private InsightServiceGrpc.InsightServiceBlockingStub insightServiceStub;
+    @GrpcClient("insight-service")
+    private InsightServiceGrpc.InsightServiceBlockingStub insightServiceStub;
 
-  @GrpcClient("streaming-signal-service")
-  private StreamingSignalServiceGrpc.StreamingSignalServiceBlockingStub streamingSignalServiceStub;
+    @GrpcClient("streaming-signal-service")
+    private StreamingSignalServiceGrpc.StreamingSignalServiceBlockingStub
+            streamingSignalServiceStub;
 
-  public CatalogServiceGrpc.CatalogServiceBlockingStub getCatalogServiceStub() {
-    return catalogServiceStub;
-  }
+    public CatalogServiceGrpc.CatalogServiceBlockingStub getCatalogServiceStub() {
+        return catalogServiceStub;
+    }
 
-  public TrendServiceGrpc.TrendServiceBlockingStub getTrendServiceStub() {
-    return trendServiceStub;
-  }
+    public TrendServiceGrpc.TrendServiceBlockingStub getTrendServiceStub() {
+        return trendServiceStub;
+    }
 
-  public GraphServiceGrpc.GraphServiceBlockingStub getGraphServiceStub() {
-    return graphServiceStub;
-  }
+    public GraphServiceGrpc.GraphServiceBlockingStub getGraphServiceStub() {
+        return graphServiceStub;
+    }
 
-  public RecommendationServiceGrpc.RecommendationServiceBlockingStub getRecommendationServiceStub() {
-    return recommendationServiceStub;
-  }
+    public RecommendationServiceGrpc.RecommendationServiceBlockingStub
+            getRecommendationServiceStub() {
+        return recommendationServiceStub;
+    }
 
-  public InsightServiceGrpc.InsightServiceBlockingStub getInsightServiceStub() {
-    return insightServiceStub;
-  }
+    public InsightServiceGrpc.InsightServiceBlockingStub getInsightServiceStub() {
+        return insightServiceStub;
+    }
 
-  public StreamingSignalServiceGrpc.StreamingSignalServiceBlockingStub getStreamingSignalServiceStub() {
-    return streamingSignalServiceStub;
-  }
+    public StreamingSignalServiceGrpc.StreamingSignalServiceBlockingStub
+            getStreamingSignalServiceStub() {
+        return streamingSignalServiceStub;
+    }
 }
