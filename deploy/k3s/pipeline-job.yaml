@@ -1,0 +1,48 @@
+# On-demand batch pipeline Job.
+# Trigger: kubectl -n techpulse delete job/pipeline --ignore-not-found && \
+#          kubectl -n techpulse apply -f deploy/k3s/pipeline-job.yaml
+# PVC is created by kustomization (pipeline-pvc.yaml).
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pipeline
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: pipeline
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: pipeline
+          image: techpulse/pipeline:test-env
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: TECHPULSE_CORPUS_PROFILE
+              value: homelab_full
+            - name: DATABASE_URL
+              value: postgresql://techpulse:techpulse@postgres:5432/techpulse
+            - name: MEILI_URL
+              value: http://meilisearch:7700
+            - name: HF_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: pipeline-secrets
+                  key: hf-token
+                  optional: true
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+          resources:
+            requests:
+              memory: 2Gi
+              cpu: 500m
+            limits:
+              memory: 4Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: pipeline-data

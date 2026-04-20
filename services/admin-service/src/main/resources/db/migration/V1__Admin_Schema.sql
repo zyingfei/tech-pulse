@@ -1,6 +1,6 @@
 -- Admin Service Control Plane Schema
 
-CREATE TABLE source_run (
+CREATE TABLE IF NOT EXISTS source_run (
     source_run_id TEXT PRIMARY KEY,
     source TEXT NOT NULL,
     ingestion_version TEXT NOT NULL,
@@ -10,7 +10,7 @@ CREATE TABLE source_run (
     completed_at TIMESTAMP WITH TIME ZONE
 );
 
-CREATE TABLE artifact (
+CREATE TABLE IF NOT EXISTS artifact (
     artifact_id TEXT PRIMARY KEY,
     source_run_id TEXT NOT NULL REFERENCES source_run(source_run_id),
     layer TEXT NOT NULL,
@@ -24,7 +24,7 @@ CREATE TABLE artifact (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE entity_snapshot (
+CREATE TABLE IF NOT EXISTS entity_snapshot (
     version TEXT PRIMARY KEY,
     snapshot_url TEXT,
     entity_count INTEGER,

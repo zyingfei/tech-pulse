@@ -1,0 +1,31 @@
+runType: batch-etl
+stages:
+  - ingest
+  - resolve
+  - load
+  - features
+  - index
+sources:
+  wikidata:
+    enabled: true
+    maxRows: 5000
+  so_survey:
+    enabled: true
+  deps_dev:
+    enabled: true
+  gh_archive:
+    enabled: true
+    maxEvents: 20000
+  github_hf:
+    enabled: true
+    maxRows: 100000
+  hn_hf:
+    enabled: true
+    maxRows: 50000
+features:
+  featureSetVersion: v1
+index:
+  indexType: meilisearch
+  rebuild: false
+force: false
+maxParquetAgeHours: 24

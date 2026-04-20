@@ -34,6 +34,15 @@ spec:
         - name: trend-signal
           image: techpulse/trend-signal:test-env
           imagePullPolicy: IfNotPresent
+          env:
+            - name: POSTGRES_HOST
+              value: postgres
+            - name: POSTGRES_DB
+              value: techpulse
+            - name: POSTGRES_USER
+              value: techpulse
+            - name: POSTGRES_PASSWORD
+              value: techpulse
           ports:
             - name: http
               containerPort: 8082
@@ -88,6 +97,10 @@ spec:
               value: techpulse
             - name: POSTGRES_PASSWORD
               value: techpulse
+            - name: REDIS_HOST
+              value: redis
+            - name: REDIS_PORT
+              value: "6379"
           ports:
             - name: http
               containerPort: 8083
@@ -133,6 +146,15 @@ spec:
         - name: graph-adjacency
           image: techpulse/graph-adjacency:test-env
           imagePullPolicy: IfNotPresent
+          env:
+            - name: POSTGRES_HOST
+              value: postgres
+            - name: POSTGRES_DB
+              value: techpulse
+            - name: POSTGRES_USER
+              value: techpulse
+            - name: POSTGRES_PASSWORD
+              value: techpulse
           ports:
             - name: http
               containerPort: 8084
@@ -178,6 +200,15 @@ spec:
         - name: insight
           image: techpulse/insight:test-env
           imagePullPolicy: IfNotPresent
+          env:
+            - name: POSTGRES_HOST
+              value: postgres
+            - name: POSTGRES_DB
+              value: techpulse
+            - name: POSTGRES_USER
+              value: techpulse
+            - name: POSTGRES_PASSWORD
+              value: techpulse
           ports:
             - name: http
               containerPort: 8085
@@ -223,6 +254,11 @@ spec:
         - name: streaming-signal
           image: techpulse/streaming-signal:test-env
           imagePullPolicy: IfNotPresent
+          env:
+            - name: REDIS_HOST
+              value: redis
+            - name: REDIS_PORT
+              value: "6379"
           ports:
             - name: http
               containerPort: 8086

@@ -3,28 +3,24 @@ name: Non-Local Integration
 on:
   workflow_dispatch:
     inputs:
+      deploy:
+        description: Deploy to K3s
+        type: boolean
+        default: true
+      run_pipeline:
+        description: Trigger batch pipeline Job in K3s
+        type: boolean
+        default: false
       corpus_profile:
-        description: Corpus profile for pipeline run
+        description: Corpus profile (only used when run_pipeline is true)
         type: choice
         options:
           - smoke
           - homelab_small
           - homelab_full
-        default: smoke
-      run_pipeline:
-        description: Run batch pipeline
-        type: boolean
-        default: true
-      seed_postgres:
-        description: Seed active Postgres target
-        type: boolean
-        default: true
-      deploy:
-        description: Deploy to non-local K3s environment
-        type: boolean
-        default: false
+        default: homelab_full
       run_smoke:
-        description: Run remote smoke checks
+        description: Run smoke checks
         type: boolean
         default: true
       run_e2e:
@@ -49,9 +45,8 @@ jobs:
         working-directory: repo
     env:
       TEST_ENV_HOST: ${{ vars.TEST_ENV_HOST || 'localhost' }}
-      TEST_ENV_USER: ${{ vars.TEST_ENV_USER || 'ubuntu' }}
-      FRONTEND_PORT: ${{ inputs.deploy && '30173' || '4174' }}
-      GATEWAY_PORT: ${{ inputs.deploy && '30080' || '8080' }}
+      FRONTEND_PORT: "30173"
+      GATEWAY_PORT: "30080"
     steps:
       - name: Harden runner workspace
         working-directory: .
@@ -71,40 +66,6 @@ jobs:
       - name: Verify JVM build
         run: ./gradlew assemble
 
-      - name: Setup Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v7
-
-      - name: Run batch pipeline
-        if: ${{ inputs.run_pipeline }}
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          TECHPULSE_CORPUS_PROFILE: ${{ inputs.corpus_profile }}
-        run: make pipeline
-
-      - name: Upload parquet snapshots
-        if: ${{ inputs.run_pipeline }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: techpulse-parquet-snapshots
-          path: data/*.parquet
-          retention-days: 7
-          if-no-files-found: warn
-
-      - name: Start application services (Docker Compose, non-deploy mode)
-        if: ${{ !inputs.deploy && inputs.seed_postgres }}
-        run: make dev
-
-      - name: Seed active Postgres target (Docker Compose)
-        if: ${{ !inputs.deploy && inputs.seed_postgres }}
-        run: make seed-postgres
-
-      # --- K3s deploy path ---
-
       - name: Install kubectl
         if: ${{ inputs.deploy }}
         uses: azure/setup-kubectl@v4
@@ -115,17 +76,32 @@ jobs:
         if: ${{ inputs.deploy }}
         run: echo "KUBECONFIG=/etc/rancher/k3s/k3s.yaml" >> "$GITHUB_ENV"
 
-      - name: Build and load frontend image
-        if: ${{ inputs.deploy }}
-        run: ./scripts/build_and_load_frontend_k3s_image.sh
+      # --- Local registry (persistent build cache across CI runs) ---
 
-      - name: Build and load Java service images
+      - name: Start local image registry
         if: ${{ inputs.deploy }}
-        run: ./scripts/build_and_load_java_k3s_images.sh
+        run: ./scripts/ensure_local_registry.sh
 
-      - name: Prune Docker build artifacts
+      # --- Build images (registry content-hash cache + parallel Java builds) ---
+
+      - name: Build and load images
         if: ${{ inputs.deploy }}
-        run: docker system prune -af --filter "until=24h" || true
+        run: |
+          # All three scripts run in parallel; each skips if content hash is already in the
+          # local registry. Java services also build their 8 images in parallel internally.
+          pids=()
+          ./scripts/build_and_load_frontend_k3s_image.sh  & pids+=($!)
+          ./scripts/build_and_load_java_k3s_images.sh     & pids+=($!)
+          ./scripts/build_and_load_pipeline_k3s_image.sh  & pids+=($!)
+          # Collect exit codes — wait for each PID explicitly
+          failed=0
+          for pid in "${pids[@]}"; do
+            wait "$pid" || failed=$((failed + 1))
+          done
+          docker image prune -f || true
+          [ "$failed" -eq 0 ] || { echo "[error] ${failed} build script(s) failed"; exit 1; }
+
+      # --- Deploy ---
 
       - name: Apply K3s manifests
         if: ${{ inputs.deploy }}
@@ -135,43 +111,137 @@ jobs:
         if: ${{ inputs.deploy }}
         run: kubectl -n techpulse rollout status statefulset/postgres --timeout=180s
 
-      - name: Seed Postgres (K3s)
-        if: ${{ inputs.deploy && inputs.seed_postgres }}
-        env:
-          DATABASE_URL: postgresql://techpulse:techpulse@${{ vars.TEST_ENV_HOST || 'localhost' }}:30432/techpulse
-        run: make seed-postgres
-
-      - name: Wait for all deployments
+      - name: Restart and wait for all deployments
         if: ${{ inputs.deploy }}
         run: |
-          for dep in entity-catalog gateway trend-signal recommendation graph-adjacency insight streaming-signal frontend; do
+          # Patch all deployments at once (annotation update only — no resource cost).
+          # Then wait for each in sequence so we get per-service visibility and timeout.
+          # Wall-clock time ≈ slowest single service startup instead of sum of all.
+          SERVICES="entity-catalog gateway trend-signal recommendation graph-adjacency insight streaming-signal admin-service frontend"
+          for dep in $SERVICES; do
+            kubectl -n techpulse rollout restart deployment/${dep}
+          done
+          echo "[restart] all deployments patched — waiting for rollouts"
+          for dep in $SERVICES; do
             echo "[wait] deployment/${dep}"
             kubectl -n techpulse rollout status deployment/${dep} --timeout=300s
           done
 
-      - name: Start UI preview
-        if: ${{ !inputs.deploy && (inputs.run_smoke || inputs.run_e2e) }}
-        run: make ui-preview
+      # Inject HF token on every deploy so CLI pipeline triggers always work
+      - name: Inject pipeline secrets into K3s
+        if: ${{ inputs.deploy }}
+        run: |
+          kubectl -n techpulse delete secret pipeline-secrets --ignore-not-found
+          kubectl -n techpulse create secret generic pipeline-secrets \
+            --from-literal=hf-token="${HF_TOKEN}"
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
 
-      - name: Run remote smoke checks
+      # --- Pipeline (runs inside K3s, not on the runner) ---
+
+      - name: Trigger pipeline via admin-service
+        if: ${{ inputs.run_pipeline }}
+        run: |
+          ADMIN_URL="http://${TEST_ENV_HOST}:30087/internal/admin"
+          PRESET="${{ inputs.corpus_profile }}"
+
+          echo "[pipeline] triggering preset=${PRESET} via admin-service at ${ADMIN_URL}"
+          TRIGGER_RESP=$(curl -fsS -X POST \
+            -H 'Content-Type: application/json' \
+            -d "{\"preset\":\"${PRESET}\",\"notes\":\"CI run - ${{ github.run_id }}\"}" \
+            "${ADMIN_URL}/pipeline/trigger")
+
+          RUN_ID=$(echo "$TRIGGER_RESP" | python3 -c "import json,sys; print(json.load(sys.stdin)['sourceRunId'])")
+          JOB_NAME=$(echo "$TRIGGER_RESP" | python3 -c "import json,sys; print(json.load(sys.stdin)['jobName'])")
+          echo "[pipeline] run_id=${RUN_ID}  job=${JOB_NAME}"
+          echo "PIPELINE_RUN_ID=${RUN_ID}" >> "$GITHUB_ENV"
+          echo "PIPELINE_JOB_NAME=${JOB_NAME}" >> "$GITHUB_ENV"
+
+      - name: Monitor pipeline (fine-grained)
+        if: ${{ inputs.run_pipeline }}
+        run: |
+          ADMIN_URL="http://${TEST_ENV_HOST}:30087/internal/admin"
+          RUN_ID="${PIPELINE_RUN_ID}"
+          JOB_NAME="${PIPELINE_JOB_NAME}"
+          TIMEOUT=1800
+          POLL=15
+          elapsed=0
+          last_log_line=0
+
+          echo "[monitor] polling run=${RUN_ID} job=${JOB_NAME} every ${POLL}s (timeout=${TIMEOUT}s)"
+          echo "══════════════════════════════════════════════════"
+
+          while [ $elapsed -lt $TIMEOUT ]; do
+            STATUS=$(curl -fsS "${ADMIN_URL}/pipeline/runs/${RUN_ID}" \
+              | python3 -c "import json,sys; print(json.load(sys.stdin)['status'])" 2>/dev/null || echo "UNKNOWN")
+
+            # Tail new log lines from the Job pod
+            NEW_LOGS=$(kubectl -n techpulse logs "job/${JOB_NAME}" --tail=30 2>/dev/null \
+              | grep -E '(\[|✓|✗|▶|SKIP|Step |══|──)' || true)
+            if [ -n "$NEW_LOGS" ]; then
+              echo "$NEW_LOGS"
+            fi
+
+            echo "─── [+${elapsed}s] status=${STATUS}"
+
+            case "$STATUS" in
+              COMPLETED)
+                echo "✅ Pipeline COMPLETED"
+                break
+                ;;
+              FAILED)
+                echo "❌ Pipeline FAILED"
+                kubectl -n techpulse logs "job/${JOB_NAME}" --tail=100 2>/dev/null || true
+                exit 1
+                ;;
+            esac
+
+            sleep $POLL
+            elapsed=$((elapsed + POLL))
+          done
+
+          if [ $elapsed -ge $TIMEOUT ]; then
+            echo "❌ Pipeline timed out after ${TIMEOUT}s"
+            exit 1
+          fi
+
+      - name: Show pipeline metrics summary
+        if: ${{ inputs.run_pipeline }}
+        run: |
+          JOB_NAME="${PIPELINE_JOB_NAME}"
+          echo "══════════════════════════════════════════════════"
+          echo "Pipeline Metrics"
+          echo "══════════════════════════════════════════════════"
+          # Extract metrics JSON from pod logs
+          kubectl -n techpulse logs "job/${JOB_NAME}" 2>/dev/null \
+            | grep -A 200 'Pipeline Summary' | head -60 || true
+
+      # --- Smoke checks ---
+
+      - name: Run smoke checks
         if: ${{ inputs.run_smoke }}
         run: |
           smoke_host="${TEST_ENV_HOST:-localhost}"
-          frontend_port="${FRONTEND_PORT:-4173}"
-          gateway_port="${GATEWAY_PORT:-8080}"
-          curl -fsS "http://${smoke_host}:${frontend_port}/healthz"
-          curl -fsS "http://${smoke_host}:${gateway_port}/actuator/health" | grep -q '"status":"UP"'
+          # Retry up to 12 times (60s) to handle brief NodePort routing gaps after rollout
+          for i in $(seq 1 12); do
+            if curl -fsS "http://${smoke_host}:${FRONTEND_PORT}/healthz" >/dev/null 2>&1; then
+              break
+            fi
+            echo "[smoke] frontend not ready yet (attempt ${i}/12) — retrying in 5s"
+            sleep 5
+          done
+          curl -fsS "http://${smoke_host}:${FRONTEND_PORT}/healthz"
+          curl -fsS "http://${smoke_host}:${GATEWAY_PORT}/actuator/health" | grep -q '"status":"UP"'
 
       - name: Run browser shell query checks
         if: ${{ inputs.run_e2e }}
         run: |
           smoke_host="${TEST_ENV_HOST:-localhost}"
-          frontend_port="${FRONTEND_PORT:-4173}"
           response="$(
             curl -fsS \
               -H 'Content-Type: application/json' \
               -d '{"query":"query { searchTechnologies(query: \"kubernetes\") { totalCount items { technology { canonicalName aliases maturity } } } }"}' \
-              "http://${smoke_host}:${frontend_port}/graphql"
+              "http://${smoke_host}:${FRONTEND_PORT}/graphql"
           )"
           python3 - "$response" <<'PY'
           import json

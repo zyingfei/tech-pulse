@@ -1,6 +1,8 @@
 package com.techpulse.admin.controller;
 
 import com.techpulse.admin.dto.ArtifactRequest;
+import com.techpulse.admin.dto.PipelineRunResponse;
+import com.techpulse.admin.dto.PipelineTriggerRequest;
 import com.techpulse.admin.dto.SourceRunRequest;
 import com.techpulse.admin.dto.SourceRunResponse;
 import com.techpulse.admin.model.Artifact;
@@ -8,6 +10,7 @@ import com.techpulse.admin.model.SourceRun;
 import com.techpulse.admin.model.SourceRunStatus;
 import com.techpulse.admin.repository.ArtifactRepository;
 import com.techpulse.admin.repository.SourceRunRepository;
+import com.techpulse.admin.service.PipelineService;
 import jakarta.validation.Valid;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -22,11 +25,15 @@ public class AdminController {
 
     private final SourceRunRepository sourceRunRepository;
     private final ArtifactRepository artifactRepository;
+    private final PipelineService pipelineService;
 
     public AdminController(
-            SourceRunRepository sourceRunRepository, ArtifactRepository artifactRepository) {
+            SourceRunRepository sourceRunRepository,
+            ArtifactRepository artifactRepository,
+            PipelineService pipelineService) {
         this.sourceRunRepository = sourceRunRepository;
         this.artifactRepository = artifactRepository;
+        this.pipelineService = pipelineService;
     }
 
     @GetMapping("/health")
@@ -103,5 +110,30 @@ public class AdminController {
     public ResponseEntity<List<Artifact>> listSourceRunArtifacts(@PathVariable String id) {
         List<Artifact> artifacts = artifactRepository.findBySourceRunId(id);
         return ResponseEntity.ok(artifacts);
+    }
+
+    // --- Pipeline control plane ---
+
+    @PostMapping("/pipeline/trigger")
+    public ResponseEntity<PipelineRunResponse> triggerPipeline(
+            @RequestBody PipelineTriggerRequest request) {
+        PipelineRunResponse response = pipelineService.triggerPipeline(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @GetMapping("/pipeline/runs/{id}")
+    public ResponseEntity<PipelineRunResponse> getPipelineRun(@PathVariable String id) {
+        return pipelineService
+                .getRunStatus(id)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/pipeline/runs/latest")
+    public ResponseEntity<PipelineRunResponse> getLatestPipelineRun() {
+        return pipelineService
+                .getLatestRun()
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
     }
 }

@@ -75,6 +75,61 @@ def is_current(conn, snapshot_path: Path) -> bool:
     return False
 
 
+def load_edges(conn, edges_dir: Path) -> None:
+    """Load edge parquet files into tech_adjacency table."""
+    if not edges_dir.exists():
+        print(f"[load] edges directory not found: {edges_dir} — skipping edge load")
+        return
+
+    edge_files = list(edges_dir.glob("*_edges.parquet"))
+    if not edge_files:
+        print("[load] no edge parquet files found — skipping edge load")
+        return
+
+    all_edges: list[dict] = []
+    for edge_file in edge_files:
+        df = pl.read_parquet(edge_file)
+        if df.shape[0] > 0:
+            all_edges.extend(df.to_dicts())
+            print(f"[load] read {df.shape[0]} edges from {edge_file.name}")
+
+    if not all_edges:
+        print("[load] no edges to load")
+        return
+
+    # Get valid entity IDs to filter out dangling references
+    with conn.cursor() as cur:
+        cur.execute("SELECT id FROM technology")
+        valid_ids = {row[0] for row in cur.fetchall()}
+
+    valid_edges = [
+        e for e in all_edges
+        if e["from_entity_id"] in valid_ids and e["to_entity_id"] in valid_ids
+    ]
+    print(f"[load] {len(valid_edges)}/{len(all_edges)} edges have valid entity references")
+
+    if not valid_edges:
+        return
+
+    with conn.cursor() as cur:
+        print(f"[load] upserting {len(valid_edges)} edges into tech_adjacency")
+        execute_values(
+            cur,
+            """
+            INSERT INTO tech_adjacency (from_tech_id, to_tech_id, relation_type, weight)
+            VALUES %s
+            ON CONFLICT (from_tech_id, to_tech_id, relation_type)
+            DO UPDATE SET weight = GREATEST(tech_adjacency.weight, EXCLUDED.weight)
+            """,
+            [
+                (e["from_entity_id"], e["to_entity_id"], e["relation_type"], e["weight"])
+                for e in valid_edges
+            ],
+        )
+        conn.commit()
+    print(f"[load] ✅ edges loaded into tech_adjacency")
+
+
 def load_data(conn, snapshot_path: Path, alias_path: Path) -> None:
     """Upsert canonical entities and their aliases into Postgres."""
     print(f"[load] reading entities from {snapshot_path}")
@@ -114,6 +169,10 @@ def load_data(conn, snapshot_path: Path, alias_path: Path) -> None:
             [(r["tech_id"], r["alias"]) for r in alias_records],
         )
         conn.commit()
+
+    # Load edges after entities (so foreign keys are satisfied)
+    edges_dir = DATA_DIR / "edges"
+    load_edges(conn, edges_dir)
 
 
 def main(argv: list[str] | None = None) -> int:

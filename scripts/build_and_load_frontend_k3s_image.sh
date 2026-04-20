@@ -1,57 +1,82 @@
 #!/usr/bin/env bash
+# Build the frontend Docker image and import into K3s.
+# Uses local registry cache (localhost:5000) to skip rebuild when
+# Dockerfile + frontend source haven't changed.
 
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-IMAGE_TAG="${FRONTEND_K3S_IMAGE:-techpulse/frontend:test-env}"
-
 cd "$ROOT_DIR"
 
-# Fallback to common docker paths if not in PATH (common on some self-hosted runners)
 if ! command -v docker >/dev/null 2>&1; then
   for p in /usr/bin/docker /usr/local/bin/docker /snap/bin/docker; do
-    if [[ -x "$p" ]]; then
-      echo "[info] found docker at $p; adding to PATH"
-      export PATH="$(dirname "$p"):$PATH"
-      break
-    fi
+    [[ -x "$p" ]] && { export PATH="$(dirname "$p"):$PATH"; break; }
   done
-fi
-
-if ! command -v docker >/dev/null 2>&1; then
-  echo "[error] docker is required to build the frontend image. Check PATH or installation." >&2
-  exit 1
 fi
 
 DOCKER_CMD="docker"
 if ! $DOCKER_CMD info >/dev/null 2>&1; then
   if sudo docker info >/dev/null 2>&1; then
-    echo "[info] docker requires sudo; using sudo docker"
     DOCKER_CMD="sudo docker"
   else
-    echo "[warning] docker is installed but both 'docker info' and 'sudo docker info' failed. Attempting with 'docker' anyway."
+    echo "[warning] docker info failed; attempting with 'docker' anyway" >&2
   fi
 fi
 
-echo "[build] frontend image -> ${IMAGE_TAG}"
-$DOCKER_CMD build \
-  -t "$IMAGE_TAG" \
-  --build-arg VITE_GRAPHQL_ENDPOINT=/graphql \
-  -f frontend/Dockerfile \
-  .
+REGISTRY="${LOCAL_REGISTRY:-localhost:5000}"
+IMAGE_TAG="${FRONTEND_K3S_IMAGE:-techpulse/frontend:test-env}"
+REG_LATEST="${REGISTRY}/techpulse/frontend:${FRONTEND_K3S_IMAGE_TAG:-test-env}"
 
-IMAGE_TAR="$(mktemp -t techpulse-frontend-image.XXXXXX.tar)"
-trap 'sudo rm -f "$IMAGE_TAR"' EXIT
+content_hash() {
+  git ls-files -- frontend/Dockerfile frontend \
+    | sort | xargs sha256sum 2>/dev/null | sha256sum | cut -c1-12
+}
 
-$DOCKER_CMD save "$IMAGE_TAG" -o "$IMAGE_TAR"
+registry_has() {
+  local tag="$1"
+  curl -fsS \
+    -H "Accept: application/vnd.docker.distribution.manifest.v2+json" \
+    "http://${REGISTRY}/v2/techpulse/frontend/manifests/${tag}" \
+    >/dev/null 2>&1
+}
+
+HASH="$(content_hash)"
+HASH_TAG="build-${HASH}"
+IMAGE_TAR="$(mktemp -t techpulse-frontend.XXXXXX.tar)"
+trap 'rm -f "$IMAGE_TAR"' EXIT
+
+if registry_has "$HASH_TAG"; then
+  echo "[frontend] cache hit (hash=${HASH}) — pulling from registry"
+  $DOCKER_CMD pull "${REGISTRY}/techpulse/frontend:${HASH_TAG}" >/dev/null
+  $DOCKER_CMD tag  "${REGISTRY}/techpulse/frontend:${HASH_TAG}" "$IMAGE_TAG"
+  $DOCKER_CMD save "$IMAGE_TAG" -o "$IMAGE_TAR"
+else
+  echo "[frontend] building -> ${IMAGE_TAG} (hash=${HASH})"
+  $DOCKER_CMD buildx build \
+    --output "type=docker,dest=${IMAGE_TAR}" \
+    --cache-from "type=registry,ref=${REGISTRY}/cache/techpulse-frontend" \
+    --cache-to   "type=registry,ref=${REGISTRY}/cache/techpulse-frontend,mode=max" \
+    --build-arg VITE_GRAPHQL_ENDPOINT=/graphql \
+    -t "$IMAGE_TAG" \
+    -f frontend/Dockerfile \
+    .
+
+  $DOCKER_CMD load -i "$IMAGE_TAR" >/dev/null
+  $DOCKER_CMD tag "$IMAGE_TAG" "${REGISTRY}/techpulse/frontend:${HASH_TAG}"
+  $DOCKER_CMD tag "$IMAGE_TAG" "$REG_LATEST"
+  $DOCKER_CMD push "${REGISTRY}/techpulse/frontend:${HASH_TAG}" >/dev/null
+  $DOCKER_CMD push "$REG_LATEST" >/dev/null
+fi
+
+echo "[frontend] importing into K3s ($(du -h "$IMAGE_TAR" | cut -f1))"
 
 if command -v k3s >/dev/null 2>&1; then
-  echo "[load] importing frontend image into k3s via k3s ctr"
   sudo k3s ctr images import "$IMAGE_TAR"
 elif command -v ctr >/dev/null 2>&1; then
-  echo "[load] importing frontend image into k3s via ctr"
   sudo ctr -n k8s.io images import "$IMAGE_TAR"
 else
-  echo "[error] neither 'k3s' nor 'ctr' is available to import images into the cluster." >&2
+  echo "[error] neither 'k3s' nor 'ctr' available" >&2
   exit 1
 fi
+
+echo "[done] frontend image loaded into K3s"
