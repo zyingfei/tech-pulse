@@ -168,7 +168,8 @@ jobs:
           ADMIN_URL="http://${TEST_ENV_HOST}:30087/internal/admin"
           RUN_ID="${PIPELINE_RUN_ID}"
           JOB_NAME="${PIPELINE_JOB_NAME}"
-          TIMEOUT=1800
+          # Force re-ingest (PIPELINE_FORCE=1) downloads HF datasets — allow 90 min
+          TIMEOUT=${{ inputs.pipeline_force && '5400' || '1800' }}
           POLL=15
           elapsed=0
           last_log_line=0
