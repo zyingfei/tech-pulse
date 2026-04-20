@@ -107,6 +107,23 @@ jobs:
         if: ${{ inputs.deploy }}
         run: make deploy
 
+      - name: Restart deployments to pick up new images
+        if: ${{ inputs.deploy }}
+        run: |
+          # When a new image is imported with the same tag (e.g. test-env), K8s
+          # won't restart pods automatically.  Force a rollout so every pod pulls
+          # the freshly-imported image from containerd.
+          kubectl -n techpulse rollout restart \
+            deployment/entity-catalog \
+            deployment/gateway \
+            deployment/trend-signal \
+            deployment/recommendation \
+            deployment/graph-adjacency \
+            deployment/insight \
+            deployment/streaming-signal \
+            deployment/admin-service \
+            deployment/frontend
+
       - name: Wait for Postgres readiness
         if: ${{ inputs.deploy }}
         run: kubectl -n techpulse rollout status statefulset/postgres --timeout=180s
