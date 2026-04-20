@@ -3,6 +3,7 @@ package com.techpulse.gateway.datafetchers;
 import com.netflix.graphql.dgs.DgsComponent;
 import com.netflix.graphql.dgs.DgsData;
 import com.netflix.graphql.dgs.InputArgument;
+import com.techpulse.gateway.config.RequestContextFactory;
 import com.techpulse.gateway.generated.DgsConstants;
 import com.techpulse.gateway.generated.types.CompareTechnologiesResult;
 import com.techpulse.gateway.generated.types.GraphSummary;
@@ -36,13 +37,16 @@ public class CompareTechnologiesDatafetcher {
   private final CatalogServiceGrpc.CatalogServiceBlockingStub catalogServiceStub;
   private final TrendServiceGrpc.TrendServiceBlockingStub trendServiceStub;
   private final GraphServiceGrpc.GraphServiceBlockingStub graphServiceStub;
+  private final RequestContextFactory contextFactory;
 
   @Autowired
-  public CompareTechnologiesDatafetcher(InternalGrpcClients grpcClients) {
+  public CompareTechnologiesDatafetcher(
+      InternalGrpcClients grpcClients, RequestContextFactory contextFactory) {
     this.grpcClients = grpcClients;
     this.catalogServiceStub = null;
     this.trendServiceStub = null;
     this.graphServiceStub = null;
+    this.contextFactory = contextFactory;
   }
 
   CompareTechnologiesDatafetcher(
@@ -53,6 +57,7 @@ public class CompareTechnologiesDatafetcher {
     this.catalogServiceStub = catalogServiceStub;
     this.trendServiceStub = trendServiceStub;
     this.graphServiceStub = graphServiceStub;
+    this.contextFactory = null;
   }
 
   @DgsData(parentType = DgsConstants.QUERY_TYPE, field = DgsConstants.QUERY.CompareTechnologies)
@@ -60,10 +65,13 @@ public class CompareTechnologiesDatafetcher {
     List<String> uniqueIds = dedupePreservingOrder(ids);
 
     RequestContext context =
-        RequestContext.newBuilder().setRequestId(UUID.randomUUID().toString()).build();
+        contextFactory != null
+            ? contextFactory.create()
+            : RequestContext.newBuilder().setRequestId(UUID.randomUUID().toString()).build();
 
     CompareTechnologiesResult result = new CompareTechnologiesResult();
-    result.setSchemaVersion(buildSchemaVersion());
+    result.setSchemaVersion(
+        contextFactory != null ? contextFactory.schemaVersion() : buildSchemaVersion());
 
     if (uniqueIds.isEmpty()) {
       result.setItems(List.of());
@@ -205,7 +213,7 @@ public class CompareTechnologiesDatafetcher {
     SchemaVersion sv = new SchemaVersion();
     sv.setVersion("v1");
     sv.setActiveFeatureSet("v1");
-    sv.setActiveTaxonomyVersion("default");
+    sv.setActiveTaxonomyVersion("taxonomy:v1");
     return sv;
   }
 }
