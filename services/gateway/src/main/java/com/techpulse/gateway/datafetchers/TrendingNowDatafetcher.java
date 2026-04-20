@@ -29,173 +29,175 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 @DgsComponent
 public class TrendingNowDatafetcher {
-  private final InternalGrpcClients grpcClients;
-  private final CatalogServiceGrpc.CatalogServiceBlockingStub catalogServiceStub;
-  private final TrendServiceGrpc.TrendServiceBlockingStub trendServiceStub;
+    private final InternalGrpcClients grpcClients;
+    private final CatalogServiceGrpc.CatalogServiceBlockingStub catalogServiceStub;
+    private final TrendServiceGrpc.TrendServiceBlockingStub trendServiceStub;
 
-  @Autowired
-  public TrendingNowDatafetcher(InternalGrpcClients grpcClients) {
-    this.grpcClients = grpcClients;
-    this.catalogServiceStub = null;
-    this.trendServiceStub = null;
-  }
-
-  TrendingNowDatafetcher(
-      CatalogServiceGrpc.CatalogServiceBlockingStub catalogServiceStub,
-      TrendServiceGrpc.TrendServiceBlockingStub trendServiceStub) {
-    this.grpcClients = null;
-    this.catalogServiceStub = catalogServiceStub;
-    this.trendServiceStub = trendServiceStub;
-  }
-
-  @DgsData(parentType = DgsConstants.QUERY_TYPE, field = DgsConstants.QUERY.TrendingNow)
-  public TrendingNowResult trendingNow(
-      @InputArgument("category") String category,
-      @InputArgument("limit") Integer limit) {
-    int effectiveLimit = (limit != null) ? limit : 10;
-    RequestContext context =
-        RequestContext.newBuilder().setRequestId(UUID.randomUUID().toString()).build();
-
-    // 1. Search catalog for candidate entities. Use a generous limit since we
-    //    will filter and re-rank by trend scores.
-    SearchEntitiesRequest.Builder searchBuilder =
-        SearchEntitiesRequest.newBuilder()
-            .setQuery("")
-            .setLimit(effectiveLimit * 5) // over-fetch to allow filtering/ranking
-            .setContext(context);
-    SearchEntitiesResponse searchResponse = getCatalogStub().searchEntities(searchBuilder.build());
-
-    List<SearchHit> candidates = searchResponse.getResultsList();
-
-    // 2. Apply category filter if provided (match against category_ref.key or deprecated category).
-    if (category != null && !category.isEmpty()) {
-      candidates =
-          candidates.stream()
-              .filter(
-                  hit -> {
-                    Entity e = hit.getEntity();
-                    String catKey =
-                        e.getCategoryRef().getKey().isEmpty()
-                            ? e.getCategory()
-                            : e.getCategoryRef().getKey();
-                    return category.equals(catKey);
-                  })
-              .toList();
+    @Autowired
+    public TrendingNowDatafetcher(InternalGrpcClients grpcClients) {
+        this.grpcClients = grpcClients;
+        this.catalogServiceStub = null;
+        this.trendServiceStub = null;
     }
 
-    if (candidates.isEmpty()) {
-      TrendingNowResult result = new TrendingNowResult();
-      result.setItems(List.of());
-      result.setSchemaVersion(buildSchemaVersion());
-      return result;
+    TrendingNowDatafetcher(
+            CatalogServiceGrpc.CatalogServiceBlockingStub catalogServiceStub,
+            TrendServiceGrpc.TrendServiceBlockingStub trendServiceStub) {
+        this.grpcClients = null;
+        this.catalogServiceStub = catalogServiceStub;
+        this.trendServiceStub = trendServiceStub;
     }
 
-    // 3. Fetch trend summaries for the candidate entity IDs.
-    List<String> entityIds =
-        candidates.stream().map(hit -> hit.getEntity().getId()).toList();
-    BatchGetTrendSummaryResponse trendResponse =
-        getTrendStub()
-            .batchGetTrendSummary(
-                BatchGetTrendSummaryRequest.newBuilder()
-                    .addAllEntityIds(entityIds)
-                    .setContext(context)
-                    .build());
+    @DgsData(parentType = DgsConstants.QUERY_TYPE, field = DgsConstants.QUERY.TrendingNow)
+    public TrendingNowResult trendingNow(
+            @InputArgument("category") String category, @InputArgument("limit") Integer limit) {
+        int effectiveLimit = (limit != null) ? limit : 10;
+        RequestContext context =
+                RequestContext.newBuilder().setRequestId(UUID.randomUUID().toString()).build();
 
-    Map<String, com.techpulse.proto.trend.TrendSummary> trendById =
-        trendResponse.getSummariesList().stream()
-            .collect(
-                Collectors.toMap(
-                    com.techpulse.proto.trend.TrendSummary::getEntityId,
-                    Function.identity(),
-                    (a, b) -> a));
+        // 1. Search catalog for candidate entities. Use a generous limit since we
+        //    will filter and re-rank by trend scores.
+        SearchEntitiesRequest.Builder searchBuilder =
+                SearchEntitiesRequest.newBuilder()
+                        .setQuery("")
+                        .setLimit(effectiveLimit * 5) // over-fetch to allow filtering/ranking
+                        .setContext(context);
+        SearchEntitiesResponse searchResponse =
+                getCatalogStub().searchEntities(searchBuilder.build());
 
-    // 4. Build scored list, sort by momentum + breakout descending, take top N.
-    List<TrendingTech> ranked =
-        candidates.stream()
-            .map(
-                hit -> {
-                  Entity entity = hit.getEntity();
-                  com.techpulse.proto.trend.TrendSummary protoTrend =
-                      trendById.get(entity.getId());
+        List<SearchHit> candidates = searchResponse.getResultsList();
 
-                  Technology tech = mapEntity(entity);
-                  TrendSummary gqlTrend = mapTrendSummary(protoTrend);
-                  tech.setTrendSummary(gqlTrend);
+        // 2. Apply category filter if provided (match against category_ref.key or deprecated
+        // category).
+        if (category != null && !category.isEmpty()) {
+            candidates =
+                    candidates.stream()
+                            .filter(
+                                    hit -> {
+                                        Entity e = hit.getEntity();
+                                        String catKey =
+                                                e.getCategoryRef().getKey().isEmpty()
+                                                        ? e.getCategory()
+                                                        : e.getCategoryRef().getKey();
+                                        return category.equals(catKey);
+                                    })
+                            .toList();
+        }
 
-                  double score =
-                      (protoTrend != null)
-                          ? protoTrend.getMomentumScore() + protoTrend.getBreakoutScore()
-                          : 0.0;
+        if (candidates.isEmpty()) {
+            TrendingNowResult result = new TrendingNowResult();
+            result.setItems(List.of());
+            result.setSchemaVersion(buildSchemaVersion());
+            return result;
+        }
 
-                  TrendingTech tt = new TrendingTech();
-                  tt.setTechnology(tech);
-                  tt.setTrendSummary(gqlTrend);
-                  tt.setRank(0); // placeholder; assigned after sort
-                  return Map.entry(score, tt);
-                })
-            .sorted(Comparator.<Map.Entry<Double, TrendingTech>, Double>comparing(
-                Map.Entry::getKey).reversed())
-            .limit(effectiveLimit)
-            .map(Map.Entry::getValue)
-            .toList();
+        // 3. Fetch trend summaries for the candidate entity IDs.
+        List<String> entityIds = candidates.stream().map(hit -> hit.getEntity().getId()).toList();
+        BatchGetTrendSummaryResponse trendResponse =
+                getTrendStub()
+                        .batchGetTrendSummary(
+                                BatchGetTrendSummaryRequest.newBuilder()
+                                        .addAllEntityIds(entityIds)
+                                        .setContext(context)
+                                        .build());
 
-    // Assign 1-based ranks.
-    List<TrendingTech> items = new java.util.ArrayList<>(ranked);
-    for (int i = 0; i < items.size(); i++) {
-      items.get(i).setRank(i + 1);
+        Map<String, com.techpulse.proto.trend.TrendSummary> trendById =
+                trendResponse.getSummariesList().stream()
+                        .collect(
+                                Collectors.toMap(
+                                        com.techpulse.proto.trend.TrendSummary::getEntityId,
+                                        Function.identity(),
+                                        (a, b) -> a));
+
+        // 4. Build scored list, sort by momentum + breakout descending, take top N.
+        List<TrendingTech> ranked =
+                candidates.stream()
+                        .map(
+                                hit -> {
+                                    Entity entity = hit.getEntity();
+                                    com.techpulse.proto.trend.TrendSummary protoTrend =
+                                            trendById.get(entity.getId());
+
+                                    Technology tech = mapEntity(entity);
+                                    TrendSummary gqlTrend = mapTrendSummary(protoTrend);
+                                    tech.setTrendSummary(gqlTrend);
+
+                                    double score =
+                                            (protoTrend != null)
+                                                    ? protoTrend.getMomentumScore()
+                                                            + protoTrend.getBreakoutScore()
+                                                    : 0.0;
+
+                                    TrendingTech tt = new TrendingTech();
+                                    tt.setTechnology(tech);
+                                    tt.setTrendSummary(gqlTrend);
+                                    tt.setRank(0); // placeholder; assigned after sort
+                                    return Map.entry(score, tt);
+                                })
+                        .sorted(
+                                Comparator.<Map.Entry<Double, TrendingTech>, Double>comparing(
+                                                Map.Entry::getKey)
+                                        .reversed())
+                        .limit(effectiveLimit)
+                        .map(Map.Entry::getValue)
+                        .toList();
+
+        // Assign 1-based ranks.
+        List<TrendingTech> items = new java.util.ArrayList<>(ranked);
+        for (int i = 0; i < items.size(); i++) {
+            items.get(i).setRank(i + 1);
+        }
+
+        TrendingNowResult result = new TrendingNowResult();
+        result.setItems(items);
+        result.setSchemaVersion(buildSchemaVersion());
+        return result;
     }
 
-    TrendingNowResult result = new TrendingNowResult();
-    result.setItems(items);
-    result.setSchemaVersion(buildSchemaVersion());
-    return result;
-  }
-
-  private CatalogServiceGrpc.CatalogServiceBlockingStub getCatalogStub() {
-    return grpcClients != null ? grpcClients.getCatalogServiceStub() : catalogServiceStub;
-  }
-
-  private TrendServiceGrpc.TrendServiceBlockingStub getTrendStub() {
-    return grpcClients != null ? grpcClients.getTrendServiceStub() : trendServiceStub;
-  }
-
-  private static Technology mapEntity(Entity entity) {
-    Technology tech = new Technology();
-    tech.setId(entity.getId());
-    tech.setName(entity.getCanonicalName());
-    tech.setCanonicalName(
-        entity.getCanonicalName().isEmpty() ? entity.getId() : entity.getCanonicalName());
-    tech.setAliases(entity.getAliasesList());
-    tech.setCategory(
-        entity.getCategoryRef().getKey().isEmpty()
-            ? entity.getCategory()
-            : entity.getCategoryRef().getKey());
-    tech.setMaturity(
-        entity.getMaturityRef().getKey().isEmpty()
-            ? entity.getMaturity()
-            : entity.getMaturityRef().getKey());
-    tech.setQualityScore((double) entity.getQualityScore());
-    tech.setDescription(entity.getDescription());
-    return tech;
-  }
-
-  private static TrendSummary mapTrendSummary(
-      com.techpulse.proto.trend.TrendSummary protoTrend) {
-    TrendSummary ts = new TrendSummary();
-    if (protoTrend != null) {
-      ts.setMomentumScore((double) protoTrend.getMomentumScore());
-      ts.setBreakoutScore((double) protoTrend.getBreakoutScore());
-      ts.setFreshnessScore((double) protoTrend.getFreshnessScore());
-      ts.setGrowthScore((double) protoTrend.getGrowthScore());
+    private CatalogServiceGrpc.CatalogServiceBlockingStub getCatalogStub() {
+        return grpcClients != null ? grpcClients.getCatalogServiceStub() : catalogServiceStub;
     }
-    return ts;
-  }
 
-  private static SchemaVersion buildSchemaVersion() {
-    SchemaVersion sv = new SchemaVersion();
-    sv.setVersion("v1");
-    sv.setActiveFeatureSet("v1");
-    sv.setActiveTaxonomyVersion("default");
-    return sv;
-  }
+    private TrendServiceGrpc.TrendServiceBlockingStub getTrendStub() {
+        return grpcClients != null ? grpcClients.getTrendServiceStub() : trendServiceStub;
+    }
+
+    private static Technology mapEntity(Entity entity) {
+        Technology tech = new Technology();
+        tech.setId(entity.getId());
+        tech.setName(entity.getCanonicalName());
+        tech.setCanonicalName(
+                entity.getCanonicalName().isEmpty() ? entity.getId() : entity.getCanonicalName());
+        tech.setAliases(entity.getAliasesList());
+        tech.setCategory(
+                entity.getCategoryRef().getKey().isEmpty()
+                        ? entity.getCategory()
+                        : entity.getCategoryRef().getKey());
+        tech.setMaturity(
+                entity.getMaturityRef().getKey().isEmpty()
+                        ? entity.getMaturity()
+                        : entity.getMaturityRef().getKey());
+        tech.setQualityScore((double) entity.getQualityScore());
+        tech.setDescription(entity.getDescription());
+        return tech;
+    }
+
+    private static TrendSummary mapTrendSummary(com.techpulse.proto.trend.TrendSummary protoTrend) {
+        TrendSummary ts = new TrendSummary();
+        if (protoTrend != null) {
+            ts.setMomentumScore((double) protoTrend.getMomentumScore());
+            ts.setBreakoutScore((double) protoTrend.getBreakoutScore());
+            ts.setFreshnessScore((double) protoTrend.getFreshnessScore());
+            ts.setGrowthScore((double) protoTrend.getGrowthScore());
+        }
+        return ts;
+    }
+
+    private static SchemaVersion buildSchemaVersion() {
+        SchemaVersion sv = new SchemaVersion();
+        sv.setVersion("v1");
+        sv.setActiveFeatureSet("v1");
+        sv.setActiveTaxonomyVersion("default");
+        return sv;
+    }
 }

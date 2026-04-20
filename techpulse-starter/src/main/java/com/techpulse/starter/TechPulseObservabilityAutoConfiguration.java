@@ -23,8 +23,8 @@ import org.springframework.context.annotation.Bean;
 @ConditionalOnClass(MeterRegistry.class)
 public class TechPulseObservabilityAutoConfiguration {
 
-  @Bean
-  public TechPulseMetrics techPulseMetrics(MeterRegistry meterRegistry) {
-    return new TechPulseMetrics(meterRegistry);
-  }
+    @Bean
+    public TechPulseMetrics techPulseMetrics(MeterRegistry meterRegistry) {
+        return new TechPulseMetrics(meterRegistry);
+    }
 }

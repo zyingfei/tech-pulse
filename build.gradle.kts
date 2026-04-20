@@ -22,10 +22,21 @@ allprojects {
 
 subprojects {
     apply(plugin = "java")
+    apply(plugin = "com.diffplug.spotless")
 
     extensions.configure<JavaPluginExtension> {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
+    }
+
+    extensions.configure<SpotlessExtension> {
+        java {
+            // Pin google-java-format to a JDK-25-compatible version.
+            // Versions below ~1.26 fail on JDK 25 due to removal of
+            // Log$DeferredDiagnosticHandler.getDiagnostics().
+            googleJavaFormat(libs.versions.googleJavaFormat.get()).aosp()
+            target("src/**/*.java")
+        }
     }
 
     dependencies {

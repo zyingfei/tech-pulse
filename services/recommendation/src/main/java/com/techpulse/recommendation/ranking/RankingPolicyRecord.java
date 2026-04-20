@@ -5,9 +5,9 @@ import java.util.Map;
 /**
  * Snapshot of a {@code ranking_policy} row from the database.
  *
- * @param version          policy version string (e.g. "default-prod-v1")
+ * @param version policy version string (e.g. "default-prod-v1")
  * @param featureSetVersion the feature set this policy was authored against
- * @param weights          feature-name → weight mapping parsed from the JSONB column
+ * @param weights feature-name → weight mapping parsed from the JSONB column
  */
 public record RankingPolicyRecord(
-    String version, String featureSetVersion, Map<String, Double> weights) {}
+        String version, String featureSetVersion, Map<String, Double> weights) {}

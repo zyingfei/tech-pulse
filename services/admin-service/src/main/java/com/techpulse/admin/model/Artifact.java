@@ -1,11 +1,11 @@
 package com.techpulse.admin.model;
 
 import jakarta.persistence.*;
+import java.time.OffsetDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import java.time.OffsetDateTime;
 
 @Entity
 @Table(name = "artifact")
@@ -29,7 +29,7 @@ public class Artifact {
     private String source;
 
     private String sourceUri;
-    
+
     @Column(nullable = false)
     private String uri;
 

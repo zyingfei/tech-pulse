@@ -11,39 +11,39 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class RequestContextFactory {
-  private final ControlPlaneProperties props;
+    private final ControlPlaneProperties props;
 
-  public RequestContextFactory(ControlPlaneProperties props) {
-    this.props = props;
-  }
+    public RequestContextFactory(ControlPlaneProperties props) {
+        this.props = props;
+    }
 
-  public RequestContext create() {
-    return RequestContext.newBuilder()
-        .setRequestId(UUID.randomUUID().toString())
-        .setRankingPolicyRef(
-            PolicyRef.newBuilder()
-                .setKey(props.rankingPolicyKey())
-                .setVersionId(props.rankingPolicyVersion()))
-        .setFeatureSetRef(
-            FeatureRef.newBuilder()
-                .setKey(props.featureSetKey())
-                .setVersionId(props.featureSetVersion()))
-        .setModelRef(
-            ModelRef.newBuilder()
-                .setKey(props.modelKey())
-                .setVersionId(props.modelVersion()))
-        .setTaxonomyVersionRef(
-            TaxonomyRef.newBuilder()
-                .setKey("default")
-                .setVersionId(props.taxonomyVersion()))
-        .build();
-  }
+    public RequestContext create() {
+        return RequestContext.newBuilder()
+                .setRequestId(UUID.randomUUID().toString())
+                .setRankingPolicyRef(
+                        PolicyRef.newBuilder()
+                                .setKey(props.rankingPolicyKey())
+                                .setVersionId(props.rankingPolicyVersion()))
+                .setFeatureSetRef(
+                        FeatureRef.newBuilder()
+                                .setKey(props.featureSetKey())
+                                .setVersionId(props.featureSetVersion()))
+                .setModelRef(
+                        ModelRef.newBuilder()
+                                .setKey(props.modelKey())
+                                .setVersionId(props.modelVersion()))
+                .setTaxonomyVersionRef(
+                        TaxonomyRef.newBuilder()
+                                .setKey("default")
+                                .setVersionId(props.taxonomyVersion()))
+                .build();
+    }
 
-  public SchemaVersion schemaVersion() {
-    SchemaVersion sv = new SchemaVersion();
-    sv.setVersion("v1");
-    sv.setActiveFeatureSet(props.featureSetKey());
-    sv.setActiveTaxonomyVersion(props.taxonomyVersion());
-    return sv;
-  }
+    public SchemaVersion schemaVersion() {
+        SchemaVersion sv = new SchemaVersion();
+        sv.setVersion("v1");
+        sv.setActiveFeatureSet(props.featureSetKey());
+        sv.setActiveTaxonomyVersion(props.taxonomyVersion());
+        return sv;
+    }
 }

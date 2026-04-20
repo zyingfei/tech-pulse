@@ -13,35 +13,37 @@ import java.time.format.DateTimeParseException;
 @DgsScalar(name = "DateTime")
 public class DateTimeScalar implements Coercing<Instant, String> {
 
-  @Override
-  public String serialize(Object dataFetcherResult) throws CoercingSerializeException {
-    if (dataFetcherResult instanceof Instant instant) {
-      return instant.toString();
+    @Override
+    public String serialize(Object dataFetcherResult) throws CoercingSerializeException {
+        if (dataFetcherResult instanceof Instant instant) {
+            return instant.toString();
+        }
+        if (dataFetcherResult instanceof String s) {
+            return s;
+        }
+        throw new CoercingSerializeException(
+                "Expected Instant or String, got: " + dataFetcherResult);
     }
-    if (dataFetcherResult instanceof String s) {
-      return s;
-    }
-    throw new CoercingSerializeException("Expected Instant or String, got: " + dataFetcherResult);
-  }
 
-  @Override
-  public Instant parseValue(Object input) throws CoercingParseValueException {
-    try {
-      return Instant.parse(input.toString());
-    } catch (DateTimeParseException e) {
-      throw new CoercingParseValueException("Invalid DateTime: " + input, e);
+    @Override
+    public Instant parseValue(Object input) throws CoercingParseValueException {
+        try {
+            return Instant.parse(input.toString());
+        } catch (DateTimeParseException e) {
+            throw new CoercingParseValueException("Invalid DateTime: " + input, e);
+        }
     }
-  }
 
-  @Override
-  public Instant parseLiteral(Object input) throws CoercingParseLiteralException {
-    if (input instanceof StringValue sv) {
-      try {
-        return Instant.parse(sv.getValue());
-      } catch (DateTimeParseException e) {
-        throw new CoercingParseLiteralException("Invalid DateTime literal: " + sv.getValue(), e);
-      }
+    @Override
+    public Instant parseLiteral(Object input) throws CoercingParseLiteralException {
+        if (input instanceof StringValue sv) {
+            try {
+                return Instant.parse(sv.getValue());
+            } catch (DateTimeParseException e) {
+                throw new CoercingParseLiteralException(
+                        "Invalid DateTime literal: " + sv.getValue(), e);
+            }
+        }
+        throw new CoercingParseLiteralException("Expected StringValue, got: " + input);
     }
-    throw new CoercingParseLiteralException("Expected StringValue, got: " + input);
-  }
 }

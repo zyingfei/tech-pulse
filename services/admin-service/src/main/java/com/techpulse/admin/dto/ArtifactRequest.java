@@ -8,26 +8,20 @@ import lombok.Data;
 
 @Data
 public class ArtifactRequest {
-    @NotBlank
-    private String sourceRunId;
-    
-    @NotNull
-    private ArtifactLayer layer;
-    
-    @NotBlank
-    private String source;
-    
+    @NotBlank private String sourceRunId;
+
+    @NotNull private ArtifactLayer layer;
+
+    @NotBlank private String source;
+
     private String sourceUri;
-    
-    @NotBlank
-    private String uri;
-    
-    @NotNull
-    private ArtifactFormat format;
-    
+
+    @NotBlank private String uri;
+
+    @NotNull private ArtifactFormat format;
+
     private Long rowCount;
     private String checksum;
-    
-    @NotBlank
-    private String ingestionVersion;
+
+    @NotBlank private String ingestionVersion;
 }

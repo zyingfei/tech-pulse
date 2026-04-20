@@ -1,11 +1,11 @@
 package com.techpulse.admin.model;
 
 import jakarta.persistence.*;
+import java.time.OffsetDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import java.time.OffsetDateTime;
 
 @Entity
 @Table(name = "entity_snapshot")
@@ -14,8 +14,7 @@ import java.time.OffsetDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 public class EntitySnapshot {
-    @Id
-    private String version;
+    @Id private String version;
 
     private String snapshotUrl;
     private Integer entityCount;

@@ -25,14 +25,14 @@ import org.springframework.context.annotation.Bean;
 @ConditionalOnClass(Caffeine.class)
 public class TechPulseResilienceAutoConfiguration {
 
-  @Bean
-  public CacheManager cacheManager() {
-    CaffeineCacheManager manager = new CaffeineCacheManager();
-    manager.setCaffeine(
-        Caffeine.newBuilder()
-            .maximumSize(10_000)
-            .expireAfterWrite(5, TimeUnit.MINUTES)
-            .recordStats());
-    return manager;
-  }
+    @Bean
+    public CacheManager cacheManager() {
+        CaffeineCacheManager manager = new CaffeineCacheManager();
+        manager.setCaffeine(
+                Caffeine.newBuilder()
+                        .maximumSize(10_000)
+                        .expireAfterWrite(5, TimeUnit.MINUTES)
+                        .recordStats());
+        return manager;
+    }
 }

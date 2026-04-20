@@ -17,103 +17,104 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class JdbcCatalogRepository implements CatalogRepository {
-  private final NamedParameterJdbcTemplate jdbcTemplate;
+    private final NamedParameterJdbcTemplate jdbcTemplate;
 
-  public JdbcCatalogRepository(NamedParameterJdbcTemplate jdbcTemplate) {
-    this.jdbcTemplate = jdbcTemplate;
-  }
-
-  @Override
-  public CatalogSearchResult searchEntities(String query, int limit, int offset) {
-    List<Entity> matches = loadMatchingEntities(query);
-    int totalCount = matches.size();
-    int effectiveLimit = limit > 0 ? limit : Integer.MAX_VALUE;
-    int effectiveOffset = Math.max(0, offset);
-
-    if (effectiveOffset >= totalCount) {
-      return new CatalogSearchResult(List.of(), totalCount);
+    public JdbcCatalogRepository(NamedParameterJdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
     }
 
-    int endIndex = Math.min(totalCount, effectiveOffset + effectiveLimit);
-    return new CatalogSearchResult(matches.subList(effectiveOffset, endIndex), totalCount);
-  }
+    @Override
+    public CatalogSearchResult searchEntities(String query, int limit, int offset) {
+        List<Entity> matches = loadMatchingEntities(query);
+        int totalCount = matches.size();
+        int effectiveLimit = limit > 0 ? limit : Integer.MAX_VALUE;
+        int effectiveOffset = Math.max(0, offset);
 
-  @Override
-  public Optional<String> resolveAlias(String alias) {
-    String normalizedAlias = normalize(alias);
-    if (normalizedAlias.isEmpty()) {
-      return Optional.empty();
+        if (effectiveOffset >= totalCount) {
+            return new CatalogSearchResult(List.of(), totalCount);
+        }
+
+        int endIndex = Math.min(totalCount, effectiveOffset + effectiveLimit);
+        return new CatalogSearchResult(matches.subList(effectiveOffset, endIndex), totalCount);
     }
 
-    MapSqlParameterSource params = new MapSqlParameterSource("alias", normalizedAlias);
+    @Override
+    public Optional<String> resolveAlias(String alias) {
+        String normalizedAlias = normalize(alias);
+        if (normalizedAlias.isEmpty()) {
+            return Optional.empty();
+        }
 
-    List<String> directMatches =
-        jdbcTemplate.queryForList(
-            """
+        MapSqlParameterSource params = new MapSqlParameterSource("alias", normalizedAlias);
+
+        List<String> directMatches =
+                jdbcTemplate.queryForList(
+                        """
             SELECT id
             FROM technology
             WHERE lower(id) = :alias OR lower(name) = :alias
             ORDER BY CASE WHEN lower(id) = :alias THEN 0 ELSE 1 END
             """,
-            params,
-            String.class);
-    if (!directMatches.isEmpty()) {
-      return Optional.of(directMatches.get(0));
-    }
+                        params,
+                        String.class);
+        if (!directMatches.isEmpty()) {
+            return Optional.of(directMatches.get(0));
+        }
 
-    List<String> aliasMatches =
-        jdbcTemplate.queryForList(
-            """
+        List<String> aliasMatches =
+                jdbcTemplate.queryForList(
+                        """
             SELECT t.id
             FROM technology_alias a
             JOIN technology t ON t.id = a.tech_id
             WHERE lower(a.alias) = :alias
             ORDER BY t.id
             """,
-            params,
-            String.class);
-    return aliasMatches.stream().findFirst();
-  }
-
-  @Override
-  public Optional<Entity> getEntity(String id) {
-    String normalizedId = normalize(id);
-    if (normalizedId.isEmpty()) {
-      return Optional.empty();
+                        params,
+                        String.class);
+        return aliasMatches.stream().findFirst();
     }
 
-    List<Entity> entities = loadEntitiesByIds(List.of(normalizedId));
-    return entities.stream().findFirst();
-  }
+    @Override
+    public Optional<Entity> getEntity(String id) {
+        String normalizedId = normalize(id);
+        if (normalizedId.isEmpty()) {
+            return Optional.empty();
+        }
 
-  @Override
-  public List<Entity> batchGetEntities(List<String> ids) {
-    if (ids.isEmpty()) {
-      return List.of();
+        List<Entity> entities = loadEntitiesByIds(List.of(normalizedId));
+        return entities.stream().findFirst();
     }
 
-    Map<String, Entity> entitiesById = new LinkedHashMap<>();
-    for (Entity entity : loadEntitiesByIds(ids.stream().map(JdbcCatalogRepository::normalize).toList())) {
-      entitiesById.putIfAbsent(normalize(entity.getId()), entity);
+    @Override
+    public List<Entity> batchGetEntities(List<String> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+
+        Map<String, Entity> entitiesById = new LinkedHashMap<>();
+        for (Entity entity :
+                loadEntitiesByIds(ids.stream().map(JdbcCatalogRepository::normalize).toList())) {
+            entitiesById.putIfAbsent(normalize(entity.getId()), entity);
+        }
+
+        List<Entity> ordered = new ArrayList<>(ids.size());
+        for (String id : ids) {
+            Entity entity = entitiesById.get(normalize(id));
+            if (entity != null) {
+                ordered.add(entity);
+            }
+        }
+        return ordered;
     }
 
-    List<Entity> ordered = new ArrayList<>(ids.size());
-    for (String id : ids) {
-      Entity entity = entitiesById.get(normalize(id));
-      if (entity != null) {
-        ordered.add(entity);
-      }
-    }
-    return ordered;
-  }
+    private List<Entity> loadMatchingEntities(String query) {
+        String normalizedQuery = normalize(query);
+        MapSqlParameterSource params = new MapSqlParameterSource();
 
-  private List<Entity> loadMatchingEntities(String query) {
-    String normalizedQuery = normalize(query);
-    MapSqlParameterSource params = new MapSqlParameterSource();
-
-    StringBuilder sql =
-        new StringBuilder(
-            """
+        StringBuilder sql =
+                new StringBuilder(
+                        """
             SELECT
               t.id,
               t.name,
@@ -124,9 +125,9 @@ public class JdbcCatalogRepository implements CatalogRepository {
             FROM technology t
             LEFT JOIN technology_alias a ON a.tech_id = t.id
             """);
-    if (!normalizedQuery.isEmpty()) {
-      sql.append(
-          """
+        if (!normalizedQuery.isEmpty()) {
+            sql.append(
+                    """
             WHERE lower(t.id) LIKE :pattern
               OR lower(t.name) LIKE :pattern
               OR lower(COALESCE(t.description, '')) LIKE :pattern
@@ -138,25 +139,25 @@ public class JdbcCatalogRepository implements CatalogRepository {
                   AND lower(a2.alias) LIKE :pattern
               )
             """);
-      params.addValue("pattern", "%" + normalizedQuery + "%");
-    }
-    sql.append(
-        """
+            params.addValue("pattern", "%" + normalizedQuery + "%");
+        }
+        sql.append(
+                """
             GROUP BY t.id, t.name, t.description, t.quality_score, t.category_id
             ORDER BY COALESCE(t.quality_score, 0.0) DESC, t.name ASC, t.id ASC
             """);
 
-    return jdbcTemplate.query(sql.toString(), params, this::mapRow);
-  }
-
-  private List<Entity> loadEntitiesByIds(List<String> ids) {
-    if (ids.isEmpty()) {
-      return List.of();
+        return jdbcTemplate.query(sql.toString(), params, this::mapRow);
     }
 
-    MapSqlParameterSource params = new MapSqlParameterSource("ids", ids);
-    return jdbcTemplate.query(
-        """
+    private List<Entity> loadEntitiesByIds(List<String> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+
+        MapSqlParameterSource params = new MapSqlParameterSource("ids", ids);
+        return jdbcTemplate.query(
+                """
         SELECT
           t.id,
           t.name,
@@ -170,50 +171,50 @@ public class JdbcCatalogRepository implements CatalogRepository {
         GROUP BY t.id, t.name, t.description, t.quality_score, t.category_id
         ORDER BY COALESCE(t.quality_score, 0.0) DESC, t.name ASC, t.id ASC
         """,
-        params,
-        this::mapRow);
-  }
-
-  private Entity mapRow(ResultSet rs, int rowNum) throws SQLException {
-    String categoryId = Objects.toString(rs.getString("category_id"), "");
-    Entity.Builder builder =
-        Entity.newBuilder()
-            .setId(rs.getString("id"))
-            .setCanonicalName(firstNonBlank(rs.getString("name"), rs.getString("id")))
-            .setDescription(Objects.toString(rs.getString("description"), ""))
-            .setCategoryRef(CatalogFixtures.taxonomyRef(categoryId))
-            .setQualityScore(rs.getFloat("quality_score"))
-            .addAllAliases(readAliases(rs));
-    return CatalogFixtures.mergeSeedDefaults(builder.build());
-  }
-
-  private static List<String> readAliases(ResultSet rs) throws SQLException {
-    Array aliasesArray = rs.getArray("aliases");
-    if (aliasesArray == null) {
-      return List.of();
+                params,
+                this::mapRow);
     }
 
-    Object rawArray = aliasesArray.getArray();
-    if (rawArray instanceof Object[] values) {
-      List<String> aliases = new ArrayList<>(values.length);
-      for (Object value : values) {
-        if (value != null) {
-          aliases.add(value.toString());
+    private Entity mapRow(ResultSet rs, int rowNum) throws SQLException {
+        String categoryId = Objects.toString(rs.getString("category_id"), "");
+        Entity.Builder builder =
+                Entity.newBuilder()
+                        .setId(rs.getString("id"))
+                        .setCanonicalName(firstNonBlank(rs.getString("name"), rs.getString("id")))
+                        .setDescription(Objects.toString(rs.getString("description"), ""))
+                        .setCategoryRef(CatalogFixtures.taxonomyRef(categoryId))
+                        .setQualityScore(rs.getFloat("quality_score"))
+                        .addAllAliases(readAliases(rs));
+        return CatalogFixtures.mergeSeedDefaults(builder.build());
+    }
+
+    private static List<String> readAliases(ResultSet rs) throws SQLException {
+        Array aliasesArray = rs.getArray("aliases");
+        if (aliasesArray == null) {
+            return List.of();
         }
-      }
-      return aliases;
-    }
-    return List.of();
-  }
 
-  private static String firstNonBlank(String first, String second) {
-    if (first != null && !first.isBlank()) {
-      return first;
+        Object rawArray = aliasesArray.getArray();
+        if (rawArray instanceof Object[] values) {
+            List<String> aliases = new ArrayList<>(values.length);
+            for (Object value : values) {
+                if (value != null) {
+                    aliases.add(value.toString());
+                }
+            }
+            return aliases;
+        }
+        return List.of();
     }
-    return second == null ? "" : second;
-  }
 
-  private static String normalize(String value) {
-    return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
-  }
+    private static String firstNonBlank(String first, String second) {
+        if (first != null && !first.isBlank()) {
+            return first;
+        }
+        return second == null ? "" : second;
+    }
+
+    private static String normalize(String value) {
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+    }
 }
