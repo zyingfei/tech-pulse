@@ -96,7 +96,7 @@ def is_current(conn, snapshot_path: Path) -> bool:
     return False
 
 
-def load_edges(conn, edges_dir: Path) -> None:
+def load_edges(conn, edges_dir: Path, force: bool = False) -> None:
     """Load edge parquet files into tech_adjacency table."""
     if not edges_dir.exists():
         print(f"[load] edges directory not found: {edges_dir} — skipping edge load")
@@ -117,6 +117,15 @@ def load_edges(conn, edges_dir: Path) -> None:
     if not all_edges:
         print("[load] no edges to load")
         return
+
+    # On force runs, truncate the edge table first so stale edges from previous
+    # pipeline runs (e.g. edges to low-quality entities that have since been
+    # filtered out by the source_count gate) don't persist via GREATEST(weight).
+    if force:
+        with conn.cursor() as cur:
+            cur.execute("TRUNCATE TABLE tech_adjacency")
+            conn.commit()
+        print("[load] force=True: truncated tech_adjacency for clean reload")
 
     # Get valid entity IDs to filter out dangling references
     with conn.cursor() as cur:
@@ -270,7 +279,7 @@ def main(argv: list[str] | None = None) -> int:
             load_entities_and_aliases(conn, snapshot_path, alias_path)
 
         # Edges: ALWAYS upsert — edge parquets change independently of entity count.
-        load_edges(conn, DATA_DIR / "edges")
+        load_edges(conn, DATA_DIR / "edges", force=args.force)
 
         print("[load] complete.")
         return 0
