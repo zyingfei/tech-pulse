@@ -389,11 +389,13 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
 
     # Stage 4: offline feature computation.
     # run_feature_jobs.py skips when the snapshot version already exists.
+    # Use a large window (10 years) so historical HN/GH Archive data is included
+    # in trend score computation rather than being cut off at the 90-day default.
     steps.append(
         PipelineStep(
             name="Run Feature Jobs",
             script="pipeline/src/run_feature_jobs.py",
-            env_overrides={"DATABASE_URL": db_url},
+            env_overrides={"DATABASE_URL": db_url, "PIPELINE_TREND_WINDOW_DAYS": "3650"},
         )
     )
 

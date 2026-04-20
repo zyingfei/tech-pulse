@@ -88,7 +88,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="TechPulse offline feature job runner")
     parser.add_argument("--snapshot-ver", default=None)
     parser.add_argument("--db-url", default=DEFAULT_DB_URL)
-    parser.add_argument("--window-days", type=int, default=90)
+    parser.add_argument(
+        "--window-days",
+        type=int,
+        default=int(os.getenv("PIPELINE_TREND_WINDOW_DAYS", "90")),
+    )
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--force", action="store_true")
     parser.add_argument(
