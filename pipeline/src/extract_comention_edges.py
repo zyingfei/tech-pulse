@@ -174,7 +174,7 @@ def _extract_entity_lists(
     combined = per_row_frames[0]
     for other in per_row_frames[1:]:
         combined = (
-            combined.join(other, on="_row", how="outer", suffix="_b")
+            combined.join(other, on="_row", how="full", coalesce=True, suffix="_b")
             .with_columns(
                 pl.concat_list(
                     pl.col("entity_id").fill_null([]),
