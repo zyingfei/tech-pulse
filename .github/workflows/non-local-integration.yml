@@ -124,16 +124,17 @@ jobs:
             kubectl -n techpulse rollout status deployment/${dep} --timeout=300s
           done
 
-      # --- Pipeline (runs inside K3s, not on the runner) ---
-
-      - name: Create HF token secret
-        if: ${{ inputs.run_pipeline }}
+      # Inject HF token on every deploy so CLI pipeline triggers always work
+      - name: Inject pipeline secrets into K3s
+        if: ${{ inputs.deploy }}
         run: |
           kubectl -n techpulse delete secret pipeline-secrets --ignore-not-found
           kubectl -n techpulse create secret generic pipeline-secrets \
             --from-literal=hf-token="${HF_TOKEN}"
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+
+      # --- Pipeline (runs inside K3s, not on the runner) ---
 
       - name: Trigger pipeline via admin-service
         if: ${{ inputs.run_pipeline }}
