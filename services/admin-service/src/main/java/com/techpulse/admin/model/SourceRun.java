@@ -24,10 +24,12 @@ public class SourceRun {
     @Column(nullable = false)
     private String ingestionVersion;
 
+    @Column(nullable = false)
     private String notes;
 
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private String status;
+    private SourceRunStatus status;
 
     private OffsetDateTime startedAt;
     private OffsetDateTime completedAt;

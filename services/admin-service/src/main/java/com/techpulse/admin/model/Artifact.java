@@ -21,8 +21,9 @@ public class Artifact {
     @Column(nullable = false)
     private String sourceRunId;
 
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private String layer; // raw, curated, serving
+    private ArtifactLayer layer; // raw, curated, serving
 
     @Column(nullable = false)
     private String source;
@@ -32,10 +33,11 @@ public class Artifact {
     @Column(nullable = false)
     private String uri;
 
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private String format; // jsonl, parquet, csv
+    private ArtifactFormat format; // jsonl, parquet, csv
 
-    private Integer rowCount;
+    private Long rowCount;
     private String checksum;
 
     @Column(nullable = false)
