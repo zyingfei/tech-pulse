@@ -123,13 +123,19 @@ jobs:
         if: ${{ inputs.deploy }}
         run: ./scripts/build_and_load_java_k3s_images.sh
 
-      - name: Apply K3s manifests
+      - name: Apply K3s manifests and restart workloads
         if: ${{ inputs.deploy }}
-        run: make deploy
+        run: |
+          make deploy
+          kubectl -n techpulse rollout restart statefulset/postgres statefulset/redpanda
+          kubectl -n techpulse rollout restart deployment/redis
+          for dep in entity-catalog gateway trend-signal recommendation graph-adjacency insight streaming-signal frontend; do
+            kubectl -n techpulse rollout restart deployment/${dep}
+          done
 
       - name: Wait for Postgres readiness
         if: ${{ inputs.deploy }}
-        run: kubectl -n techpulse rollout status statefulset/postgres --timeout=120s
+        run: kubectl -n techpulse rollout status statefulset/postgres --timeout=180s
 
       - name: Seed Postgres (K3s)
         if: ${{ inputs.deploy && inputs.seed_postgres }}
