@@ -79,12 +79,33 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v7
 
+      - name: Restore cached parquet snapshots
+        if: ${{ !inputs.run_pipeline }}
+        run: |
+          cache_dir="${HOME}/.cache/techpulse/parquet"
+          if [ -d "$cache_dir" ] && ls "$cache_dir"/*.parquet >/dev/null 2>&1; then
+            mkdir -p data
+            cp "$cache_dir"/*.parquet data/
+            echo "[restore] copied $(ls data/*.parquet | wc -l) parquet files from cache"
+          else
+            echo "[restore] no cached parquets found — pipeline must run"
+            exit 1
+          fi
+
       - name: Run batch pipeline
         if: ${{ inputs.run_pipeline }}
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           TECHPULSE_CORPUS_PROFILE: ${{ inputs.corpus_profile }}
         run: make pipeline
+
+      - name: Cache parquet snapshots
+        if: ${{ inputs.run_pipeline }}
+        run: |
+          cache_dir="${HOME}/.cache/techpulse/parquet"
+          mkdir -p "$cache_dir"
+          cp data/*.parquet "$cache_dir/"
+          echo "[cache] saved $(ls "$cache_dir"/*.parquet | wc -l) parquet files"
 
       - name: Upload parquet snapshots
         if: ${{ inputs.run_pipeline }}
