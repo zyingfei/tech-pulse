@@ -16,7 +16,6 @@ This is idempotent — uses ON CONFLICT DO UPDATE.
 import os
 import re
 import sys
-from collections import defaultdict
 from pathlib import Path
 
 import polars as pl
@@ -26,7 +25,6 @@ from psycopg2.extras import execute_values
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / "data"
 
-# Minimum name length to avoid false positives (e.g. "go", "c", "r")
 MIN_NAME_LENGTH = 3
 
 CASE_SENSITIVE_NAMES = {
@@ -37,10 +35,8 @@ CASE_SENSITIVE_NAMES = {
 }
 
 
-def _build_entity_patterns(
-    snapshot_path: Path,
-) -> tuple[re.Pattern | None, re.Pattern | None, dict[str, str]]:
-    """Build combined alternation patterns for O(1) per-title entity detection."""
+def _build_lookup(snapshot_path: Path) -> tuple[str | None, str | None, pl.DataFrame]:
+    """Return (cs_pattern, ci_pattern, name_eid_df) for vectorized matching."""
     df = pl.read_parquet(snapshot_path)
     name_to_eid: dict[str, str] = {}
     for row in df.iter_rows(named=True):
@@ -52,52 +48,73 @@ def _build_entity_patterns(
             if alias and len(alias) >= MIN_NAME_LENGTH:
                 name_to_eid.setdefault(alias.lower(), eid)
 
-    cs_names = sorted(
-        (n for n in name_to_eid if n in CASE_SENSITIVE_NAMES), key=len, reverse=True
+    cs_names = sorted((n for n in name_to_eid if n in CASE_SENSITIVE_NAMES), key=len, reverse=True)
+    ci_names = sorted((n for n in name_to_eid if n not in CASE_SENSITIVE_NAMES), key=len, reverse=True)
+
+    cs_pat = r"\b(" + "|".join(re.escape(n) for n in cs_names) + r")\b" if cs_names else None
+    ci_pat = r"(?i)\b(" + "|".join(re.escape(n) for n in ci_names) + r")\b" if ci_names else None
+
+    name_eid_df = pl.DataFrame(
+        {"name_lower": list(name_to_eid.keys()), "entity_id": list(name_to_eid.values())}
     )
-    ci_names = sorted(
-        (n for n in name_to_eid if n not in CASE_SENSITIVE_NAMES), key=len, reverse=True
-    )
-    cs_pat = (
-        re.compile(r"\b(" + "|".join(re.escape(n) for n in cs_names) + r")\b")
-        if cs_names else None
-    )
-    ci_pat = (
-        re.compile(
-            r"\b(" + "|".join(re.escape(n) for n in ci_names) + r")\b", re.IGNORECASE
+    return cs_pat, ci_pat, name_eid_df
+
+
+def _count_signals(
+    df: pl.DataFrame,
+    text_col: str,
+    cs_pat: str | None,
+    ci_pat: str | None,
+    name_eid_df: pl.DataFrame,
+) -> pl.DataFrame:
+    """Vectorized: extract_all → explode → join → group_by week+entity → count.
+
+    Returns DataFrame with columns: entity_id, week, count
+    """
+    ts_col = pl.col("timestamp")
+    if df.schema["timestamp"] in (pl.Int64, pl.Int32, pl.UInt32, pl.UInt64):
+        ts_col = pl.from_epoch(ts_col, time_unit="s")
+    df = df.with_columns(ts_col.dt.truncate("1w").alias("week"))
+
+    text = df[text_col].fill_null("")
+
+    def _extract(pattern: str) -> pl.DataFrame:
+        return (
+            df.select([pl.col("week"), pl.col(text_col).fill_null("").str.extract_all(pattern).alias("matches")])
+            .explode("matches")
+            .filter(pl.col("matches").is_not_null())
+            .with_columns(pl.col("matches").str.to_lowercase().alias("name_lower"))
+            .join(name_eid_df, on="name_lower", how="inner")
+            .group_by(["entity_id", "week"])
+            .agg(pl.len().alias("count"))
         )
-        if ci_names else None
-    )
-    return cs_pat, ci_pat, name_to_eid
 
-
-def _find_entities_in_text(
-    text: str,
-    cs_pat: re.Pattern | None,
-    ci_pat: re.Pattern | None,
-    name_to_eid: dict[str, str],
-) -> set[str]:
-    found: set[str] = set()
+    frames = []
     if cs_pat:
-        for m in cs_pat.finditer(text):
-            eid = name_to_eid.get(m.group(0).lower())
-            if eid:
-                found.add(eid)
+        frames.append(_extract(cs_pat))
     if ci_pat:
-        for m in ci_pat.finditer(text):
-            eid = name_to_eid.get(m.group(0).lower())
-            if eid:
-                found.add(eid)
-    return found
+        frames.append(_extract(ci_pat))
+
+    if not frames:
+        return pl.DataFrame({"entity_id": [], "week": [], "count": []})
+
+    # Merge counts from both passes
+    result = frames[0]
+    for other in frames[1:]:
+        result = (
+            pl.concat([result, other])
+            .group_by(["entity_id", "week"])
+            .agg(pl.col("count").sum())
+        )
+    return result
 
 
 def compute_hn_signals(
     discussion_path: Path,
-    cs_pat: re.Pattern | None,
-    ci_pat: re.Pattern | None,
-    name_to_eid: dict[str, str],
+    cs_pat: str | None,
+    ci_pat: str | None,
+    name_eid_df: pl.DataFrame,
 ) -> dict[tuple[str, str], float]:
-    """Return {(entity_id, week_ts): mention_count}."""
     if not discussion_path.exists():
         print("[signals] discussion_signals.parquet not found — skipping HN signals")
         return {}
@@ -107,31 +124,18 @@ def compute_hn_signals(
         print("[signals] unexpected schema in discussion_signals.parquet — skipping")
         return {}
 
-    ts_col = pl.col("timestamp")
-    if df.schema["timestamp"] in (pl.Int64, pl.Int32, pl.UInt32, pl.UInt64):
-        ts_col = pl.from_epoch(ts_col, time_unit="s")
-    df = df.with_columns(ts_col.dt.truncate("1w").alias("week"))
-
-    counts: dict[tuple[str, str], float] = defaultdict(float)
-    for row in df.iter_rows(named=True):
-        title = row.get("title") or ""
-        week = row.get("week")
-        if not title or week is None:
-            continue
-        for eid in _find_entities_in_text(title, cs_pat, ci_pat, name_to_eid):
-            counts[(eid, str(week))] += 1.0
-
+    result = _count_signals(df, "title", cs_pat, ci_pat, name_eid_df)
+    counts = {(row["entity_id"], str(row["week"])): float(row["count"]) for row in result.iter_rows(named=True)}
     print(f"[signals] HN: {len(counts)} (entity, week) mention pairs from {len(df)} posts")
-    return dict(counts)
+    return counts
 
 
 def compute_gh_signals(
     gh_archive_path: Path,
-    cs_pat: re.Pattern | None,
-    ci_pat: re.Pattern | None,
-    name_to_eid: dict[str, str],
+    cs_pat: str | None,
+    ci_pat: str | None,
+    name_eid_df: pl.DataFrame,
 ) -> dict[tuple[str, str], float]:
-    """Return {(entity_id, week_ts): event_count} from GH Archive repo names."""
     if not gh_archive_path.exists():
         print("[signals] gh_archive_events.parquet not found — skipping GH signals")
         return {}
@@ -141,22 +145,15 @@ def compute_gh_signals(
         print("[signals] unexpected schema in gh_archive_events.parquet — skipping")
         return {}
 
-    ts_col = pl.col("timestamp")
-    if df.schema["timestamp"] in (pl.Int64, pl.Int32, pl.UInt32, pl.UInt64):
-        ts_col = pl.from_epoch(ts_col, time_unit="s")
-    df = df.with_columns(ts_col.dt.truncate("1w").alias("week"))
+    # Strip org prefix from repo_name before matching
+    df = df.with_columns(
+        pl.col("repo_name").str.split("/").list.last().alias("repo_name")
+    )
 
-    counts: dict[tuple[str, str], float] = defaultdict(float)
-    for row in df.iter_rows(named=True):
-        repo_name = (row.get("repo_name") or "").split("/")[-1]
-        week = row.get("week")
-        if not repo_name or week is None:
-            continue
-        for eid in _find_entities_in_text(repo_name, cs_pat, ci_pat, name_to_eid):
-            counts[(eid, str(week))] += 1.0
-
+    result = _count_signals(df, "repo_name", cs_pat, ci_pat, name_eid_df)
+    counts = {(row["entity_id"], str(row["week"])): float(row["count"]) for row in result.iter_rows(named=True)}
     print(f"[signals] GH Archive: {len(counts)} (entity, week) event pairs from {len(df)} events")
-    return dict(counts)
+    return counts
 
 
 def upsert_trend_metrics(
@@ -201,12 +198,12 @@ def main() -> int:
         print(f"[signals] ERROR: entity_snapshot.parquet not found at {snapshot_path}", file=sys.stderr)
         return 1
 
-    print("[signals] building entity match patterns...")
-    cs_pat, ci_pat, name_to_eid = _build_entity_patterns(snapshot_path)
-    print(f"[signals] {len(name_to_eid)} entity names → 2 combined alternation patterns")
+    print("[signals] building entity lookup...")
+    cs_pat, ci_pat, name_eid_df = _build_lookup(snapshot_path)
+    print(f"[signals] {len(name_eid_df)} entity names → vectorized alternation patterns")
 
-    hn_signals = compute_hn_signals(discussion_path, cs_pat, ci_pat, name_to_eid)
-    gh_signals = compute_gh_signals(gh_archive_path, cs_pat, ci_pat, name_to_eid)
+    hn_signals = compute_hn_signals(discussion_path, cs_pat, ci_pat, name_eid_df)
+    gh_signals = compute_gh_signals(gh_archive_path, cs_pat, ci_pat, name_eid_df)
 
     if not hn_signals and not gh_signals:
         print("[signals] no signals computed — trend_metric will remain empty")
