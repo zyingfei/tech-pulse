@@ -14,6 +14,7 @@ import com.techpulse.proto.trend.GetTrendSeriesRequest;
 import com.techpulse.proto.trend.GetTrendSeriesResponse;
 import com.techpulse.proto.trend.TrendDataPoint;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,16 +47,16 @@ public class GetTrendSeriesDatafetcher {
                         .setContext(context);
 
         if (window != null) {
-            if (window.get("from") instanceof String fromStr && !fromStr.isEmpty()) {
-                Instant fromInstant = Instant.parse(fromStr);
+            Instant fromInstant = toInstant(window.get("from"));
+            if (fromInstant != null) {
                 requestBuilder.setStartAt(
                         Timestamp.newBuilder()
                                 .setSeconds(fromInstant.getEpochSecond())
                                 .setNanos(fromInstant.getNano())
                                 .build());
             }
-            if (window.get("to") instanceof String toStr && !toStr.isEmpty()) {
-                Instant toInstant = Instant.parse(toStr);
+            Instant toInstant = toInstant(window.get("to"));
+            if (toInstant != null) {
                 requestBuilder.setEndAt(
                         Timestamp.newBuilder()
                                 .setSeconds(toInstant.getEpochSecond())
@@ -86,5 +87,12 @@ public class GetTrendSeriesDatafetcher {
         result.setPoints(points);
         result.setSchemaVersion(contextFactory.schemaVersion());
         return result;
+    }
+
+    // DGS coerces DateTime scalars to OffsetDateTime; fall back to String parse for tests.
+    private static Instant toInstant(Object value) {
+        if (value instanceof OffsetDateTime odt) return odt.toInstant();
+        if (value instanceof String s && !s.isEmpty()) return Instant.parse(s);
+        return null;
     }
 }
