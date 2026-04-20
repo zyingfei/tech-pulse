@@ -45,16 +45,37 @@ service_base_url="http://${smoke_host}"
 "${infra_compose[@]}" config >/dev/null
 "${dev_compose[@]}" config >/dev/null
 
+teardown_existing_stack() {
+  "${dev_compose[@]}" down -v >/dev/null 2>&1 || true
+  "${infra_compose[@]}" down -v >/dev/null 2>&1 || true
+}
+
 cleanup() {
   if [[ "${SMOKE_KEEP_RUNNING:-0}" == "1" ]]; then
     return
   fi
 
-  "${dev_compose[@]}" down -v >/dev/null 2>&1 || true
-  "${infra_compose[@]}" down -v >/dev/null 2>&1 || true
+  teardown_existing_stack
 }
 
 trap cleanup EXIT INT TERM
+
+build_services() {
+  local -a services=(
+    entity-catalog
+    gateway
+    trend-signal
+    recommendation
+    graph-adjacency
+    insight
+    streaming-signal
+  )
+
+  for service in "${services[@]}"; do
+    echo "Building ${service}..."
+    "${dev_compose[@]}" build "$service"
+  done
+}
 
 wait_for_health() {
   local service="$1"
@@ -86,7 +107,14 @@ wait_for_health() {
   done
 }
 
-make infra
+echo "Tearing down any existing compose stack..."
+teardown_existing_stack
+
+echo "Building services sequentially..."
+build_services
+
+echo "Starting compose stack..."
+"${dev_compose[@]}" up -d --no-build
 
 wait_for_health postgres 600 "${infra_compose[@]}"
 wait_for_health redis 600 "${infra_compose[@]}"
@@ -95,8 +123,6 @@ wait_for_health meilisearch 600 "${infra_compose[@]}"
 wait_for_health prometheus 600 "${infra_compose[@]}"
 wait_for_health grafana 600 "${infra_compose[@]}"
 
-make dev
-
 wait_for_health gateway 600 "${dev_compose[@]}"
 wait_for_health entity-catalog 600 "${dev_compose[@]}"
 wait_for_health trend-signal 600 "${dev_compose[@]}"
@@ -104,6 +130,64 @@ wait_for_health recommendation 600 "${dev_compose[@]}"
 wait_for_health graph-adjacency 600 "${dev_compose[@]}"
 wait_for_health insight 600 "${dev_compose[@]}"
 wait_for_health streaming-signal 600 "${dev_compose[@]}"
+
+wait_for_prometheus_targets() {
+  local timeout_seconds="${1:-180}"
+  local start_epoch
+  start_epoch="$(date +%s)"
+
+  while true; do
+    local prometheus_targets
+    if ! prometheus_targets="$(
+      curl -fsS "${service_base_url}:9090/api/v1/query?query=up"
+    )"; then
+      prometheus_targets=""
+    fi
+
+    if python3 - "$prometheus_targets" <<'PY'
+import json
+import sys
+
+payload = json.loads(sys.argv[1])
+if payload.get("status") != "success":
+    raise SystemExit(payload)
+
+expected_jobs = {
+    "gateway",
+    "entity-catalog",
+    "trend-signal",
+    "recommendation",
+    "graph-adjacency",
+    "insight",
+    "streaming-signal",
+}
+
+seen = {}
+for item in payload["data"]["result"]:
+    labels = item["metric"]
+    job = labels.get("job")
+    if job in expected_jobs:
+        seen[job] = item["value"][1]
+
+missing = expected_jobs - seen.keys()
+down = {job for job, value in seen.items() if value != "1"}
+if missing or down:
+    print(f"missing={sorted(missing)} down={sorted(down)}", file=sys.stderr)
+    raise SystemExit(1)
+PY
+    then
+      return 0
+    fi
+
+    if (( "$(date +%s)" - start_epoch > timeout_seconds )); then
+      echo "Timed out waiting for Prometheus targets to report up=1" >&2
+      curl -fsS "${service_base_url}:9090/api/v1/query?query=up" >&2 || true
+      exit 1
+    fi
+
+    sleep 5
+  done
+}
 
 graphql_health_response="$(
   curl -fsS \
@@ -153,37 +237,6 @@ assert tech["aliases"] == ["k8s"], tech
 assert tech["maturity"] == "mature", tech
 PY
 
-prometheus_targets="$(
-  curl -fsS "${service_base_url}:9090/api/v1/query?query=up"
-)"
-
-python3 - "$prometheus_targets" <<'PY'
-import json
-import sys
-
-payload = json.loads(sys.argv[1])
-if payload.get("status") != "success":
-    raise SystemExit(payload)
-
-expected_jobs = {
-    "gateway",
-    "entity-catalog",
-    "trend-signal",
-    "recommendation",
-    "graph-adjacency",
-    "insight",
-    "streaming-signal",
-}
-
-seen = set()
-for item in payload["data"]["result"]:
-    labels = item["metric"]
-    if labels.get("job") in expected_jobs:
-        assert item["value"][1] == "1", item
-        seen.add(labels["job"])
-
-missing = expected_jobs - seen
-assert not missing, missing
-PY
+wait_for_prometheus_targets 180
 
 echo "Compose smoke checks passed."

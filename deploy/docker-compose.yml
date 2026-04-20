@@ -88,6 +88,14 @@ services:
       args:
         SERVICE_DIR: services/trend-signal
         GRADLE_TASK: ":services:trend-signal:bootJar"
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: techpulse
+      POSTGRES_USER: techpulse
+      POSTGRES_PASSWORD: techpulse
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "8082:8082"
       - "${TREND_SIGNAL_PORT:-9097}:9092"
@@ -138,6 +146,14 @@ services:
       args:
         SERVICE_DIR: services/graph-adjacency
         GRADLE_TASK: ":services:graph-adjacency:bootJar"
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: techpulse
+      POSTGRES_USER: techpulse
+      POSTGRES_PASSWORD: techpulse
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "8084:8084"
       - "9093:9093"
