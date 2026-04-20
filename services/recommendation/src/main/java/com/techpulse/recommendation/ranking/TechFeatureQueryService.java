@@ -3,6 +3,10 @@ package com.techpulse.recommendation.ranking;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -28,6 +32,9 @@ public class TechFeatureQueryService {
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
 
+    @Autowired(required = false)
+    private StringRedisTemplate redis;
+
     public TechFeatureQueryService(NamedParameterJdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
@@ -37,7 +44,7 @@ public class TechFeatureQueryService {
      *
      * <p>Unknown features default to 0.0. Entities with no rows also get a zero-filled map.
      */
-    public Map<String, Map<String, Double>> loadFeatures(List<String> entityIds) {
+    public Map<String, Map<String, Double>> loadFeatures(List<String> entityIds, String sessionId) {
         if (entityIds.isEmpty()) {
             return Map.of();
         }
@@ -104,6 +111,38 @@ public class TechFeatureQueryService {
             features.putIfAbsent("growth_score", 0.0);
             features.putIfAbsent("momentum_score", 0.0);
             features.putIfAbsent("breakout_score", 0.0);
+        }
+
+        // Redis freshness boost: normalize sorted set score to [0.0, 0.2] range
+        if (redis != null && !entityIds.isEmpty()) {
+            Set<String> allIds = result.keySet();
+            Double maxScore =
+                    allIds.stream()
+                            .map(id -> redis.opsForZSet().score("tp:fresh:global", id))
+                            .filter(Objects::nonNull)
+                            .max(Double::compare)
+                            .orElse(null);
+            if (maxScore != null && maxScore > 0) {
+                for (String id : entityIds) {
+                    Double score = redis.opsForZSet().score("tp:fresh:global", id);
+                    if (score != null) {
+                        double boost = Math.min(0.2, score / maxScore * 0.2);
+                        result.get(id).merge("freshness_score", boost, Double::sum);
+                    }
+                }
+            }
+            // Session signal: boost entities the session has interacted with
+            if (sessionId != null && !sessionId.isBlank()) {
+                String sessionKey = "tp:session:" + sessionId;
+                for (String id : entityIds) {
+                    Object count = redis.opsForHash().get(sessionKey, id);
+                    if (count != null) {
+                        double sessionBoost =
+                                Math.min(0.15, Long.parseLong(count.toString()) * 0.05);
+                        result.get(id).merge("freshness_score", sessionBoost, Double::sum);
+                    }
+                }
+            }
         }
 
         return result;
