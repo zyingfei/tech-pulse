@@ -8,6 +8,7 @@ spring:
   flyway:
     table: flyway_schema_history_admin
     baseline-on-migrate: true
+    baseline-version: "0"
   jpa:
     hibernate:
       ddl-auto: validate

@@ -76,28 +76,30 @@ jobs:
         if: ${{ inputs.deploy }}
         run: echo "KUBECONFIG=/etc/rancher/k3s/k3s.yaml" >> "$GITHUB_ENV"
 
-      # --- Build images (skip if already in K3s) ---
+      # --- Local registry (persistent build cache across CI runs) ---
 
-      - name: Build and load images (if needed)
+      - name: Start local image registry
+        if: ${{ inputs.deploy }}
+        run: ./scripts/ensure_local_registry.sh
+
+      # --- Build images (registry content-hash cache + parallel Java builds) ---
+
+      - name: Build and load images
         if: ${{ inputs.deploy }}
         run: |
-          needs_build=false
-          for img in frontend entity-catalog gateway trend-signal recommendation \
-                     graph-adjacency insight streaming-signal admin-service pipeline; do
-            if ! sudo k3s ctr images ls -q | grep -q "techpulse/${img}:test-env"; then
-              needs_build=true
-              break
-            fi
+          # All three scripts run in parallel; each skips if content hash is already in the
+          # local registry. Java services also build their 8 images in parallel internally.
+          pids=()
+          ./scripts/build_and_load_frontend_k3s_image.sh  & pids+=($!)
+          ./scripts/build_and_load_java_k3s_images.sh     & pids+=($!)
+          ./scripts/build_and_load_pipeline_k3s_image.sh  & pids+=($!)
+          # Collect exit codes — wait for each PID explicitly
+          failed=0
+          for pid in "${pids[@]}"; do
+            wait "$pid" || failed=$((failed + 1))
           done
-          if [ "$needs_build" = "true" ]; then
-            echo "[build] images missing — building all"
-            ./scripts/build_and_load_frontend_k3s_image.sh
-            ./scripts/build_and_load_java_k3s_images.sh
-            ./scripts/build_and_load_pipeline_k3s_image.sh
-            docker system prune -af --filter "until=24h" || true
-          else
-            echo "[skip] all images already loaded in K3s"
-          fi
+          docker image prune -f || true
+          [ "$failed" -eq 0 ] || { echo "[error] ${failed} build script(s) failed"; exit 1; }
 
       # --- Deploy ---
 
