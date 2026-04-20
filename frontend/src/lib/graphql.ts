@@ -2,8 +2,15 @@ import { GraphQLClient } from 'graphql-request';
 import {
   SearchTechnologiesDocument,
   type SearchTechnologiesQuery,
+  DiscoverTechnologiesDocument,
+  type DiscoverTechnologiesQuery,
+  RecordAnalyticsEventDocument,
+  type RecordAnalyticsEventMutationVariables,
 } from '../generated/graphql';
 import { mockSearchTechnologies } from './mockData';
+
+export type DiscoverResult = NonNullable<DiscoverTechnologiesQuery['discoverTechnologies']>;
+export type DiscoveredTech = DiscoverResult['items'][number];
 
 export type SearchExecution = {
   data: SearchTechnologiesQuery;
@@ -56,3 +63,27 @@ export async function searchTechnologies(
   }
 }
 
+export async function discoverTechnologies(
+  query: string,
+  sessionId: string,
+  visitorId: string,
+  limit: number = 10,
+  debug: boolean = false,
+): Promise<DiscoverResult> {
+  const client = new GraphQLClient(endpoint());
+  const data = await client.request(DiscoverTechnologiesDocument, {
+    input: { query, sessionId, visitorId, limit, debug },
+  });
+  return data.discoverTechnologies!;
+}
+
+export async function recordAnalyticsEvent(
+  vars: RecordAnalyticsEventMutationVariables,
+): Promise<void> {
+  try {
+    const client = new GraphQLClient(endpoint());
+    await client.request(RecordAnalyticsEventDocument, vars);
+  } catch {
+    // fire-and-forget — analytics failures must not break the UI
+  }
+}
