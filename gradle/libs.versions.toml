@@ -70,6 +70,7 @@ opentelemetry-api = { module = "io.opentelemetry:opentelemetry-api", version.ref
 # Testing
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
 testcontainers-postgresql = { module = "org.testcontainers:postgresql", version.ref = "testcontainers" }
+testcontainers-junit-jupiter = { module = "org.testcontainers:junit-jupiter", version.ref = "testcontainers" }
 reactor-test = { module = "io.projectreactor:reactor-test" }
 
 [plugins]
