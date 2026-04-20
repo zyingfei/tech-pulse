@@ -31,6 +31,7 @@ Env vars
 
 from __future__ import annotations
 
+import json
 import os
 import shlex
 import subprocess
@@ -126,6 +127,53 @@ def _apply_corpus_profile() -> str | None:
     return profile_name
 
 
+# Mapping from PipelineRunSpec source names to pipeline env vars
+_SOURCE_ENV_MAP: dict[str, dict[str, str]] = {
+    "wikidata": {"maxRows": "PIPELINE_WIKIDATA_LIMIT"},
+    "gh_archive": {"maxEvents": "PIPELINE_GH_ARCHIVE_MAX_EVENTS", "_skip": "PIPELINE_SKIP_GH_ARCHIVE"},
+    "github_hf": {"maxRows": "PIPELINE_GITHUB_MAX_ROWS", "_skip": "PIPELINE_SKIP_HF"},
+    "hn_hf": {"maxRows": "PIPELINE_HN_MAX_ROWS", "_skip": "PIPELINE_SKIP_HF"},
+}
+
+
+def _apply_run_spec_json() -> bool:
+    """Apply PipelineRunSpec from PIPELINE_RUN_SPEC_JSON env var.
+
+    Returns True if spec was applied, False if env var was not set.
+    Falls through to TECHPULSE_CORPUS_PROFILE if not present.
+    """
+    spec_json = os.getenv("PIPELINE_RUN_SPEC_JSON")
+    if not spec_json:
+        return False
+
+    spec = json.loads(spec_json)
+
+    # Apply force / maxParquetAgeHours
+    if spec.get("force"):
+        os.environ.setdefault("PIPELINE_FORCE", "1")
+    max_age = spec.get("maxParquetAgeHours")
+    if max_age is not None:
+        os.environ.setdefault("PIPELINE_MAX_PARQUET_AGE_HOURS", str(max_age))
+
+    # Apply source configs
+    sources = spec.get("sources", {})
+    for source_name, config in sources.items():
+        env_map = _SOURCE_ENV_MAP.get(source_name, {})
+        if not config.get("enabled", True):
+            skip_key = env_map.get("_skip")
+            if skip_key:
+                os.environ.setdefault(skip_key, "1")
+            continue
+        for field_name, env_key in env_map.items():
+            if field_name.startswith("_"):
+                continue
+            value = config.get(field_name)
+            if value is not None:
+                os.environ.setdefault(env_key, str(value))
+
+    return True
+
+
 def _parquet_is_current(relative_path: str, max_age_hours: float) -> bool:
     """Return True if the parquet exists (in workspace or cache), is non-empty, and fresh.
 
@@ -153,7 +201,9 @@ def _parquet_is_current(relative_path: str, max_age_hours: float) -> bool:
 
 def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
     """Return the ordered list of runnable steps and informational skip messages."""
-    _apply_corpus_profile()
+    # Prefer PIPELINE_RUN_SPEC_JSON; fall back to TECHPULSE_CORPUS_PROFILE
+    if not _apply_run_spec_json():
+        _apply_corpus_profile()
 
     force = os.getenv("PIPELINE_FORCE", "0") == "1"
     max_age = float(os.getenv("PIPELINE_MAX_PARQUET_AGE_HOURS", "24"))
@@ -260,6 +310,53 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
         )
     )
 
+    # ---- Stage 2.5: Edge extraction ------------------------------------------
+    # Derive relationship edges from ingested data. These depend on entity
+    # resolution (need entity IDs) but must run before Postgres load (which
+    # now also loads edges).
+
+    # Dependency edges from deps.dev packages
+    _maybe_add(
+        PipelineStep(
+            name="Extract Dependency Edges",
+            script="pipeline/src/extract_dependency_edges.py",
+            env_overrides={
+                "ENTITY_SNAPSHOT_PATH": "data/entity_snapshot.parquet",
+                "PACKAGE_METADATA_PATH": "data/package_metadata.parquet",
+                "OUTPUT_PATH": "data/edges/dependency_edges.parquet",
+            },
+            output_parquet="data/edges/dependency_edges.parquet",
+        )
+    )
+
+    # Co-occurrence edges from SO Survey (technologies used together)
+    _maybe_add(
+        PipelineStep(
+            name="Extract Co-occurrence Edges",
+            script="pipeline/src/extract_cooccurrence_edges.py",
+            env_overrides={
+                "ENTITY_SNAPSHOT_PATH": "data/entity_snapshot.parquet",
+                "OUTPUT_PATH": "data/edges/cooccurrence_edges.parquet",
+            },
+            output_parquet="data/edges/cooccurrence_edges.parquet",
+        )
+    )
+
+    # Co-mention edges from HN titles
+    if not os.getenv("PIPELINE_SKIP_HF", "0") == "1":
+        _maybe_add(
+            PipelineStep(
+                name="Extract Co-mention Edges",
+                script="pipeline/src/extract_comention_edges.py",
+                env_overrides={
+                    "ENTITY_SNAPSHOT_PATH": "data/entity_snapshot.parquet",
+                    "HN_SIGNALS_PATH": "data/discussion_signals.parquet",
+                    "OUTPUT_PATH": "data/edges/comention_edges.parquet",
+                },
+                output_parquet="data/edges/comention_edges.parquet",
+            )
+        )
+
     # ---- Stage 3–5: control-plane steps (always scheduled; self-idempotent) -
 
     db_url = os.getenv(
@@ -313,12 +410,108 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
 # ---------------------------------------------------------------------------
 
 
+@dataclass
+class StepMetrics:
+    """Metrics collected for a single pipeline step."""
+
+    name: str
+    script: str
+    status: str = "pending"  # pending, running, succeeded, failed, skipped
+    started_at: float = 0.0
+    finished_at: float = 0.0
+    duration_seconds: float = 0.0
+    exit_code: int = -1
+    output_parquet: Optional[str] = None
+    output_rows: int = 0
+    output_bytes: int = 0
+
+    def to_dict(self) -> dict:
+        return {
+            "name": self.name,
+            "script": self.script,
+            "status": self.status,
+            "duration_seconds": round(self.duration_seconds, 2),
+            "exit_code": self.exit_code,
+            "output_parquet": self.output_parquet,
+            "output_rows": self.output_rows,
+            "output_bytes": self.output_bytes,
+        }
+
+
+def _count_parquet_rows(path: str) -> tuple[int, int]:
+    """Return (row_count, file_size_bytes) for a parquet file, or (0, 0) if missing."""
+    import polars as pl
+
+    p = ROOT_DIR / path
+    if not p.exists():
+        return 0, 0
+    try:
+        rows = pl.scan_parquet(p).select(pl.len()).collect()[0, 0]
+        return rows, p.stat().st_size
+    except Exception:
+        return 0, p.stat().st_size if p.exists() else 0
+
+
+def _emit_metrics_summary(
+    step_metrics: list[StepMetrics],
+    skip_messages: list[str],
+    total_duration: float,
+) -> None:
+    """Emit a structured JSON metrics summary to stdout and a metrics file."""
+    summary = {
+        "pipeline": "techpulse-batch",
+        "source_run_id": os.getenv("SOURCE_RUN_ID"),
+        "total_duration_seconds": round(total_duration, 2),
+        "steps_scheduled": len(step_metrics),
+        "steps_succeeded": sum(1 for m in step_metrics if m.status == "succeeded"),
+        "steps_failed": sum(1 for m in step_metrics if m.status == "failed"),
+        "steps_skipped": len(skip_messages),
+        "steps": [m.to_dict() for m in step_metrics],
+        "skipped": skip_messages,
+    }
+
+    # Collect artifact stats
+    artifacts = {}
+    for m in step_metrics:
+        if m.output_parquet and m.output_rows > 0:
+            artifacts[m.output_parquet] = {
+                "rows": m.output_rows,
+                "bytes": m.output_bytes,
+            }
+    # Also check edge outputs
+    edges_dir = ROOT_DIR / "data" / "edges"
+    if edges_dir.exists():
+        total_edges = 0
+        for ef in edges_dir.glob("*_edges.parquet"):
+            rows, size = _count_parquet_rows(str(ef.relative_to(ROOT_DIR)))
+            if rows > 0:
+                artifacts[str(ef.relative_to(ROOT_DIR))] = {"rows": rows, "bytes": size}
+                total_edges += rows
+        summary["total_edge_count"] = total_edges
+
+    summary["artifacts"] = artifacts
+
+    # Write to metrics file
+    metrics_path = ROOT_DIR / "data" / "pipeline_metrics.json"
+    metrics_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(metrics_path, "w") as f:
+        json.dump(summary, f, indent=2)
+
+    return summary
+
+
 @task(name="run-batch-step", retries=2, retry_delay_seconds=10)
-def run_batch_step(step: PipelineStep) -> None:
+def run_batch_step(step: PipelineStep) -> StepMetrics:
     """Run one batch script as a subprocess, streaming output to Prefect logs."""
     logger = get_run_logger()
     env = _cache_environment()
     env.update(step.env_overrides)
+
+    metrics = StepMetrics(
+        name=step.name,
+        script=step.script,
+        output_parquet=step.output_parquet,
+    )
 
     # Forward --force to load_postgres when PIPELINE_FORCE was set.
     if step.script == "pipeline/src/load_postgres.py" and env.pop(
@@ -328,8 +521,11 @@ def run_batch_step(step: PipelineStep) -> None:
     else:
         command = [sys.executable, "-u", str(ROOT_DIR / step.script)]
 
-    logger.info("Starting  : %s", step.name)
-    logger.info("Command   : %s", shlex.join(command))
+    logger.info("▶ [%s] starting", step.name)
+    logger.info("  command: %s", shlex.join(command))
+
+    metrics.status = "running"
+    metrics.started_at = time.time()
 
     process = subprocess.Popen(  # noqa: S603
         command,
@@ -346,10 +542,36 @@ def run_batch_step(step: PipelineStep) -> None:
         logger.info("[%s] %s", step.name, raw_line.rstrip())
 
     returncode = process.wait()
+    metrics.finished_at = time.time()
+    metrics.duration_seconds = metrics.finished_at - metrics.started_at
+    metrics.exit_code = returncode
+
     if returncode != 0:
+        metrics.status = "failed"
+        logger.error(
+            "✗ [%s] FAILED (exit=%d, %.1fs)",
+            step.name, returncode, metrics.duration_seconds,
+        )
         raise RuntimeError(f"{step.name} failed with exit code {returncode}")
 
-    logger.info("Finished  : %s", step.name)
+    metrics.status = "succeeded"
+
+    # Collect output parquet stats
+    if step.output_parquet:
+        rows, size = _count_parquet_rows(step.output_parquet)
+        metrics.output_rows = rows
+        metrics.output_bytes = size
+        logger.info(
+            "✓ [%s] OK (%.1fs, %d rows, %.1f KB)",
+            step.name, metrics.duration_seconds, rows, size / 1024,
+        )
+    else:
+        logger.info(
+            "✓ [%s] OK (%.1fs)",
+            step.name, metrics.duration_seconds,
+        )
+
+    return metrics
 
 
 @flow(name="techpulse-batch-pipeline")
@@ -357,29 +579,62 @@ def techpulse_batch_pipeline() -> None:
     """Run the full TechPulse pipeline end-to-end with Prefect-managed retries.
 
     Stages:
-      1. Ingest       — fetch raw signals → parquet (skipped if parquet is current)
-      2. Resolve      — entity resolution → entity_snapshot.parquet
-      3. Load Postgres— upsert snapshot → technology table (skipped if row count matches)
-      4. Feature jobs — graph + trend features (skipped if snapshot already registered)
-      5. Search index — MeiliSearch index (skipped if doc count matches)
+      1.   Ingest       — fetch raw signals → parquet (skipped if parquet is current)
+      2.   Resolve      — entity resolution → entity_snapshot.parquet
+      2.5  Extract edges— derive relationship edges from ingested data
+      3.   Load Postgres— upsert snapshot + edges → technology + tech_adjacency tables
+      4.   Feature jobs — graph + trend features (skipped if snapshot already registered)
+      5.   Search index — MeiliSearch index (skipped if doc count matches)
     """
     logger = get_run_logger()
+    pipeline_start = time.time()
     steps, skip_messages = build_pipeline_plan()
 
-    logger.info("=== TechPulse Batch Pipeline ===")
+    logger.info("╔══════════════════════════════════════════╗")
+    logger.info("║     TechPulse Batch Pipeline             ║")
+    logger.info("╚══════════════════════════════════════════╝")
+    logger.info("Source run ID    : %s", os.getenv("SOURCE_RUN_ID", "(none)"))
+    logger.info("Run spec JSON    : %s", "yes" if os.getenv("PIPELINE_RUN_SPEC_JSON") else "no")
     logger.info("Corpus profile   : %s", os.getenv("TECHPULSE_CORPUS_PROFILE", "(none)"))
     logger.info("Cache root       : %s", _cache_environment()["TECHPULSE_CACHE_ROOT"])
     logger.info("PIPELINE_FORCE   : %s", os.getenv("PIPELINE_FORCE", "0"))
     logger.info("Parquet max age  : %s h", os.getenv("PIPELINE_MAX_PARQUET_AGE_HOURS", "24"))
+    logger.info("Steps scheduled  : %d", len(steps))
+    logger.info("Steps skipped    : %d", len(skip_messages))
 
     for msg in skip_messages:
         logger.info("SKIP: %s", msg)
 
-    logger.info("%d steps scheduled", len(steps))
+    logger.info("─" * 50)
 
-    for step in steps:
-        run_batch_step(step)
+    all_metrics: list[StepMetrics] = []
+    for i, step in enumerate(steps, 1):
+        logger.info("Step %d/%d: %s", i, len(steps), step.name)
+        m = run_batch_step(step)
+        all_metrics.append(m)
 
+    pipeline_duration = time.time() - pipeline_start
+
+    logger.info("─" * 50)
+    logger.info("╔══════════════════════════════════════════╗")
+    logger.info("║     Pipeline Summary                     ║")
+    logger.info("╚══════════════════════════════════════════╝")
+
+    summary = _emit_metrics_summary(all_metrics, skip_messages, pipeline_duration)
+
+    for m in all_metrics:
+        status_icon = "✓" if m.status == "succeeded" else "✗"
+        row_info = f", {m.output_rows} rows" if m.output_rows > 0 else ""
+        logger.info(
+            "  %s %-30s %6.1fs%s",
+            status_icon, m.name, m.duration_seconds, row_info,
+        )
+
+    if summary.get("total_edge_count", 0) > 0:
+        logger.info("Total edges derived: %d", summary["total_edge_count"])
+
+    logger.info("Total pipeline time: %.1fs", pipeline_duration)
+    logger.info("Metrics written to : data/pipeline_metrics.json")
     logger.info("=== Pipeline complete ===")
 
 

@@ -83,7 +83,7 @@ jobs:
         run: |
           needs_build=false
           for img in frontend entity-catalog gateway trend-signal recommendation \
-                     graph-adjacency insight streaming-signal pipeline; do
+                     graph-adjacency insight streaming-signal admin-service pipeline; do
             if ! sudo k3s ctr images ls -q | grep -q "techpulse/${img}:test-env"; then
               needs_build=true
               break
@@ -113,7 +113,7 @@ jobs:
         if: ${{ inputs.deploy }}
         run: |
           for dep in entity-catalog gateway trend-signal recommendation \
-                     graph-adjacency insight streaming-signal frontend; do
+                     graph-adjacency insight streaming-signal admin-service frontend; do
             echo "[wait] deployment/${dep}"
             kubectl -n techpulse rollout status deployment/${dep} --timeout=300s
           done

@@ -15,6 +15,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-validation")
+    implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml")
+
+    implementation(libs.kubernetes.client)
 
     runtimeOnly("org.postgresql:postgresql")
     implementation(libs.flyway.core)

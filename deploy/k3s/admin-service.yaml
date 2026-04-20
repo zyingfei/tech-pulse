@@ -1,0 +1,84 @@
+# Admin service — pipeline control plane.
+# Needs RBAC to create/manage pipeline Jobs in the techpulse namespace.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: admin-service
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: admin-service-pipeline
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "create", "delete", "watch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: admin-service-pipeline
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: admin-service-pipeline
+subjects:
+  - kind: ServiceAccount
+    name: admin-service
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: admin-service
+spec:
+  type: NodePort
+  ports:
+    - name: http
+      port: 8087
+      targetPort: 8087
+      nodePort: 30087
+  selector:
+    app.kubernetes.io/component: admin-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: admin-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: admin-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: admin-service
+    spec:
+      serviceAccountName: admin-service
+      containers:
+        - name: admin-service
+          image: techpulse/admin-service:test-env
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:postgresql://postgres:5432/techpulse
+            - name: SPRING_DATASOURCE_USERNAME
+              value: techpulse
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: techpulse
+          ports:
+            - name: http
+              containerPort: 8087
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 15

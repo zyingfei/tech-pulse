@@ -29,7 +29,7 @@ else
     DC := DOCKER_HOST="ssh://$(TEST_ENV_USER)@$(TEST_ENV_HOST)" docker compose
 endif
 
-.PHONY: help infra dev clean build test fmt pipeline seed-postgres load-postgres deploy smoke ui-preview
+.PHONY: help infra dev clean build test fmt pipeline pipeline-trigger pipeline-status seed-postgres load-postgres deploy smoke ui-preview
 
 help: ## Show this help message
 	@echo "TechPulse Make Commands"
@@ -67,6 +67,12 @@ fmt: ## Format codebase
 
 pipeline: ## Run the full 5-stage ETL pipeline (ingest → resolve → load → features → search index)
 	./scripts/run_pipeline.sh
+
+pipeline-trigger: ## Trigger a pipeline run via admin-service (use PRESET=smoke|homelab_small|homelab_full)
+	./scripts/tp-pipeline.sh trigger --preset $${PRESET:-homelab_full}
+
+pipeline-status: ## Show the latest pipeline run status
+	./scripts/tp-pipeline.sh latest
 
 seed-postgres: ## Manual bypass: reload Postgres from existing Parquet snapshots (skips ingest/resolve)
 	cd pipeline && DATABASE_URL="$${DATABASE_URL:-$(SEED_DATABASE_URL)}" uv run --with polars --with psycopg2-binary python src/load_postgres.py

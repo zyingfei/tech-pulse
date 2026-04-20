@@ -33,6 +33,7 @@ SERVICES=(
   "graph-adjacency|:services:graph-adjacency:bootJar|services/graph-adjacency"
   "insight|:services:insight:bootJar|services/insight"
   "streaming-signal|:services:streaming-signal:bootJar|services/streaming-signal"
+  "admin-service|:services:admin-service:bootJar|services/admin-service"
 )
 
 IMAGE_TAG_SUFFIX="${JAVA_K3S_IMAGE_TAG:-test-env}"

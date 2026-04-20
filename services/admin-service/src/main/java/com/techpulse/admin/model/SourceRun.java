@@ -2,6 +2,8 @@ package com.techpulse.admin.model;
 
 import jakarta.persistence.*;
 import java.time.OffsetDateTime;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "source_run")
@@ -26,6 +28,15 @@ public class SourceRun {
     private OffsetDateTime startedAt;
     private OffsetDateTime completedAt;
 
+    // Pipeline control plane columns (V2 migration)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private PipelineRunSpec runSpec;
+
+    private String specHash;
+    private String preset;
+    private String jobName;
+
     public SourceRun() {}
 
     private SourceRun(Builder builder) {
@@ -35,6 +46,10 @@ public class SourceRun {
         this.status = builder.status;
         this.startedAt = builder.startedAt;
         this.completedAt = builder.completedAt;
+        this.runSpec = builder.runSpec;
+        this.specHash = builder.specHash;
+        this.preset = builder.preset;
+        this.jobName = builder.jobName;
     }
 
     public static Builder builder() {
@@ -93,6 +108,38 @@ public class SourceRun {
         this.completedAt = completedAt;
     }
 
+    public PipelineRunSpec getRunSpec() {
+        return runSpec;
+    }
+
+    public void setRunSpec(PipelineRunSpec runSpec) {
+        this.runSpec = runSpec;
+    }
+
+    public String getSpecHash() {
+        return specHash;
+    }
+
+    public void setSpecHash(String specHash) {
+        this.specHash = specHash;
+    }
+
+    public String getPreset() {
+        return preset;
+    }
+
+    public void setPreset(String preset) {
+        this.preset = preset;
+    }
+
+    public String getJobName() {
+        return jobName;
+    }
+
+    public void setJobName(String jobName) {
+        this.jobName = jobName;
+    }
+
     public static final class Builder {
         private String source;
         private String ingestionVersion;
@@ -100,6 +147,10 @@ public class SourceRun {
         private SourceRunStatus status;
         private OffsetDateTime startedAt;
         private OffsetDateTime completedAt;
+        private PipelineRunSpec runSpec;
+        private String specHash;
+        private String preset;
+        private String jobName;
 
         public Builder source(String source) {
             this.source = source;
@@ -128,6 +179,26 @@ public class SourceRun {
 
         public Builder completedAt(OffsetDateTime completedAt) {
             this.completedAt = completedAt;
+            return this;
+        }
+
+        public Builder runSpec(PipelineRunSpec runSpec) {
+            this.runSpec = runSpec;
+            return this;
+        }
+
+        public Builder specHash(String specHash) {
+            this.specHash = specHash;
+            return this;
+        }
+
+        public Builder preset(String preset) {
+            this.preset = preset;
+            return this;
+        }
+
+        public Builder jobName(String jobName) {
+            this.jobName = jobName;
             return this;
         }
 
