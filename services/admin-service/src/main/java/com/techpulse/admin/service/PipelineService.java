@@ -165,7 +165,7 @@ public class PipelineService {
             case RUNNING -> SourceRunStatus.RUNNING;
             case SUCCEEDED -> SourceRunStatus.COMPLETED;
             case FAILED -> SourceRunStatus.FAILED;
-            case UNKNOWN -> SourceRunStatus.RUNNING;
+            case UNKNOWN -> SourceRunStatus.FAILED; // job no longer exists (deleted or TTL expired)
         };
     }
 }
