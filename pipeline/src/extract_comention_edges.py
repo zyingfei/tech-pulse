@@ -125,21 +125,33 @@ def _extract_entity_lists(
             .agg(pl.col("entity_id").unique())
         )
 
-    # 3. CI phrases: regex extract_all (small pattern set)
-    if phrase_pat and len(phrase_eid_df) > 0:
-        per_row_frames.append(
-            df_indexed
-            .select([
-                pl.col("_row"),
-                pl.col("title").fill_null("").str.extract_all(phrase_pat).alias("matches"),
-            ])
-            .explode("matches")
-            .filter(pl.col("matches").is_not_null())
-            .with_columns(pl.col("matches").str.to_lowercase().alias("name_lower"))
-            .join(phrase_eid_df, on="name_lower", how="inner")
-            .group_by("_row")
-            .agg(pl.col("entity_id").unique())
-        )
+    # 3. CI phrases: batched regex extract_all.
+    # The Rust regex engine has a 10 MB compiled DFA limit; a large alternation
+    # can exceed it. Chunk the phrase list so each individual regex compiles cleanly.
+    _PHRASE_BATCH = 1500
+    if len(phrase_eid_df) > 0:
+        phrase_names = phrase_eid_df["name_lower"].to_list()
+        for i in range(0, len(phrase_names), _PHRASE_BATCH):
+            batch = phrase_names[i : i + _PHRASE_BATCH]
+            batch_pat = (
+                r"(?i)\b("
+                + "|".join(re.escape(n) for n in sorted(batch, key=len, reverse=True))
+                + r")\b"
+            )
+            batch_eid = phrase_eid_df.filter(pl.col("name_lower").is_in(batch))
+            per_row_frames.append(
+                df_indexed
+                .select([
+                    pl.col("_row"),
+                    pl.col("title").fill_null("").str.extract_all(batch_pat).alias("matches"),
+                ])
+                .explode("matches")
+                .filter(pl.col("matches").is_not_null())
+                .with_columns(pl.col("matches").str.to_lowercase().alias("name_lower"))
+                .join(batch_eid, on="name_lower", how="inner")
+                .group_by("_row")
+                .agg(pl.col("entity_id").unique())
+            )
 
     if not per_row_frames:
         return df.with_columns(pl.lit(None).cast(pl.List(pl.Utf8)).alias("entities"))
