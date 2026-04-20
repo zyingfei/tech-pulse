@@ -11,6 +11,11 @@ type Query {
   discoverTechnologies(input: DiscoverInput): DiscoveryResult
   getTrendSeries(entityId: ID!, window: TrendWindowInput!): TrendSeriesResult
   getRelatedTechnologies(entityId: ID!, first: Int = 10): RelatedTechResult
+  """
+  Side-by-side comparison of 2-3 technologies (PRD US-2).
+  Composes BatchGetEntities + BatchGetTrendSummary + BatchGetGraphSummary.
+  """
+  compareTechnologies(ids: [ID!]!): CompareTechnologiesResult
 }
 
 """
@@ -25,6 +30,16 @@ type SchemaVersion {
 type TechnologySearchResult {
   items: [TechnologyHit!]!
   totalCount: Int!
+  schemaVersion: SchemaVersion
+}
+
+"""
+Result of compareTechnologies. Order of `items` matches the order of input ids,
+with missing entities omitted (and reported in `missingIds`).
+"""
+type CompareTechnologiesResult {
+  items: [Technology!]!
+  missingIds: [ID!]!
   schemaVersion: SchemaVersion
 }
 
