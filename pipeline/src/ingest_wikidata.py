@@ -30,13 +30,41 @@ WHERE {
     ?item wdt:P31/wdt:P279* wd:Q183046 . # Software Framework
     BIND("framework" AS ?typeLabel)
   } UNION {
-    ?item wdt:P31/wdt:P279* wd:Q8513 . # Database
+    ?item wdt:P31/wdt:P279* wd:Q8513 . # Database management system
     BIND("database" AS ?typeLabel)
+  } UNION {
+    ?item wdt:P31/wdt:P279* wd:Q28539 . # Web server
+    BIND("infrastructure" AS ?typeLabel)
+  } UNION {
+    ?item wdt:P31/wdt:P279* wd:Q1366112 . # Build automation software
+    BIND("devops" AS ?typeLabel)
+  } UNION {
+    ?item wdt:P31/wdt:P279* wd:Q19846764 . # Monitoring software
+    BIND("monitoring" AS ?typeLabel)
+  } UNION {
+    ?item wdt:P31/wdt:P279* wd:Q1071517 . # Version control software
+    BIND("devops" AS ?typeLabel)
+  } UNION {
+    ?item wdt:P31/wdt:P279* wd:Q862889 . # Search engine software
+    BIND("search" AS ?typeLabel)
+  } UNION {
+    ?item wdt:P31/wdt:P279* wd:Q17053950 . # Platform software (Docker, etc.)
+    BIND("infrastructure" AS ?typeLabel)
+  } UNION {
+    ?item wdt:P31/wdt:P279* wd:Q506883 . # Package manager
+    BIND("devops" AS ?typeLabel)
+  } UNION {
+    ?item wdt:P31/wdt:P279* wd:Q15543073 . # Configuration management software
+    BIND("devops" AS ?typeLabel)
+  } UNION {
+    ?item wdt:P31/wdt:P279* wd:Q7397 . # Generic software — filtered to tech-relevant by requiring P18 image or P856 website or P1324 source code repository
+    FILTER EXISTS { ?item wdt:P1324 [] }  # Must have a source code repository
+    BIND("software" AS ?typeLabel)
   }
-  
+
   # Get labels and descriptions
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
-  
+
   # Get aliases
   OPTIONAL { ?item skos:altLabel ?alias . FILTER(LANG(?alias) = "en") }
 }

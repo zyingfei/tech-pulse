@@ -70,9 +70,13 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
         CatalogSearchResult result =
                 catalogRepository.searchEntities(request.getQuery(), limit, offset);
 
+        String normalizedQuery = request.getQuery().trim().toLowerCase();
         List<SearchHit> hits =
                 result.entities().stream()
-                        .map(e -> SearchHit.newBuilder().setEntity(e).build())
+                        .map(e -> SearchHit.newBuilder()
+                                .setEntity(e)
+                                .setLexicalScore(computeLexicalScore(e, normalizedQuery))
+                                .build())
                         .toList();
 
         responseObserver.onNext(
@@ -119,6 +123,26 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
                         .addAllNeighbors(semanticNeighbors)
                         .build());
         responseObserver.onCompleted();
+    }
+
+    /** Score: 1.0 exact name/id, 0.9 exact alias, 0.75 prefix, 0.5 substring, 0.0 empty query. */
+    private static float computeLexicalScore(Entity entity, String query) {
+        if (query.isEmpty()) return 0.0f;
+        String name = entity.getCanonicalName().toLowerCase();
+        String id = entity.getId().toLowerCase();
+        if (name.equals(query) || id.equals(query)) return 1.0f;
+        for (String alias : entity.getAliasesList()) {
+            if (alias.toLowerCase().equals(query)) return 0.9f;
+        }
+        if (name.startsWith(query) || id.startsWith(query)) return 0.75f;
+        for (String alias : entity.getAliasesList()) {
+            if (alias.toLowerCase().startsWith(query)) return 0.7f;
+        }
+        if (name.contains(query) || id.contains(query)) return 0.5f;
+        for (String alias : entity.getAliasesList()) {
+            if (alias.toLowerCase().contains(query)) return 0.4f;
+        }
+        return 0.3f;
     }
 
     private static int semanticNeighborScore(Entity candidate, String targetCategory) {

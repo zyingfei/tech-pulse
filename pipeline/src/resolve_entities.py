@@ -777,7 +777,7 @@ def build_cluster_payloads(
         description = choose_cluster_description(cluster_records)
         first_seen = choose_cluster_first_seen(cluster_records)
         popularity_score = sum(float(record.get("popularity_score") or 0.0) for record in cluster_records)
-        entity_id = stable_entity_id(snapshot_version, source_records)
+        entity_id = stable_entity_id(snapshot_version, source_records, canonical_name)
         match_support_count = sum(
             1
             for audit_row in audit_rows
@@ -966,8 +966,63 @@ def collect_cluster_aliases(cluster_records: list[dict[str, object]], canonical_
     return aliases
 
 
-def stable_entity_id(snapshot_version: str, source_records: list[str]) -> str:
-    """Build a deterministic entity UUID from a snapshot and cluster members."""
+# Canonical name → slug ID for entities that are seeded in entity-catalog migrations.
+# These ensure the pipeline reuses the same slug IDs rather than generating new uuid5s,
+# which would create duplicate rows in the technology table.
+SEEDED_ENTITY_IDS: dict[str, str] = {
+    "java": "java",
+    "python": "python",
+    "postgresql": "postgresql",
+    "postgres": "postgresql",
+    "redis": "redis",
+    "kubernetes": "kubernetes",
+    "k8s": "kubernetes",
+    "react": "react",
+    "apache-kafka": "kafka",
+    "kafka": "kafka",
+    "terraform": "terraform",
+    "spring-boot": "spring-boot",
+    "apache-airflow": "airflow",
+    "airflow": "airflow",
+    # Additional well-known entities with stable IDs
+    "docker": "docker",
+    "nginx": "nginx",
+    "go": "go",
+    "rust": "rust",
+    "typescript": "typescript",
+    "javascript": "javascript",
+    "node-js": "nodejs",
+    "nodejs": "nodejs",
+    "elasticsearch": "elasticsearch",
+    "git": "git",
+    "ansible": "ansible",
+    "helm": "helm",
+    "prometheus": "prometheus",
+    "grafana": "grafana",
+    "mongodb": "mongodb",
+    "mysql": "mysql",
+    "sqlite": "sqlite",
+    "vue": "vue",
+    "angular": "angular",
+    "next-js": "nextjs",
+    "nextjs": "nextjs",
+    "flask": "flask",
+    "django": "django",
+    "fastapi": "fastapi",
+    "pytorch": "pytorch",
+    "tensorflow": "tensorflow",
+    "linux": "linux",
+}
+
+
+def stable_entity_id(snapshot_version: str, source_records: list[str], canonical_name: str = "") -> str:
+    """Build a deterministic entity UUID from a snapshot and cluster members.
+
+    If the canonical_name matches a seeded entity, return the pre-assigned slug ID
+    so the pipeline reuses the same row as the entity-catalog seed migration.
+    """
+    if canonical_name and canonical_name in SEEDED_ENTITY_IDS:
+        return SEEDED_ENTITY_IDS[canonical_name]
     seed = f"{snapshot_version}::{'|'.join(sorted(source_records))}"
     return str(uuid.uuid5(uuid.NAMESPACE_URL, seed))
 
