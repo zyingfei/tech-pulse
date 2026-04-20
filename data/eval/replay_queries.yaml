@@ -1,0 +1,50 @@
+# Replay queries for offline evaluation.
+#
+# Each entry defines a simulated query that the evaluation harness
+# can use to measure ranking quality across surfaces.
+#
+# Fields:
+#   surface    — which ranking surface to evaluate
+#   query      — simulated search query (empty for trending/discover)
+#   seed_ids   — optional seed entity IDs for related-entity scenarios
+#   expected   — optional list of entity IDs that should appear in top-K
+#                (for known-good sanity checks, not hard requirements)
+
+# Trending surface: no query, pure signal-driven ranking
+- surface: trending_now
+  query: ""
+  seed_ids: []
+  expected: []
+
+# Discover surface: broad exploration
+- surface: discover
+  query: ""
+  seed_ids: []
+  expected: []
+
+# Search-like queries: specific technology areas
+- surface: default
+  query: "machine learning frameworks"
+  seed_ids: []
+  expected: []
+
+- surface: default
+  query: "container orchestration"
+  seed_ids: []
+  expected: []
+
+- surface: default
+  query: "database engines"
+  seed_ids: []
+  expected: []
+
+# Related-entity queries: given a seed, find related technologies
+- surface: default
+  query: ""
+  seed_ids: ["kubernetes"]
+  expected: []
+
+- surface: default
+  query: ""
+  seed_ids: ["pytorch"]
+  expected: []
