@@ -18,6 +18,9 @@ servers:
   - url: /internal/admin
     description: Internal Admin Base URL
 
+security:
+  - internalBearerAuth: []
+
 tags:
   - name: Pipeline
     description: Source run and artifact tracking
@@ -31,6 +34,7 @@ tags:
 paths:
   /source-runs:
     post:
+      operationId: registerSourceRun
       tags: [Pipeline]
       summary: Register a new source pipeline run
       requestBody:
@@ -47,8 +51,28 @@ paths:
               schema:
                 $ref: '#/components/schemas/SourceRunResponse'
 
+  /source-runs/{sourceRunId}:
+    get:
+      operationId: getSourceRun
+      tags: [Pipeline]
+      summary: Get details of a specific source run
+      parameters:
+        - name: sourceRunId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceRunResponse'
+
   /source-runs/{sourceRunId}/artifacts:
     get:
+      operationId: listSourceRunArtifacts
       tags: [Pipeline]
       summary: List artifacts produced by a specific source run
       parameters:
@@ -69,6 +93,7 @@ paths:
 
   /artifacts:
     post:
+      operationId: registerArtifact
       tags: [Pipeline]
       summary: Register a new data artifact
       requestBody:
@@ -80,9 +105,17 @@ paths:
       responses:
         '201':
           description: Registered
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  artifactId:
+                    type: string
 
   /entity-snapshots:
     post:
+      operationId: createEntitySnapshot
       tags: [Governance]
       summary: Publish a new canonical entity snapshot from a source run
       requestBody:
@@ -106,6 +139,7 @@ paths:
 
   /entity-snapshots/active:
     get:
+      operationId: getActiveEntitySnapshot
       tags: [Governance]
       summary: Get the current active entity snapshot version
       responses:
@@ -118,6 +152,7 @@ paths:
 
   /feature-snapshots:
     post:
+      operationId: createFeatureSnapshot
       tags: [Governance]
       summary: Publish a new feature snapshot
       requestBody:
@@ -134,9 +169,26 @@ paths:
       responses:
         '201':
           description: Published
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  snapshotVersion:
+                    type: string
+
+  /feature-snapshots/active:
+    get:
+      operationId: getActiveFeatureSnapshot
+      tags: [Governance]
+      summary: Get current active feature snapshot
+      responses:
+        '200':
+          description: OK
 
   /search-index-builds:
     post:
+      operationId: triggerReindex
       tags: [Orchestration]
       summary: Trigger a search index rebuild
       requestBody:
@@ -161,6 +213,7 @@ paths:
 
   /search-index-builds/{buildId}/promote:
     post:
+      operationId: promoteSearchIndex
       tags: [Orchestration]
       summary: Promote a build to active search index
       parameters:
@@ -175,6 +228,7 @@ paths:
 
   /models:
     post:
+      operationId: registerModel
       tags: [Governance]
       summary: Register a new model artifact
       requestBody:
@@ -186,9 +240,26 @@ paths:
       responses:
         '201':
           description: Registered
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  modelId:
+                    type: string
+
+  /models/active:
+    get:
+      operationId: getActiveModel
+      tags: [Governance]
+      summary: Get the current active model
+      responses:
+        '200':
+          description: OK
 
   /models/{modelId}/promote:
     post:
+      operationId: promoteModel
       tags: [Governance]
       summary: Promote model to production
       parameters:
@@ -203,6 +274,7 @@ paths:
 
   /models/{modelId}/rollback:
     post:
+      operationId: rollbackModel
       tags: [Governance]
       summary: Roll back to previous model version
       parameters:
@@ -217,6 +289,7 @@ paths:
 
   /ranking-policies:
     post:
+      operationId: createRankingPolicy
       tags: [Governance]
       summary: Publish a new ranking policy
       requestBody:
@@ -228,9 +301,26 @@ paths:
       responses:
         '201':
           description: Published
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  policyId:
+                    type: string
+
+  /ranking-policies/active:
+    get:
+      operationId: getActiveRankingPolicy
+      tags: [Governance]
+      summary: Get the current active ranking policy
+      responses:
+        '200':
+          description: OK
 
   /ranking-policies/{policyId}/activate:
     post:
+      operationId: activateRankingPolicy
       tags: [Governance]
       summary: Activate a ranking policy globally
       parameters:
@@ -245,6 +335,7 @@ paths:
 
   /pipelines/{pipelineName}/runs:
     post:
+      operationId: runPipeline
       tags: [Orchestration]
       summary: Trigger a named pipeline run
       parameters:
@@ -266,6 +357,7 @@ paths:
 
   /pipelines/runs/{runId}:
     get:
+      operationId: getPipelineRunStatus
       tags: [Orchestration]
       summary: Get pipeline run status
       parameters:
@@ -284,6 +376,7 @@ paths:
 
   /backfills:
     post:
+      operationId: triggerBackfill
       tags: [Orchestration]
       summary: Trigger a historical data backfill
       requestBody:
@@ -295,9 +388,17 @@ paths:
       responses:
         '202':
           description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  backfillId:
+                    type: string
 
   /taxonomy-terms:
     get:
+      operationId: listTaxonomyTerms
       tags: [Registry]
       summary: List all taxonomy terms
       responses:
@@ -310,6 +411,7 @@ paths:
                 items:
                   $ref: '#/components/schemas/TaxonomyTerm'
     post:
+      operationId: createTaxonomyTerm
       tags: [Registry]
       summary: Create or update a taxonomy term
       requestBody:
@@ -321,9 +423,17 @@ paths:
       responses:
         '201':
           description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  termKey:
+                    type: string
 
   /runtime-configs:
     post:
+      operationId: publishRuntimeConfig
       tags: [Registry]
       summary: Publish new runtime configuration
       requestBody:
@@ -336,9 +446,26 @@ paths:
       responses:
         '201':
           description: Published
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  configVersion:
+                    type: string
+
+  /runtime-configs/active:
+    get:
+      operationId: getActiveRuntimeConfig
+      tags: [Registry]
+      summary: Get current active runtime configuration
+      responses:
+        '200':
+          description: OK
 
   /quality-gates/validate:
     post:
+      operationId: runQualityGate
       tags: [Orchestration]
       summary: Run quality gate validation for a given snapshot
       requestBody:
@@ -361,6 +488,12 @@ paths:
                 $ref: '#/components/schemas/QualityGateResult'
 
 components:
+  securitySchemes:
+    internalBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
   schemas:
     SourceRunRequest:
       type: object
@@ -386,17 +519,26 @@ components:
         status:
           type: string
           enum: [REGISTERED, RUNNING, COMPLETED, FAILED]
+        startedAt:
+          type: string
+          format: date-time
+        source:
+          type: string
 
     Artifact:
       type: object
-      required: [sourceRunId, layer, uri, format]
+      required: [sourceRunId, layer, source, uri, format, ingestionVersion]
       properties:
+        artifactId:
+          type: string
         sourceRunId:
           type: string
         layer:
           type: string
-          enum: [raw, bronze, silver, gold]
+          enum: [raw, curated, serving]
         source:
+          type: string
+        sourceUri:
           type: string
         uri:
           type: string
@@ -407,6 +549,11 @@ components:
           type: integer
         checksum:
           type: string
+        ingestionVersion:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
 
     SnapshotResponse:
       type: object
