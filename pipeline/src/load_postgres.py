@@ -181,6 +181,20 @@ def load_entities_and_aliases(conn, snapshot_path: Path, alias_path: Path) -> No
         ]
     ).to_dicts()
 
+    # Dedup by canonical name — entity resolution can produce multiple clusters
+    # with the same display_name from different source combinations (e.g.
+    # Wikidata "Swift" + GitHub "Swift" end up as separate clusters if Splink
+    # blocking doesn't link them across sources). Keep the highest-popularity cluster.
+    name_to_row: dict[str, dict] = {}
+    for r in tech_records:
+        key = r["name"].strip().lower()
+        if key not in name_to_row or r["popularity_score"] > name_to_row[key]["popularity_score"]:
+            name_to_row[key] = r
+    before_name_dedup = len(tech_records)
+    tech_records = list(name_to_row.values())
+    if len(tech_records) < before_name_dedup:
+        print(f"[load] deduped by name: {before_name_dedup} → {len(tech_records)} entities")
+
     max_pop = max((r["popularity_score"] for r in tech_records), default=1.0)
     log_max = math.log1p(max_pop)
 

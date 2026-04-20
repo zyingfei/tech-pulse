@@ -69,7 +69,25 @@ public class TrendingNowDatafetcher {
         SearchEntitiesResponse searchResponse =
                 getCatalogStub().searchEntities(searchBuilder.build());
 
-        List<SearchHit> candidates = searchResponse.getResultsList();
+        // Dedup by canonical name — entity resolution may produce multiple UUIDs for
+        // the same canonical name. Keep the highest quality_score cluster per name.
+        List<SearchHit> candidates =
+                searchResponse.getResultsList().stream()
+                        .collect(
+                                Collectors.toMap(
+                                        hit ->
+                                                hit.getEntity()
+                                                        .getCanonicalName()
+                                                        .toLowerCase(java.util.Locale.ROOT),
+                                        Function.identity(),
+                                        (a, b) ->
+                                                a.getEntity().getQualityScore()
+                                                                >= b.getEntity().getQualityScore()
+                                                        ? a
+                                                        : b))
+                        .values()
+                        .stream()
+                        .toList();
 
         // 2. Apply category filter if provided (match against category_ref.key or deprecated
         // category).
