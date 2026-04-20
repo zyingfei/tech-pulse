@@ -14,6 +14,7 @@ import com.techpulse.proto.trend.TrendServiceGrpc;
 import com.techpulse.proto.trend.TrendSummary;
 import io.grpc.stub.StreamObserver;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -154,12 +155,14 @@ public class TrendServiceImpl extends TrendServiceGrpc.TrendServiceImplBase {
                                 "start",
                                 request.hasStartAt()
                                         ? new Timestamp(request.getStartAt().getSeconds() * 1000L)
-                                        : null)
+                                        : null,
+                                Types.TIMESTAMP)
                         .addValue(
                                 "end",
                                 request.hasEndAt()
                                         ? new Timestamp(request.getEndAt().getSeconds() * 1000L)
-                                        : null);
+                                        : null,
+                                Types.TIMESTAMP);
 
         String sql =
                 """
