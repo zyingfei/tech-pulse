@@ -79,10 +79,13 @@ def compute_hn_signals(
         print("[signals] unexpected schema in discussion_signals.parquet — skipping")
         return {}
 
-    # Truncate timestamp to week (Monday)
-    df = df.with_columns(
-        pl.col("timestamp").dt.truncate("1w").alias("week")
-    )
+    # Truncate timestamp to week (Monday).
+    # timestamp may be stored as i64 (Unix epoch seconds) or as a datetime —
+    # cast to datetime first to handle both.
+    ts_col = pl.col("timestamp")
+    if df.schema["timestamp"] in (pl.Int64, pl.Int32, pl.UInt32, pl.UInt64):
+        ts_col = pl.from_epoch(ts_col, time_unit="s")
+    df = df.with_columns(ts_col.dt.truncate("1w").alias("week"))
 
     counts: dict[tuple[str, str], float] = defaultdict(float)
     for row in df.iter_rows(named=True):
@@ -111,9 +114,10 @@ def compute_gh_signals(
         print("[signals] unexpected schema in gh_archive_events.parquet — skipping")
         return {}
 
-    df = df.with_columns(
-        pl.col("timestamp").dt.truncate("1w").alias("week")
-    )
+    ts_col = pl.col("timestamp")
+    if df.schema["timestamp"] in (pl.Int64, pl.Int32, pl.UInt32, pl.UInt64):
+        ts_col = pl.from_epoch(ts_col, time_unit="s")
+    df = df.with_columns(ts_col.dt.truncate("1w").alias("week"))
 
     counts: dict[tuple[str, str], float] = defaultdict(float)
     for row in df.iter_rows(named=True):
