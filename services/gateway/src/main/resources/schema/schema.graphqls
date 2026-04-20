@@ -5,6 +5,29 @@
 """ISO-8601 date-time string (e.g. 2026-04-19T13:00:00Z)"""
 scalar DateTime
 
+type Mutation {
+  """
+  Record a user behavior event (search, click, view) for feedback loop.
+  Fire-and-forget from client — always returns accepted.
+  """
+  recordAnalyticsEvent(input: AnalyticsEventInput!): AnalyticsEventResult!
+}
+
+input AnalyticsEventInput {
+  visitorId: String!
+  sessionId: String!
+  eventType: String!  # "search" | "click" | "view"
+  entityId: String
+  query: String
+  position: Int
+  occurredAt: String!
+}
+
+type AnalyticsEventResult {
+  eventId: String!
+  status: String!
+}
+
 type Query {
   healthCheck: String
   searchTechnologies(query: String!, limit: Int = 10): TechnologySearchResult
