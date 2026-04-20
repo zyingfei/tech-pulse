@@ -3,12 +3,15 @@
 
 Idempotency
 -----------
-By default this script compares the row count of entity_snapshot.parquet
-against the number of rows in the technology table.  If they match, loading
-is skipped and the script exits 0 immediately.
+Entity + alias loading is skipped when the technology table row count already
+matches the parquet row count (cheap O(1) check).  Pass --force to reload
+entities unconditionally.
 
-Pass --force to reload unconditionally (useful when schema changes or parquet
-column contents change without an entity-count difference).
+Edge loading (tech_adjacency) is ALWAYS performed regardless of entity-count
+idempotency.  Edge parquets are produced by a separate pipeline stage and can
+change without altering the entity count (e.g. new co-mention edges, updated
+weights).  The edge upsert is idempotent (ON CONFLICT DO UPDATE), so running
+it on every load is safe and cheap.
 
 Environment variables
 ---------------------
@@ -71,7 +74,10 @@ def postgres_entity_count(conn) -> int:
 
 
 def is_current(conn, snapshot_path: Path) -> bool:
-    """Return True if the Postgres entity count matches the parquet row count."""
+    """Return True if the Postgres entity count matches the parquet row count.
+
+    Only gates entity+alias loading; edge loading runs regardless.
+    """
     try:
         parquet_count = pl.scan_parquet(snapshot_path).select(pl.len()).collect()[0, 0]
     except Exception:
@@ -142,7 +148,7 @@ def load_edges(conn, edges_dir: Path) -> None:
     print(f"[load] ✅ edges loaded into tech_adjacency")
 
 
-def load_data(conn, snapshot_path: Path, alias_path: Path) -> None:
+def load_entities_and_aliases(conn, snapshot_path: Path, alias_path: Path) -> None:
     """Upsert canonical entities and their aliases into Postgres."""
     print(f"[load] reading entities from {snapshot_path}")
     df_tech = pl.read_parquet(snapshot_path)
@@ -198,10 +204,6 @@ def load_data(conn, snapshot_path: Path, alias_path: Path) -> None:
         )
         conn.commit()
 
-    # Load edges after entities (so foreign keys are satisfied)
-    edges_dir = DATA_DIR / "edges"
-    load_edges(conn, edges_dir)
-
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Load TechPulse entity snapshot into Postgres")
@@ -233,10 +235,13 @@ def main(argv: list[str] | None = None) -> int:
         conn = psycopg2.connect(args.db_url)
         load_schema(conn)
 
-        if not args.force and is_current(conn, snapshot_path):
-            return 0
+        # Entities + aliases: skip if count matches (unless --force).
+        if args.force or not is_current(conn, snapshot_path):
+            load_entities_and_aliases(conn, snapshot_path, alias_path)
 
-        load_data(conn, snapshot_path, alias_path)
+        # Edges: ALWAYS upsert — edge parquets change independently of entity count.
+        load_edges(conn, DATA_DIR / "edges")
+
         print("[load] complete.")
         return 0
 
