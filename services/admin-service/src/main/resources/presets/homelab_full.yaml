@@ -18,7 +18,7 @@ sources:
     maxEvents: 200000
   github_hf:
     enabled: true
-    maxRows: 2000000
+    maxRows: 1000000
   hn_hf:
     enabled: true
     maxRows: 1000000
