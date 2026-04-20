@@ -1,5 +1,5 @@
 import { ensureVisitorId, touchSessionId } from './cookies';
-import { recordAnalyticsEvent } from './graphql';
+import { analyticsQueue } from './analyticsQueue';
 
 export type AnalyticsEvent =
   | {
@@ -24,6 +24,12 @@ export type AnalyticsEvent =
       source: 'live' | 'mock';
     };
 
+function buildPayload(event: AnalyticsEvent): Record<string, unknown> {
+  if (event.type === 'search') return { resultCount: event.resultCount };
+  if (event.type === 'click' || event.type === 'view') return { entityName: event.entityName };
+  return {};
+}
+
 export function trackAnalytics(event: AnalyticsEvent): void {
   const visitorId = ensureVisitorId();
   const sessionId = touchSessionId();
@@ -31,8 +37,7 @@ export function trackAnalytics(event: AnalyticsEvent): void {
 
   console.info('[tp analytics]', { ...event, visitorId, sessionId, timestamp });
 
-  // Fire-and-forget to backend — ignore errors
-  recordAnalyticsEvent({
+  analyticsQueue.enqueue({
     input: {
       visitorId,
       sessionId,
@@ -41,7 +46,8 @@ export function trackAnalytics(event: AnalyticsEvent): void {
       query: 'query' in event ? event.query : '',
       position: 'position' in event ? event.position : 0,
       occurredAt: timestamp,
+      source: event.source,
+      payloadJson: JSON.stringify(buildPayload(event)),
     },
   });
 }
-
