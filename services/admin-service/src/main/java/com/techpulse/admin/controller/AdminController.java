@@ -136,4 +136,12 @@ public class AdminController {
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
+
+    @GetMapping("/pipeline/runs/{id}/logs")
+    public ResponseEntity<Map<String, String>> getPipelineRunLogs(
+            @PathVariable String id,
+            @RequestParam(defaultValue = "200") int tail) {
+        String logs = pipelineService.getLogs(id, tail);
+        return ResponseEntity.ok(Map.of("logs", logs));
+    }
 }
