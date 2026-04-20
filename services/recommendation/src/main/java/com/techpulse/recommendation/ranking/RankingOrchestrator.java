@@ -12,22 +12,27 @@ import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /**
- * Deterministic heuristic ranker: scores candidates via a weighted linear combination of feature
- * values, using weights from the active {@link RankingPolicyRecord}.
+ * Orchestrates the ranking pipeline: load features → resolve policy → score → sort → build protos.
+ *
+ * <p>Uses {@link Scorer} interface (currently {@link LinearScorer}) with per-feature confidence
+ * gating: contribution = value × weight × confidence.
  *
  * <p>ONNX/learned ranking is explicitly deferred to M5.
  */
 @Component
-public class HeuristicRanker {
+public class RankingOrchestrator {
 
     private final RankingPolicyQueryService policyQueryService;
     private final TechFeatureQueryService featureQueryService;
+    private final Scorer scorer;
 
-    public HeuristicRanker(
+    public RankingOrchestrator(
             RankingPolicyQueryService policyQueryService,
-            TechFeatureQueryService featureQueryService) {
+            TechFeatureQueryService featureQueryService,
+            Scorer scorer) {
         this.policyQueryService = policyQueryService;
         this.featureQueryService = featureQueryService;
+        this.scorer = scorer;
     }
 
     /**
@@ -37,52 +42,46 @@ public class HeuristicRanker {
      * @param limit maximum number of recommendations to return
      * @param debug when true, populates {@code feature_values} on each recommendation
      * @param sessionId session identifier for session-aware Redis signals (may be empty)
+     * @param surface surface identifier for policy/snapshot resolution (may be null)
      * @return ranked list, best first
      */
-    public RankResult rank(List<String> entityIds, int limit, boolean debug, String sessionId) {
+    public RankResult rank(
+            List<String> entityIds, int limit, boolean debug, String sessionId, String surface) {
         if (entityIds.isEmpty()) {
             return new RankResult(List.of(), "none", "none");
         }
 
         RankingPolicyRecord policy =
                 policyQueryService
-                        .findActivePolicy()
+                        .findPolicyForSurface(surface)
                         .orElseThrow(
                                 () -> new IllegalStateException("No active ranking policy found"));
 
-        Map<String, Map<String, Double>> featuresByEntity =
-                featureQueryService.loadFeatures(entityIds, sessionId);
+        Map<String, Map<String, FeatureEntry>> featuresByEntity =
+                featureQueryService.loadFeaturesWithConfidence(entityIds, sessionId, surface);
 
-        List<ScoredCandidate> scored = new ArrayList<>(entityIds.size());
-        for (String entityId : entityIds) {
-            Map<String, Double> features = featuresByEntity.getOrDefault(entityId, Map.of());
-            double score = computeScore(features, policy.weights());
-            scored.add(new ScoredCandidate(entityId, score, features));
-        }
+        List<Scorer.ScoredCandidate> scored =
+                scorer.score(entityIds, featuresByEntity, policy.weights());
 
-        scored.sort(Comparator.comparingDouble(ScoredCandidate::score).reversed());
+        scored.sort(Comparator.comparingDouble(Scorer.ScoredCandidate::score).reversed());
 
         int effectiveLimit = limit <= 0 ? scored.size() : Math.min(limit, scored.size());
         List<Recommendation> recommendations = new ArrayList<>(effectiveLimit);
         for (int i = 0; i < effectiveLimit; i++) {
-            ScoredCandidate candidate = scored.get(i);
+            Scorer.ScoredCandidate candidate = scored.get(i);
             recommendations.add(toProto(candidate, i + 1, policy, debug));
         }
 
         return new RankResult(recommendations, policy.version(), policy.featureSetVersion());
     }
 
-    private double computeScore(Map<String, Double> features, Map<String, Double> weights) {
-        double score = 0.0;
-        for (Map.Entry<String, Double> entry : weights.entrySet()) {
-            double featureValue = features.getOrDefault(entry.getKey(), 0.0);
-            score += featureValue * entry.getValue();
-        }
-        return score;
+    /** Backward-compat overload without surface. */
+    public RankResult rank(List<String> entityIds, int limit, boolean debug, String sessionId) {
+        return rank(entityIds, limit, debug, sessionId, null);
     }
 
     private Recommendation toProto(
-            ScoredCandidate candidate, int rank, RankingPolicyRecord policy, boolean debug) {
+            Scorer.ScoredCandidate candidate, int rank, RankingPolicyRecord policy, boolean debug) {
         Recommendation.Builder builder =
                 Recommendation.newBuilder()
                         .setEntityId(candidate.entityId())
@@ -95,16 +94,17 @@ public class HeuristicRanker {
                         .addReasonRefs(primaryReasonRef(candidate));
 
         if (debug) {
-            for (Map.Entry<String, Double> featureEntry : candidate.features().entrySet()) {
+            for (Map.Entry<String, FeatureEntry> featureEntry : candidate.features().entrySet()) {
                 double weight = policy.weights().getOrDefault(featureEntry.getKey(), 0.0);
-                double contribution = featureEntry.getValue() * weight;
+                FeatureEntry fe = featureEntry.getValue();
+                double contribution = fe.contribution(weight);
                 builder.addFeatureValues(
                         FeatureValue.newBuilder()
                                 .setFeatureRef(
                                         FeatureRef.newBuilder()
                                                 .setKey(featureEntry.getKey())
                                                 .setVersionId(policy.featureSetVersion()))
-                                .setValue((float) featureEntry.getValue().doubleValue())
+                                .setValue((float) fe.value())
                                 .setWeight((float) weight)
                                 .setContribution((float) contribution));
             }
@@ -113,11 +113,11 @@ public class HeuristicRanker {
         return builder.build();
     }
 
-    private ReasonRef primaryReasonRef(ScoredCandidate candidate) {
-        Map<String, Double> f = candidate.features();
-        double breakout = f.getOrDefault("breakout_score", 0.0);
-        double growth = f.getOrDefault("growth_score", 0.0);
-        double momentum = f.getOrDefault("momentum_score", 0.0);
+    private ReasonRef primaryReasonRef(Scorer.ScoredCandidate candidate) {
+        Map<String, FeatureEntry> f = candidate.features();
+        double breakout = featureValue(f, "breakout_score", "breakout_7d", "breakout_90d");
+        double growth = featureValue(f, "growth_score", "growth_7d", "growth_90d");
+        double momentum = featureValue(f, "momentum_score", "momentum_7d", "momentum_90d");
 
         if (breakout >= 0.4) {
             return ReasonRef.newBuilder().setKey("breakout").build();
@@ -131,7 +131,16 @@ public class HeuristicRanker {
         return ReasonRef.newBuilder().setKey("fresh").build();
     }
 
-    private record ScoredCandidate(String entityId, double score, Map<String, Double> features) {}
+    /** Get feature value, trying multiple possible keys (v2 windowed → v1 compat). */
+    private double featureValue(Map<String, FeatureEntry> features, String... keys) {
+        for (String key : keys) {
+            FeatureEntry entry = features.get(key);
+            if (entry != null && entry.value() != 0.0) {
+                return entry.value();
+            }
+        }
+        return 0.0;
+    }
 
     public record RankResult(
             List<Recommendation> recommendations, String policyVersion, String featureSetVersion) {}

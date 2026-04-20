@@ -13,8 +13,8 @@ import com.techpulse.proto.registry.FeatureRef;
 import com.techpulse.proto.registry.PolicyRef;
 import com.techpulse.recommendation.candidate.CandidateContext;
 import com.techpulse.recommendation.candidate.CandidateProvider;
-import com.techpulse.recommendation.ranking.HeuristicRanker;
-import com.techpulse.recommendation.ranking.HeuristicRanker.RankResult;
+import com.techpulse.recommendation.ranking.RankingOrchestrator;
+import com.techpulse.recommendation.ranking.RankingOrchestrator.RankResult;
 import io.grpc.stub.StreamObserver;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -29,10 +29,10 @@ public class RecommendationServiceImpl
         extends RecommendationServiceGrpc.RecommendationServiceImplBase {
 
     private final List<CandidateProvider> candidateProviders;
-    private final HeuristicRanker ranker;
+    private final RankingOrchestrator ranker;
 
     public RecommendationServiceImpl(
-            List<CandidateProvider> candidateProviders, HeuristicRanker ranker) {
+            List<CandidateProvider> candidateProviders, RankingOrchestrator ranker) {
         this.candidateProviders = candidateProviders;
         this.ranker = ranker;
     }
