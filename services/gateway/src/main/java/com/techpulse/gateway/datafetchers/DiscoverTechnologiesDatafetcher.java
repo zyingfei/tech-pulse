@@ -76,9 +76,7 @@ public class DiscoverTechnologiesDatafetcher {
         }
 
         RequestContext context =
-                contextFactory
-                        .create()
-                        .toBuilder()
+                contextFactory.create().toBuilder()
                         .setVisitorId(visitorId)
                         .setSessionId(sessionId)
                         .setDebug(debug)
@@ -96,8 +94,7 @@ public class DiscoverTechnologiesDatafetcher {
                                         .build());
 
         List<Recommendation> recommendations = response.getRecommendationsList();
-        List<String> entityIds =
-                recommendations.stream().map(Recommendation::getEntityId).toList();
+        List<String> entityIds = recommendations.stream().map(Recommendation::getEntityId).toList();
 
         // Hydrate from catalog, trend, and graph services in one batch each.
         Map<String, Entity> entitiesById = new HashMap<>();
@@ -117,8 +114,7 @@ public class DiscoverTechnologiesDatafetcher {
                 entitiesById.put(e.getId(), e);
             }
 
-            TrendServiceGrpc.TrendServiceBlockingStub trend =
-                    grpcClients.getTrendServiceStub();
+            TrendServiceGrpc.TrendServiceBlockingStub trend = grpcClients.getTrendServiceStub();
             BatchGetTrendSummaryResponse trendResp =
                     trend.batchGetTrendSummary(
                             BatchGetTrendSummaryRequest.newBuilder()
@@ -129,8 +125,7 @@ public class DiscoverTechnologiesDatafetcher {
                 trendById.put(ts.getEntityId(), ts);
             }
 
-            GraphServiceGrpc.GraphServiceBlockingStub graph =
-                    grpcClients.getGraphServiceStub();
+            GraphServiceGrpc.GraphServiceBlockingStub graph = grpcClients.getGraphServiceStub();
             BatchGetGraphSummaryResponse graphResp =
                     graph.batchGetGraphSummary(
                             BatchGetGraphSummaryRequest.newBuilder()

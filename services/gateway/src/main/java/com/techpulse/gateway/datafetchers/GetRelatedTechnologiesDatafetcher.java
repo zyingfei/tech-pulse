@@ -35,10 +35,11 @@ public class GetRelatedTechnologiesDatafetcher {
         this.contextFactory = contextFactory;
     }
 
-    @DgsData(parentType = DgsConstants.QUERY_TYPE, field = DgsConstants.QUERY.GetRelatedTechnologies)
+    @DgsData(
+            parentType = DgsConstants.QUERY_TYPE,
+            field = DgsConstants.QUERY.GetRelatedTechnologies)
     public RelatedTechResult getRelatedTechnologies(
-            @InputArgument("entityId") String entityId,
-            @InputArgument("first") Integer first) {
+            @InputArgument("entityId") String entityId, @InputArgument("first") Integer first) {
 
         int limit = (first != null) ? first : 10;
 

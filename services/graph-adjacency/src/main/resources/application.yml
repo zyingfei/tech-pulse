@@ -1,6 +1,11 @@
 spring:
   application:
     name: graph-adjacency
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:5432/${POSTGRES_DB:techpulse}
+    username: ${POSTGRES_USER:techpulse}
+    password: ${POSTGRES_PASSWORD:techpulse}
+    driver-class-name: org.postgresql.Driver
 server:
   port: 8084
 grpc:
