@@ -166,8 +166,8 @@ public class TrendServiceImpl extends TrendServiceGrpc.TrendServiceImplBase {
                 SELECT tm.metric_type, tm.value, tm.timestamp
                 FROM trend_metric tm
                 WHERE tm.tech_id = :entityId
-                  AND (:start IS NULL OR tm.timestamp >= :start::timestamptz)
-                  AND (:end IS NULL OR tm.timestamp <= :end::timestamptz)
+                  AND (CAST(:start AS timestamptz) IS NULL OR tm.timestamp >= CAST(:start AS timestamptz))
+                  AND (CAST(:end AS timestamptz) IS NULL OR tm.timestamp <= CAST(:end AS timestamptz))
                 ORDER BY tm.timestamp ASC
                 """;
 

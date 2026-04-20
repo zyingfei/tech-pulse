@@ -377,6 +377,16 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
         )
     )
 
+    # Stage 3b: compute per-tech weekly mention signals from HN + GH Archive → trend_metric.
+    # Always runs (idempotent via ON CONFLICT DO UPDATE).
+    steps.append(
+        PipelineStep(
+            name="Compute Mention Signals",
+            script="pipeline/src/compute_mention_signals.py",
+            env_overrides={"DATABASE_URL": db_url},
+        )
+    )
+
     # Stage 4: offline feature computation.
     # run_feature_jobs.py skips when the snapshot version already exists.
     steps.append(
