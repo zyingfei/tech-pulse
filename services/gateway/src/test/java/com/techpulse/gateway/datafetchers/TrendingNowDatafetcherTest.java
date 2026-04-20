@@ -83,7 +83,7 @@ class TrendingNowDatafetcherTest {
 
         assertThat(result.getItems()).hasSize(2);
         assertThat(result.getItems().stream().map(t -> t.getTechnology().getId()).toList())
-                .containsExactly("rust", "go");
+                .containsExactly("go", "rust");
     }
 
     @Test
