@@ -478,6 +478,13 @@ h1 {
 .debug-panel { margin-top: 8px; font-size: 12px; }
 .debug-panel table { border-collapse: collapse; width: 100%; }
 .debug-panel td { padding: 2px 8px; border-bottom: 1px solid #eee; }
+.tech-card__category-badge { margin-left: auto; font-size: 11px; padding: 1px 6px; background: rgba(255,255,255,0.1); border-radius: 3px; color: var(--text-muted); }
+.compare-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.compare-pill { display: flex; align-items: center; gap: 4px; padding: 3px 8px; background: rgba(142,240,200,0.12); border-radius: 12px; font-size: 12px; color: var(--text-muted); border: 1px solid rgba(142,240,200,0.28); }
+.compare-pill button { border: none; background: none; cursor: pointer; color: var(--text-soft); font-size: 14px; line-height: 1; }
+.compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.compare-col { padding: 12px; border: 1px solid var(--panel-border); border-radius: 6px; background: rgba(255,255,255,0.04); }
+.compare-col h4 { margin: 0 0 8px; font-family: var(--font-display); }
 
 @media (max-width: 1040px) {
   .hero,

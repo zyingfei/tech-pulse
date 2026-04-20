@@ -22,6 +22,10 @@ query DiscoverTechnologies($input: DiscoverInput!) {
       score
       rank
       reasonCodes
+      explanation {
+        summary
+        bullets
+      }
       debug {
         candidateSources
         featureValues {

@@ -6,11 +6,24 @@ import {
   type DiscoverTechnologiesQuery,
   RecordAnalyticsEventDocument,
   type RecordAnalyticsEventMutationVariables,
+  TrendingNowDocument,
+  type TrendingNowQuery,
+  CompareTechnologiesDocument,
+  type CompareTechnologiesQuery,
+  GetRelatedTechnologiesDocument,
+  type GetRelatedTechnologiesQuery,
+  GetTrendSeriesDocument,
+  type GetTrendSeriesQuery,
 } from '../generated/graphql';
 import { mockSearchTechnologies } from './mockData';
 
 export type DiscoverResult = NonNullable<DiscoverTechnologiesQuery['discoverTechnologies']>;
 export type DiscoveredTech = DiscoverResult['items'][number];
+
+export type TrendingNowResult = NonNullable<TrendingNowQuery['trendingNow']>;
+export type CompareResult = NonNullable<CompareTechnologiesQuery['compareTechnologies']>;
+export type RelatedTechResult = NonNullable<GetRelatedTechnologiesQuery['getRelatedTechnologies']>;
+export type TrendSeriesResult = NonNullable<GetTrendSeriesQuery['getTrendSeries']>;
 
 export type SearchExecution = {
   data: SearchTechnologiesQuery;
@@ -85,5 +98,45 @@ export async function recordAnalyticsEvent(
     await client.request(RecordAnalyticsEventDocument, vars);
   } catch {
     // fire-and-forget — analytics failures must not break the UI
+  }
+}
+
+export async function fetchTrendingNow(category?: string, limit = 10): Promise<TrendingNowResult> {
+  const client = new GraphQLClient(endpoint());
+  const data = await client.request(TrendingNowDocument, { category, limit });
+  return data.trendingNow!;
+}
+
+export async function fetchCompareTechnologies(ids: string[]): Promise<CompareResult> {
+  const client = new GraphQLClient(endpoint());
+  const data = await client.request(CompareTechnologiesDocument, { ids });
+  return data.compareTechnologies!;
+}
+
+export async function fetchRelatedTechnologies(entityId: string, first = 6): Promise<RelatedTechResult | null> {
+  try {
+    const client = new GraphQLClient(endpoint());
+    const data = await client.request(GetRelatedTechnologiesDocument, { entityId, first });
+    return data.getRelatedTechnologies ?? null;
+  } catch {
+    return null; // resolver may not be deployed yet
+  }
+}
+
+export async function fetchTrendSeries(
+  entityId: string,
+  from: string,
+  to: string,
+  granularity = 'day',
+): Promise<TrendSeriesResult | null> {
+  try {
+    const client = new GraphQLClient(endpoint());
+    const data = await client.request(GetTrendSeriesDocument, {
+      entityId,
+      window: { from, to, granularity },
+    });
+    return data.getTrendSeries ?? null;
+  } catch {
+    return null;
   }
 }

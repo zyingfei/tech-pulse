@@ -1,0 +1,6 @@
+query GetTrendSeries($entityId: ID!, $window: TrendWindowInput!) {
+  getTrendSeries(entityId: $entityId, window: $window) {
+    entityId
+    points { ts value metricKey }
+  }
+}

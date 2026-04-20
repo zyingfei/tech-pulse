@@ -1,0 +1,14 @@
+query TrendingNow($category: String, $limit: Int) {
+  trendingNow(category: $category, limit: $limit) {
+    schemaVersion { version activeFeatureSet activeTaxonomyVersion }
+    items {
+      rank
+      technology {
+        id name canonicalName category maturity description qualityScore
+        trendSummary { breakoutScore momentumScore freshnessScore growthScore }
+        graphSummary { relatedCount pagerank }
+      }
+      trendSummary { breakoutScore momentumScore freshnessScore growthScore }
+    }
+  }
+}

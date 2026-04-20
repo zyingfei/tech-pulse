@@ -1,0 +1,9 @@
+query GetRelatedTechnologies($entityId: ID!, $first: Int) {
+  getRelatedTechnologies(entityId: $entityId, first: $first) {
+    items {
+      technology { id name canonicalName category }
+      relationType
+      strength
+    }
+  }
+}
