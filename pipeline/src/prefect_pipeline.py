@@ -127,8 +127,20 @@ def _apply_corpus_profile() -> str | None:
 
 
 def _parquet_is_current(relative_path: str, max_age_hours: float) -> bool:
-    """Return True if the parquet file exists, is non-empty, and younger than max_age_hours."""
+    """Return True if the parquet exists (in workspace or cache), is non-empty, and fresh.
+
+    If found in the persistent cache but missing from the workspace, copies it
+    into the workspace so downstream steps can use it.
+    """
     p = ROOT_DIR / relative_path
+    cache_root = os.getenv("TECHPULSE_CACHE_ROOT", "")
+    if cache_root:
+        cached = Path(cache_root) / "parquet" / Path(relative_path).name
+        if cached.exists() and cached.stat().st_size > 0:
+            if not p.exists() or p.stat().st_size == 0:
+                p.parent.mkdir(parents=True, exist_ok=True)
+                import shutil
+                shutil.copy2(cached, p)
     if not p.exists() or p.stat().st_size == 0:
         return False
     return (time.time() - p.stat().st_mtime) / 3600 < max_age_hours

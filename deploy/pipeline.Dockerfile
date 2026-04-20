@@ -1,8 +1,9 @@
 # Pipeline image: runs the batch ETL inside K3s.
 FROM python:3.11-slim
 
-# Install uv for fast dependency resolution
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+# Install uv for fast dependency resolution (pip install avoids
+# cross-image COPY which breaks k3s ctr images import)
+RUN pip install --no-cache-dir uv
 
 WORKDIR /app
 

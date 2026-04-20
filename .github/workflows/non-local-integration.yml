@@ -84,7 +84,7 @@ jobs:
           needs_build=false
           for img in frontend entity-catalog gateway trend-signal recommendation \
                      graph-adjacency insight streaming-signal pipeline; do
-            if ! k3s ctr images ls -q | grep -q "techpulse/${img}:test-env"; then
+            if ! sudo k3s ctr images ls -q | grep -q "techpulse/${img}:test-env"; then
               needs_build=true
               break
             fi
