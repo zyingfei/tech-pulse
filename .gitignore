@@ -53,10 +53,14 @@ docker-compose.override.yml
 # Build artifacts
 techpulse-starter/bin/
 
-# Beads local state (data lives in separate dolt-repo)
+# Beads local runtime/cache/backup — machine-local, not repo state.
+# Canonical issue data lives in https://github.com/zyingfei/dolt-repo
+# (PR #18 removed .beads/ tracking from this repo).
 .beads/issues.jsonl
 .beads/embeddeddolt/
 .beads/backup/
+.beads/dolt-backup.json
+.beads/dolt-backup-state.json
 .beads/export-state.json
 .beads/push-state.json
 .beads/interactions.jsonl

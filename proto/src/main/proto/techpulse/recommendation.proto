@@ -56,8 +56,11 @@ message DiscoverTechnologiesRequest {
   repeated string seed_entity_ids = 8;
   int32 limit = 4;
 
-  // If set, caller overrides the active pointers. If unset, the service uses
-  // whatever is active in the control plane.
+  // Per-request policy/feature/model overrides. Precedence: these top-level
+  // fields win over any refs carried in RequestContext. When unset, the
+  // service resolves the active pointer from the control plane (same as
+  // RequestContext refs). Callers should prefer setting these directly for
+  // explicit overrides and rely on RequestContext for ambient identity.
   techpulse.registry.PolicyRef ranking_policy_ref = 5;
   techpulse.registry.FeatureRef feature_set_ref = 6;
   techpulse.registry.ModelRef model_ref = 7;

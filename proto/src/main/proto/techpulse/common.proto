@@ -38,8 +38,9 @@ message ResponseMetadata {
   techpulse.registry.FeatureRef feature_set_ref = 11;
   techpulse.registry.ModelRef model_ref = 12;
   techpulse.registry.TaxonomyRef taxonomy_version_ref = 13;
-  techpulse.registry.TaxonomyRef entity_snapshot_ref = 14;
-  techpulse.registry.TaxonomyRef search_index_ref = 15;
+  // Versioned artifact refs — not taxonomy terms, so ArtifactRef not TaxonomyRef.
+  techpulse.registry.ArtifactRef entity_snapshot_ref = 14;
+  techpulse.registry.ArtifactRef search_index_ref = 15;
 }
 
 // Cursor-based pagination. Offset pagination is intentionally not supported.

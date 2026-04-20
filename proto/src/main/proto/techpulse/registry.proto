@@ -43,3 +43,12 @@ message ModelRef {
   string key = 1;
   string version_id = 2;
 }
+
+// Generic ref for versioned artifacts that are not taxonomy terms —
+// e.g., entity snapshots, search index builds, pipeline run outputs.
+// Use this instead of TaxonomyRef when the artifact is not a
+// human-facing classification value.
+message ArtifactRef {
+  string key = 1;
+  string version_id = 2;
+}
