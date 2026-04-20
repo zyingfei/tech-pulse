@@ -7,6 +7,7 @@ import com.techpulse.gateway.config.RequestContextFactory;
 import com.techpulse.gateway.generated.DgsConstants;
 import com.techpulse.gateway.generated.types.DiscoveryMetadata;
 import com.techpulse.gateway.generated.types.DiscoveryResult;
+import com.techpulse.gateway.generated.types.Explanation;
 import com.techpulse.gateway.generated.types.FeatureValue;
 import com.techpulse.gateway.generated.types.GraphSummary;
 import com.techpulse.gateway.generated.types.RankingDebugInfo;
@@ -22,13 +23,19 @@ import com.techpulse.proto.common.RequestContext;
 import com.techpulse.proto.graph.BatchGetGraphSummaryRequest;
 import com.techpulse.proto.graph.BatchGetGraphSummaryResponse;
 import com.techpulse.proto.graph.GraphServiceGrpc;
+import com.techpulse.proto.insight.BatchExplainRecommendationRequest;
+import com.techpulse.proto.insight.BatchExplainRecommendationResponse;
+import com.techpulse.proto.insight.ExplainRecommendationRequest;
+import com.techpulse.proto.insight.StructuredExplanation;
 import com.techpulse.proto.recommendation.DiscoverTechnologiesRequest;
 import com.techpulse.proto.recommendation.DiscoverTechnologiesResponse;
 import com.techpulse.proto.recommendation.Recommendation;
+import com.techpulse.proto.registry.ReasonRef;
 import com.techpulse.proto.trend.BatchGetTrendSummaryRequest;
 import com.techpulse.proto.trend.BatchGetTrendSummaryResponse;
 import com.techpulse.proto.trend.TrendServiceGrpc;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +60,7 @@ public class DiscoverTechnologiesDatafetcher {
         List<String> seedIds = List.of();
         int limit = 10;
         boolean debug = false;
+        boolean includeExplanation = false;
         String visitorId = "";
         String sessionId = "";
 
@@ -62,6 +70,7 @@ public class DiscoverTechnologiesDatafetcher {
                 seedIds = ids.stream().map(Object::toString).toList();
             if (input.get("limit") instanceof Number l) limit = l.intValue();
             if (input.get("debug") instanceof Boolean d) debug = d;
+            if (input.get("includeExplanation") instanceof Boolean e) includeExplanation = e;
             if (input.get("visitorId") instanceof String v) visitorId = v;
             if (input.get("sessionId") instanceof String s) sessionId = s;
         }
@@ -145,6 +154,38 @@ public class DiscoverTechnologiesDatafetcher {
                                                 graphById.get(rec.getEntityId()),
                                                 debugFlag))
                         .toList();
+
+        if (includeExplanation && !recommendations.isEmpty()) {
+            BatchExplainRecommendationRequest.Builder batchBuilder =
+                    BatchExplainRecommendationRequest.newBuilder().setRequestContext(context);
+            for (Recommendation rec : recommendations) {
+                ReasonRef reasonRef =
+                        rec.getReasonRefsList().isEmpty()
+                                ? ReasonRef.getDefaultInstance()
+                                : rec.getReasonRefsList().get(0);
+                batchBuilder.addItems(
+                        ExplainRecommendationRequest.newBuilder()
+                                .setEntityId(rec.getEntityId())
+                                .setReasonRef(reasonRef)
+                                .setRequestContext(context)
+                                .build());
+            }
+            BatchExplainRecommendationResponse explainResponse =
+                    grpcClients
+                            .getInsightServiceStub()
+                            .batchExplainRecommendation(batchBuilder.build());
+            Map<String, StructuredExplanation> explanations = explainResponse.getExplanationsMap();
+            List<RecommendedTech> itemsWithExplanation = new ArrayList<>(items);
+            for (int i = 0; i < itemsWithExplanation.size(); i++) {
+                RecommendedTech item = itemsWithExplanation.get(i);
+                String eid = recommendations.get(i).getEntityId();
+                StructuredExplanation explanation = explanations.get(eid);
+                if (explanation != null) {
+                    item.setExplanation(mapExplanation(explanation));
+                }
+            }
+            items = itemsWithExplanation;
+        }
 
         com.techpulse.proto.common.ResponseMetadata responseMeta = response.getMetadata();
         DiscoveryMetadata metadata = new DiscoveryMetadata();
@@ -260,6 +301,14 @@ public class DiscoverTechnologiesDatafetcher {
         out.setBridgeScore((double) src.getBridgeScore());
         out.setCommunityId(src.getCommunityId());
         out.setRelatedCount(src.getRelatedCount());
+        return out;
+    }
+
+    private static Explanation mapExplanation(StructuredExplanation src) {
+        Explanation out = new Explanation();
+        out.setSummary(src.getSummary());
+        out.setBullets(src.getBulletsList());
+        out.setEvidence(List.of());
         return out;
     }
 }
