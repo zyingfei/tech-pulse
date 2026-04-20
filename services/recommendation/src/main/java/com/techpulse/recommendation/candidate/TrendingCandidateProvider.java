@@ -9,6 +9,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>Reads from {@code trend_summary} and {@code technology} — no graph traversal involved. This
  * provider always returns results even when no seed entities are given.
+ *
+ * <p>Surface-aware: for {@code trending_now}, weights favor breakout (short-window novelty). For
+ * {@code discover} and other surfaces, uses a balanced composite score.
  */
 @Component
 public class TrendingCandidateProvider implements CandidateProvider {
@@ -27,16 +30,38 @@ public class TrendingCandidateProvider implements CandidateProvider {
     @Override
     public List<String> generateCandidates(CandidateContext context) {
         int limit = Math.max(context.limitHint() * 2, 40);
+        String surface = context.surface();
+
+        // trending_now surface: heavier breakout weight for novelty/recency.
+        // Other surfaces: balanced composite favoring sustained growth.
+        String orderClause;
+        if ("trending_now".equals(surface)) {
+            orderClause =
+                    """
+                    COALESCE(ts.breakout_score, 0.0) * 0.50
+                    + COALESCE(ts.growth_score,   0.0) * 0.30
+                    + COALESCE(ts.momentum_score, 0.0) * 0.20 DESC,
+                    t.id ASC
+                    """;
+        } else {
+            orderClause =
+                    """
+                    COALESCE(ts.breakout_score, 0.0) * 0.4
+                    + COALESCE(ts.growth_score,   0.0) * 0.35
+                    + COALESCE(ts.momentum_score, 0.0) * 0.25 DESC,
+                    t.id ASC
+                    """;
+        }
+
         return jdbcTemplate.queryForList(
                 """
         SELECT t.id
         FROM technology t
         LEFT JOIN trend_summary ts ON ts.tech_id = t.id
         ORDER BY
-          COALESCE(ts.breakout_score, 0.0) * 0.4
-          + COALESCE(ts.growth_score,   0.0) * 0.35
-          + COALESCE(ts.momentum_score, 0.0) * 0.25 DESC,
-          t.id ASC
+        """
+                        + orderClause
+                        + """
         LIMIT ?
         """,
                 String.class,

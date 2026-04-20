@@ -16,10 +16,14 @@ import com.techpulse.proto.catalog.SearchEntitiesRequest;
 import com.techpulse.proto.catalog.SearchEntitiesResponse;
 import com.techpulse.proto.catalog.SearchHit;
 import com.techpulse.proto.common.RequestContext;
+import com.techpulse.proto.recommendation.RankCandidatesRequest;
+import com.techpulse.proto.recommendation.RankCandidatesResponse;
+import com.techpulse.proto.recommendation.Recommendation;
+import com.techpulse.proto.recommendation.RecommendationServiceGrpc;
 import com.techpulse.proto.trend.BatchGetTrendSummaryRequest;
 import com.techpulse.proto.trend.BatchGetTrendSummaryResponse;
 import com.techpulse.proto.trend.TrendServiceGrpc;
-import java.util.Comparator;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -27,25 +31,40 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 
+/**
+ * GraphQL resolver for the {@code trendingNow} query.
+ *
+ * <p>Delegates ranking to the RecommendationService via {@code RankCandidates} with
+ * surface="trending_now". This ensures trending results use the same ranking pipeline (per-feature
+ * confidence gating, surface-specific policies) as all other surfaces.
+ *
+ * <p>Candidate generation still uses catalog search (broad pool), but scoring/ordering is done by
+ * the recommendation service rather than local composite weights.
+ */
 @DgsComponent
 public class TrendingNowDatafetcher {
     private final InternalGrpcClients grpcClients;
     private final CatalogServiceGrpc.CatalogServiceBlockingStub catalogServiceStub;
     private final TrendServiceGrpc.TrendServiceBlockingStub trendServiceStub;
+    private final RecommendationServiceGrpc.RecommendationServiceBlockingStub
+            recommendationServiceStub;
 
     @Autowired
     public TrendingNowDatafetcher(InternalGrpcClients grpcClients) {
         this.grpcClients = grpcClients;
         this.catalogServiceStub = null;
         this.trendServiceStub = null;
+        this.recommendationServiceStub = null;
     }
 
     TrendingNowDatafetcher(
             CatalogServiceGrpc.CatalogServiceBlockingStub catalogServiceStub,
-            TrendServiceGrpc.TrendServiceBlockingStub trendServiceStub) {
+            TrendServiceGrpc.TrendServiceBlockingStub trendServiceStub,
+            RecommendationServiceGrpc.RecommendationServiceBlockingStub recommendationServiceStub) {
         this.grpcClients = null;
         this.catalogServiceStub = catalogServiceStub;
         this.trendServiceStub = trendServiceStub;
+        this.recommendationServiceStub = recommendationServiceStub;
     }
 
     @DgsData(parentType = DgsConstants.QUERY_TYPE, field = DgsConstants.QUERY.TrendingNow)
@@ -55,11 +74,7 @@ public class TrendingNowDatafetcher {
         RequestContext context =
                 RequestContext.newBuilder().setRequestId(UUID.randomUUID().toString()).build();
 
-        // 1. Fetch a broad candidate pool from the catalog (sorted by quality_score DESC).
-        //    With 5k+ entities a small multiple of effectiveLimit gives a biased sample;
-        //    use a fixed floor of 500 so that high-trend entities not in the top-N by
-        //    quality score still get considered.  Trend-signal re-ranking then picks the
-        //    true top-N by momentum+breakout.
+        // 1. Fetch a broad candidate pool from the catalog.
         int candidateLimit = Math.max(effectiveLimit * 5, 500);
         SearchEntitiesRequest.Builder searchBuilder =
                 SearchEntitiesRequest.newBuilder()
@@ -69,8 +84,7 @@ public class TrendingNowDatafetcher {
         SearchEntitiesResponse searchResponse =
                 getCatalogStub().searchEntities(searchBuilder.build());
 
-        // Dedup by canonical name — entity resolution may produce multiple UUIDs for
-        // the same canonical name. Keep the highest quality_score cluster per name.
+        // Dedup by canonical name — keep highest quality_score per name.
         List<SearchHit> candidates =
                 searchResponse.getResultsList().stream()
                         .collect(
@@ -89,8 +103,7 @@ public class TrendingNowDatafetcher {
                         .stream()
                         .toList();
 
-        // 2. Apply category filter if provided (match against category_ref.key or deprecated
-        // category).
+        // 2. Apply category filter if provided.
         if (category != null && !category.isEmpty()) {
             candidates =
                     candidates.stream()
@@ -113,68 +126,67 @@ public class TrendingNowDatafetcher {
             return result;
         }
 
-        // 3. Fetch trend summaries for the candidate entity IDs.
+        // 3. Delegate ranking to RecommendationService with surface="trending_now".
         List<String> entityIds = candidates.stream().map(hit -> hit.getEntity().getId()).toList();
-        BatchGetTrendSummaryResponse trendResponse =
-                getTrendStub()
-                        .batchGetTrendSummary(
-                                BatchGetTrendSummaryRequest.newBuilder()
+        Map<String, Entity> entitiesById =
+                candidates.stream()
+                        .collect(
+                                Collectors.toMap(
+                                        hit -> hit.getEntity().getId(),
+                                        SearchHit::getEntity,
+                                        (a, b) -> a));
+
+        RankCandidatesResponse rankResponse =
+                getRecommendationStub()
+                        .rankCandidates(
+                                RankCandidatesRequest.newBuilder()
                                         .addAllEntityIds(entityIds)
+                                        .setSurface("trending_now")
                                         .setContext(context)
                                         .build());
 
-        Map<String, com.techpulse.proto.trend.TrendSummary> trendById =
-                trendResponse.getSummariesList().stream()
-                        .collect(
-                                Collectors.toMap(
-                                        com.techpulse.proto.trend.TrendSummary::getEntityId,
-                                        Function.identity(),
-                                        (a, b) -> a));
+        // 4. Take top N ranked results and hydrate with trend data.
+        List<Recommendation> ranked = rankResponse.getRankedResultsList();
+        List<String> topIds =
+                ranked.stream().limit(effectiveLimit).map(Recommendation::getEntityId).toList();
 
-        // 4. Build scored list, sort by composite trend score descending, take top N.
-        // Composite = 0.4 * growth + 0.4 * momentum + 0.2 * breakout
-        //   growth    — recent 2-week avg vs. prior 4-week avg (acceleration signal)
-        //   momentum  — exponentially-weighted slope on log-scale (sustained trend)
-        //   breakout  — statistical spike vs. entity's own history (novelty signal)
-        // Entities with no trend data fall back to 0.0 so they rank below any
-        // entity with real signal.
-        List<TrendingTech> ranked =
-                candidates.stream()
-                        .map(
-                                hit -> {
-                                    Entity entity = hit.getEntity();
-                                    com.techpulse.proto.trend.TrendSummary protoTrend =
-                                            trendById.get(entity.getId());
+        Map<String, com.techpulse.proto.trend.TrendSummary> trendById = Map.of();
+        if (!topIds.isEmpty()) {
+            BatchGetTrendSummaryResponse trendResponse =
+                    getTrendStub()
+                            .batchGetTrendSummary(
+                                    BatchGetTrendSummaryRequest.newBuilder()
+                                            .addAllEntityIds(topIds)
+                                            .setContext(context)
+                                            .build());
+            trendById =
+                    trendResponse.getSummariesList().stream()
+                            .collect(
+                                    Collectors.toMap(
+                                            com.techpulse.proto.trend.TrendSummary::getEntityId,
+                                            Function.identity(),
+                                            (a, b) -> a));
+        }
 
-                                    Technology tech = mapEntity(entity);
-                                    TrendSummary gqlTrend = mapTrendSummary(protoTrend);
-                                    tech.setTrendSummary(gqlTrend);
+        // 5. Build response with 1-based ranks from recommendation service ordering.
+        List<TrendingTech> items = new ArrayList<>();
+        int rank = 1;
+        for (Recommendation rec : ranked) {
+            if (rank > effectiveLimit) break;
 
-                                    double score =
-                                            (protoTrend != null)
-                                                    ? 0.4 * protoTrend.getGrowthScore()
-                                                            + 0.4 * protoTrend.getMomentumScore()
-                                                            + 0.2 * protoTrend.getBreakoutScore()
-                                                    : 0.0;
+            Entity entity = entitiesById.get(rec.getEntityId());
+            if (entity == null) continue;
 
-                                    TrendingTech tt = new TrendingTech();
-                                    tt.setTechnology(tech);
-                                    tt.setTrendSummary(gqlTrend);
-                                    tt.setRank(0); // placeholder; assigned after sort
-                                    return Map.entry(score, tt);
-                                })
-                        .sorted(
-                                Comparator.<Map.Entry<Double, TrendingTech>, Double>comparing(
-                                                Map.Entry::getKey)
-                                        .reversed())
-                        .limit(effectiveLimit)
-                        .map(Map.Entry::getValue)
-                        .toList();
+            Technology tech = mapEntity(entity);
+            TrendSummary gqlTrend = mapTrendSummary(trendById.get(rec.getEntityId()));
+            tech.setTrendSummary(gqlTrend);
 
-        // Assign 1-based ranks.
-        List<TrendingTech> items = new java.util.ArrayList<>(ranked);
-        for (int i = 0; i < items.size(); i++) {
-            items.get(i).setRank(i + 1);
+            TrendingTech tt = new TrendingTech();
+            tt.setTechnology(tech);
+            tt.setTrendSummary(gqlTrend);
+            tt.setRank(rank);
+            items.add(tt);
+            rank++;
         }
 
         TrendingNowResult result = new TrendingNowResult();
@@ -189,6 +201,12 @@ public class TrendingNowDatafetcher {
 
     private TrendServiceGrpc.TrendServiceBlockingStub getTrendStub() {
         return grpcClients != null ? grpcClients.getTrendServiceStub() : trendServiceStub;
+    }
+
+    private RecommendationServiceGrpc.RecommendationServiceBlockingStub getRecommendationStub() {
+        return grpcClients != null
+                ? grpcClients.getRecommendationServiceStub()
+                : recommendationServiceStub;
     }
 
     private static Technology mapEntity(Entity entity) {

@@ -81,10 +81,7 @@ public class RankingOrchestrator {
     }
 
     private Recommendation toProto(
-            Scorer.ScoredCandidate candidate,
-            int rank,
-            RankingPolicyRecord policy,
-            boolean debug) {
+            Scorer.ScoredCandidate candidate, int rank, RankingPolicyRecord policy, boolean debug) {
         Recommendation.Builder builder =
                 Recommendation.newBuilder()
                         .setEntityId(candidate.entityId())

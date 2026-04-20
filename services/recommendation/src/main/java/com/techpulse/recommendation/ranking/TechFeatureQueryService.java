@@ -118,7 +118,8 @@ public class TechFeatureQueryService {
      * migrated.
      */
     public Map<String, Map<String, Double>> loadFeatures(List<String> entityIds, String sessionId) {
-        Map<String, Map<String, FeatureEntry>> rich = loadFeaturesWithConfidence(entityIds, sessionId, null);
+        Map<String, Map<String, FeatureEntry>> rich =
+                loadFeaturesWithConfidence(entityIds, sessionId, null);
         Map<String, Map<String, Double>> flat = new HashMap<>();
         for (var entry : rich.entrySet()) {
             Map<String, Double> featureMap = new HashMap<>();
@@ -160,7 +161,8 @@ public class TechFeatureQueryService {
             double value = ((Number) row.get("value")).doubleValue();
             double confidence = ((Number) row.get("confidence")).doubleValue();
 
-            Map<String, FeatureEntry> features = result.computeIfAbsent(techId, k -> new HashMap<>());
+            Map<String, FeatureEntry> features =
+                    result.computeIfAbsent(techId, k -> new HashMap<>());
             features.put(featureName, new FeatureEntry(value, confidence));
         }
 
@@ -200,10 +202,17 @@ public class TechFeatureQueryService {
                     String id = rs.getString("id");
                     Map<String, FeatureEntry> features =
                             result.computeIfAbsent(id, k -> new HashMap<>());
-                    features.put("freshness_score", new FeatureEntry(rs.getDouble("freshness_score"), 1.0));
-                    features.put("growth_score", new FeatureEntry(rs.getDouble("growth_score"), 1.0));
-                    features.put("momentum_score", new FeatureEntry(rs.getDouble("momentum_score"), 1.0));
-                    features.put("breakout_score", new FeatureEntry(rs.getDouble("breakout_score"), 1.0));
+                    features.put(
+                            "freshness_score",
+                            new FeatureEntry(rs.getDouble("freshness_score"), 1.0));
+                    features.put(
+                            "growth_score", new FeatureEntry(rs.getDouble("growth_score"), 1.0));
+                    features.put(
+                            "momentum_score",
+                            new FeatureEntry(rs.getDouble("momentum_score"), 1.0));
+                    features.put(
+                            "breakout_score",
+                            new FeatureEntry(rs.getDouble("breakout_score"), 1.0));
                 });
 
         // Graph features from tech_graph_feature
@@ -224,8 +233,10 @@ public class TechFeatureQueryService {
                     Map<String, FeatureEntry> features =
                             result.computeIfAbsent(id, k -> new HashMap<>());
                     features.put("pagerank", new FeatureEntry(rs.getDouble("pagerank"), 1.0));
-                    features.put("bridge_score", new FeatureEntry(rs.getDouble("bridge_score"), 1.0));
-                    features.put("community_size", new FeatureEntry(rs.getInt("community_size"), 1.0));
+                    features.put(
+                            "bridge_score", new FeatureEntry(rs.getDouble("bridge_score"), 1.0));
+                    features.put(
+                            "community_size", new FeatureEntry(rs.getInt("community_size"), 1.0));
                 });
     }
 

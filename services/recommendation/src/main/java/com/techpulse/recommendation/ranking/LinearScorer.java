@@ -24,8 +24,7 @@ public class LinearScorer implements Scorer {
         List<ScoredCandidate> results = new ArrayList<>(entityIds.size());
 
         for (String entityId : entityIds) {
-            Map<String, FeatureEntry> entityFeatures =
-                    features.getOrDefault(entityId, Map.of());
+            Map<String, FeatureEntry> entityFeatures = features.getOrDefault(entityId, Map.of());
             double score = 0.0;
 
             for (Map.Entry<String, Double> weightEntry : weights.entrySet()) {

@@ -68,6 +68,10 @@ message DiscoverTechnologiesRequest {
   // Intent mode hint (learn/compare/evaluate/monitor). Opaque key.
   string intent_mode_key = 9;
 
+  // Surface routing key (trending_now, discover, related, search, default).
+  // Controls which ranking policy and candidate strategy are used.
+  string surface = 11;
+
   techpulse.common.RequestContext context = 10;
 
   // Deprecated: visitor/session now live on RequestContext.
@@ -85,6 +89,10 @@ message RankCandidatesRequest {
   techpulse.registry.PolicyRef ranking_policy_ref = 4;
   techpulse.registry.FeatureRef feature_set_ref = 5;
   techpulse.registry.ModelRef model_ref = 6;
+
+  // Surface routing key — same semantics as DiscoverTechnologiesRequest.surface.
+  string surface = 7;
+
   techpulse.common.RequestContext context = 10;
 
   // Deprecated.

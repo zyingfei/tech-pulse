@@ -11,9 +11,9 @@ import org.springframework.context.annotation.Configuration;
 public class KubernetesClientConfig {
 
     /**
-     * Fabric8 KubernetesClient does not ship a Spring Boot auto-configure bean.
-     * This bean uses in-cluster config when running inside K8s and falls back to
-     * the local kubeconfig file for local development.
+     * Fabric8 KubernetesClient does not ship a Spring Boot auto-configure bean. This bean uses
+     * in-cluster config when running inside K8s and falls back to the local kubeconfig file for
+     * local development.
      */
     @Bean
     public KubernetesClient kubernetesClient() {

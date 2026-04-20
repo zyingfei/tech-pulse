@@ -10,6 +10,10 @@ import com.techpulse.proto.catalog.Entity;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
 import com.techpulse.proto.catalog.SearchEntitiesResponse;
 import com.techpulse.proto.catalog.SearchHit;
+import com.techpulse.proto.recommendation.RankCandidatesRequest;
+import com.techpulse.proto.recommendation.RankCandidatesResponse;
+import com.techpulse.proto.recommendation.Recommendation;
+import com.techpulse.proto.recommendation.RecommendationServiceGrpc;
 import com.techpulse.proto.trend.BatchGetTrendSummaryRequest;
 import com.techpulse.proto.trend.BatchGetTrendSummaryResponse;
 import com.techpulse.proto.trend.TrendServiceGrpc;
@@ -36,8 +40,10 @@ class TrendingNowGraphQlTest {
 
     private ManagedChannel catalogChannel;
     private ManagedChannel trendChannel;
+    private ManagedChannel recChannel;
     private Server catalogServer;
     private Server trendServer;
+    private Server recServer;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -130,14 +136,61 @@ class TrendingNowGraphQlTest {
         trendChannel = InProcessChannelBuilder.forName(trendName).directExecutor().build();
         when(internalGrpcClients.getTrendServiceStub())
                 .thenReturn(TrendServiceGrpc.newBlockingStub(trendChannel));
+
+        // Recommendation service — returns entities ranked: vue > react
+        String recName = InProcessServerBuilder.generateName();
+        recServer =
+                InProcessServerBuilder.forName(recName)
+                        .directExecutor()
+                        .addService(
+                                new RecommendationServiceGrpc.RecommendationServiceImplBase() {
+                                    @Override
+                                    public void rankCandidates(
+                                            RankCandidatesRequest request,
+                                            StreamObserver<RankCandidatesResponse>
+                                                    responseObserver) {
+                                        // Vue scores higher than React
+                                        RankCandidatesResponse.Builder builder =
+                                                RankCandidatesResponse.newBuilder();
+                                        for (String id : request.getEntityIdsList()) {
+                                            float score = "vue".equals(id) ? 1.6f : 0.9f;
+                                            builder.addRankedResults(
+                                                    Recommendation.newBuilder()
+                                                            .setEntityId(id)
+                                                            .setScore(score)
+                                                            .build());
+                                        }
+                                        // Sort by score descending
+                                        List<Recommendation> sorted =
+                                                builder.getRankedResultsList().stream()
+                                                        .sorted(
+                                                                (a, b) ->
+                                                                        Float.compare(
+                                                                                b.getScore(),
+                                                                                a.getScore()))
+                                                        .toList();
+                                        responseObserver.onNext(
+                                                RankCandidatesResponse.newBuilder()
+                                                        .addAllRankedResults(sorted)
+                                                        .build());
+                                        responseObserver.onCompleted();
+                                    }
+                                })
+                        .build()
+                        .start();
+        recChannel = InProcessChannelBuilder.forName(recName).directExecutor().build();
+        when(internalGrpcClients.getRecommendationServiceStub())
+                .thenReturn(RecommendationServiceGrpc.newBlockingStub(recChannel));
     }
 
     @AfterEach
     void tearDown() {
         if (catalogChannel != null) catalogChannel.shutdownNow();
         if (trendChannel != null) trendChannel.shutdownNow();
+        if (recChannel != null) recChannel.shutdownNow();
         if (catalogServer != null) catalogServer.shutdownNow();
         if (trendServer != null) trendServer.shutdownNow();
+        if (recServer != null) recServer.shutdownNow();
     }
 
     @Test

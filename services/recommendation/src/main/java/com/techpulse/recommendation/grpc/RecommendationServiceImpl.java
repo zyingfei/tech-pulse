@@ -45,12 +45,14 @@ public class RecommendationServiceImpl
         int limit = request.getLimit() > 0 ? request.getLimit() : 10;
         boolean debug = request.getContext().getDebug();
         String sessionId = request.getContext().getSessionId();
+        String surface = request.getSurface().isEmpty() ? null : request.getSurface();
 
         CandidateContext ctx =
-                new CandidateContext(request.getQuery(), request.getSeedEntityIdsList(), limit);
+                new CandidateContext(
+                        request.getQuery(), request.getSeedEntityIdsList(), limit, surface);
 
         List<String> candidates = gatherCandidates(ctx);
-        RankResult result = ranker.rank(candidates, limit, debug, sessionId);
+        RankResult result = ranker.rank(candidates, limit, debug, sessionId, surface);
 
         responseObserver.onNext(
                 DiscoverTechnologiesResponse.newBuilder()
@@ -67,10 +69,15 @@ public class RecommendationServiceImpl
 
         List<String> entityIds = request.getEntityIdsList();
         boolean debug = request.getContext().getDebug();
+        String surface = request.getSurface().isEmpty() ? null : request.getSurface();
 
         RankResult result =
                 ranker.rank(
-                        entityIds, entityIds.size(), debug, request.getContext().getSessionId());
+                        entityIds,
+                        entityIds.size(),
+                        debug,
+                        request.getContext().getSessionId(),
+                        surface);
 
         responseObserver.onNext(
                 RankCandidatesResponse.newBuilder()

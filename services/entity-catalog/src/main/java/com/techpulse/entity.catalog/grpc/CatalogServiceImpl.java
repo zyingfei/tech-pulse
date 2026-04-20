@@ -73,10 +73,13 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
         String normalizedQuery = request.getQuery().trim().toLowerCase();
         List<SearchHit> hits =
                 result.entities().stream()
-                        .map(e -> SearchHit.newBuilder()
-                                .setEntity(e)
-                                .setLexicalScore(computeLexicalScore(e, normalizedQuery))
-                                .build())
+                        .map(
+                                e ->
+                                        SearchHit.newBuilder()
+                                                .setEntity(e)
+                                                .setLexicalScore(
+                                                        computeLexicalScore(e, normalizedQuery))
+                                                .build())
                         .toList();
 
         responseObserver.onNext(

@@ -64,6 +64,8 @@ public class DiscoverTechnologiesDatafetcher {
         String visitorId = "";
         String sessionId = "";
 
+        String surface = "";
+
         if (input != null) {
             if (input.get("query") instanceof String q) query = q;
             if (input.get("entityIds") instanceof List<?> ids)
@@ -73,6 +75,7 @@ public class DiscoverTechnologiesDatafetcher {
             if (input.get("includeExplanation") instanceof Boolean e) includeExplanation = e;
             if (input.get("visitorId") instanceof String v) visitorId = v;
             if (input.get("sessionId") instanceof String s) sessionId = s;
+            if (input.get("surface") instanceof String sf) surface = sf;
         }
 
         RequestContext context =
@@ -90,6 +93,7 @@ public class DiscoverTechnologiesDatafetcher {
                                         .setQuery(query)
                                         .addAllSeedEntityIds(seedIds)
                                         .setLimit(limit)
+                                        .setSurface(surface)
                                         .setContext(context)
                                         .build());
 

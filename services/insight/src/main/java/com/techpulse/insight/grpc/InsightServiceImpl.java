@@ -2,10 +2,10 @@ package com.techpulse.insight.grpc;
 
 import com.techpulse.proto.insight.BatchExplainRecommendationRequest;
 import com.techpulse.proto.insight.BatchExplainRecommendationResponse;
-import com.techpulse.proto.insight.ExplainRecommendationRequest;
-import com.techpulse.proto.insight.ExplainRecommendationResponse;
 import com.techpulse.proto.insight.ExplainRankingRequest;
 import com.techpulse.proto.insight.ExplainRankingResponse;
+import com.techpulse.proto.insight.ExplainRecommendationRequest;
+import com.techpulse.proto.insight.ExplainRecommendationResponse;
 import com.techpulse.proto.insight.InsightServiceGrpc;
 import com.techpulse.proto.insight.StructuredExplanation;
 import io.grpc.stub.StreamObserver;

@@ -188,11 +188,7 @@ public class KubernetesJobBackend implements PipelineBackend {
 
         // Force re-ingest when requested
         if (spec.isForce()) {
-            envVars.add(
-                    new EnvVarBuilder()
-                            .withName("PIPELINE_FORCE")
-                            .withValue("1")
-                            .build());
+            envVars.add(new EnvVarBuilder().withName("PIPELINE_FORCE").withValue("1").build());
         }
 
         return envVars;

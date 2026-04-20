@@ -9,6 +9,10 @@ import com.techpulse.proto.catalog.Entity;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
 import com.techpulse.proto.catalog.SearchEntitiesResponse;
 import com.techpulse.proto.catalog.SearchHit;
+import com.techpulse.proto.recommendation.RankCandidatesRequest;
+import com.techpulse.proto.recommendation.RankCandidatesResponse;
+import com.techpulse.proto.recommendation.Recommendation;
+import com.techpulse.proto.recommendation.RecommendationServiceGrpc;
 import com.techpulse.proto.trend.BatchGetTrendSummaryRequest;
 import com.techpulse.proto.trend.BatchGetTrendSummaryResponse;
 import com.techpulse.proto.trend.TrendServiceGrpc;
@@ -18,26 +22,32 @@ import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.StreamObserver;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class TrendingNowDatafetcherTest {
     private ManagedChannel catalogChannel;
     private ManagedChannel trendChannel;
+    private ManagedChannel recChannel;
     private Server catalogServer;
     private Server trendServer;
+    private Server recServer;
 
     @AfterEach
     void tearDown() {
         if (catalogChannel != null) catalogChannel.shutdownNow();
         if (trendChannel != null) trendChannel.shutdownNow();
+        if (recChannel != null) recChannel.shutdownNow();
         if (catalogServer != null) catalogServer.shutdownNow();
         if (trendServer != null) trendServer.shutdownNow();
+        if (recServer != null) recServer.shutdownNow();
     }
 
     @Test
-    void returnsSortedByMomentumPlusBreakoutScore() throws Exception {
+    void delegatesToRecommendationServiceWithCorrectSurface() throws Exception {
         List<Entity> entities =
                 List.of(
                         entity("alpha", "Alpha", "languages"),
@@ -46,11 +56,15 @@ class TrendingNowDatafetcherTest {
 
         List<TrendSummary> summaries =
                 List.of(
-                        trendSummary("alpha", 0.1f, 0.2f), // combined 0.3
-                        trendSummary("beta", 0.8f, 0.5f), // combined 1.3
-                        trendSummary("gamma", 0.4f, 0.6f)); // combined 1.0
+                        trendSummary("alpha", 0.1f, 0.2f),
+                        trendSummary("beta", 0.8f, 0.5f),
+                        trendSummary("gamma", 0.4f, 0.6f));
 
-        TrendingNowDatafetcher fetcher = buildFetcher(entities, summaries);
+        // Recommendation service returns entities ranked: beta > gamma > alpha
+        Map<String, Float> scores = Map.of("beta", 1.3f, "gamma", 1.0f, "alpha", 0.3f);
+        FakeRecommendationService recService = new FakeRecommendationService(scores);
+
+        TrendingNowDatafetcher fetcher = buildFetcher(entities, summaries, recService);
         TrendingNowResult result = fetcher.trendingNow(null, 10);
 
         assertThat(result.getItems()).hasSize(3);
@@ -62,6 +76,9 @@ class TrendingNowDatafetcherTest {
         assertThat(result.getItems().get(0).getRank()).isEqualTo(1);
         assertThat(result.getItems().get(1).getRank()).isEqualTo(2);
         assertThat(result.getItems().get(2).getRank()).isEqualTo(3);
+
+        // Verify surface was passed as "trending_now".
+        assertThat(recService.lastSurface).isEqualTo("trending_now");
     }
 
     @Test
@@ -78,9 +95,13 @@ class TrendingNowDatafetcherTest {
                         trendSummary("k8s", 0.9f, 0.9f),
                         trendSummary("go", 0.6f, 0.4f));
 
-        TrendingNowDatafetcher fetcher = buildFetcher(entities, summaries);
+        Map<String, Float> scores = Map.of("go", 1.0f, "rust", 0.8f, "k8s", 1.5f);
+
+        TrendingNowDatafetcher fetcher =
+                buildFetcher(entities, summaries, new FakeRecommendationService(scores));
         TrendingNowResult result = fetcher.trendingNow("languages", 10);
 
+        // k8s is filtered by category before reaching recommendation service
         assertThat(result.getItems()).hasSize(2);
         assertThat(result.getItems().stream().map(t -> t.getTechnology().getId()).toList())
                 .containsExactly("go", "rust");
@@ -100,7 +121,10 @@ class TrendingNowDatafetcherTest {
                         trendSummary("b", 0.5f, 0.5f),
                         trendSummary("c", 0.1f, 0.1f));
 
-        TrendingNowDatafetcher fetcher = buildFetcher(entities, summaries);
+        Map<String, Float> scores = Map.of("a", 1.8f, "b", 1.0f, "c", 0.2f);
+
+        TrendingNowDatafetcher fetcher =
+                buildFetcher(entities, summaries, new FakeRecommendationService(scores));
         TrendingNowResult result = fetcher.trendingNow(null, 2);
 
         assertThat(result.getItems()).hasSize(2);
@@ -121,7 +145,10 @@ class TrendingNowDatafetcherTest {
                                 .setGrowthScore(0.6f)
                                 .build());
 
-        TrendingNowDatafetcher fetcher = buildFetcher(entities, summaries);
+        Map<String, Float> scores = Map.of("x", 1.0f);
+
+        TrendingNowDatafetcher fetcher =
+                buildFetcher(entities, summaries, new FakeRecommendationService(scores));
         TrendingNowResult result = fetcher.trendingNow(null, 10);
 
         TrendingTech item = result.getItems().get(0);
@@ -133,7 +160,10 @@ class TrendingNowDatafetcherTest {
 
     // --- helpers ---
 
-    private TrendingNowDatafetcher buildFetcher(List<Entity> entities, List<TrendSummary> summaries)
+    private TrendingNowDatafetcher buildFetcher(
+            List<Entity> entities,
+            List<TrendSummary> summaries,
+            FakeRecommendationService recService)
             throws Exception {
         String catalogName = InProcessServerBuilder.generateName();
         catalogServer =
@@ -153,9 +183,19 @@ class TrendingNowDatafetcherTest {
                         .start();
         trendChannel = InProcessChannelBuilder.forName(trendName).directExecutor().build();
 
+        String recName = InProcessServerBuilder.generateName();
+        recServer =
+                InProcessServerBuilder.forName(recName)
+                        .directExecutor()
+                        .addService(recService)
+                        .build()
+                        .start();
+        recChannel = InProcessChannelBuilder.forName(recName).directExecutor().build();
+
         return new TrendingNowDatafetcher(
                 CatalogServiceGrpc.newBlockingStub(catalogChannel),
-                TrendServiceGrpc.newBlockingStub(trendChannel));
+                TrendServiceGrpc.newBlockingStub(trendChannel),
+                RecommendationServiceGrpc.newBlockingStub(recChannel));
     }
 
     private static Entity entity(String id, String name, String category) {
@@ -215,6 +255,43 @@ class TrendingNowDatafetcherTest {
                 }
             }
             responseObserver.onNext(builder.build());
+            responseObserver.onCompleted();
+        }
+    }
+
+    private static class FakeRecommendationService
+            extends RecommendationServiceGrpc.RecommendationServiceImplBase {
+        private final Map<String, Float> scores;
+        volatile String lastSurface;
+
+        FakeRecommendationService(Map<String, Float> scores) {
+            this.scores = scores;
+        }
+
+        @Override
+        public void rankCandidates(
+                RankCandidatesRequest request,
+                StreamObserver<RankCandidatesResponse> responseObserver) {
+            lastSurface = request.getSurface();
+
+            // Rank by predefined scores, highest first.
+            List<Recommendation> ranked =
+                    request.getEntityIdsList().stream()
+                            .filter(scores::containsKey)
+                            .sorted(
+                                    Comparator.comparingDouble(
+                                                    (String id) -> scores.getOrDefault(id, 0f))
+                                            .reversed())
+                            .map(
+                                    id ->
+                                            Recommendation.newBuilder()
+                                                    .setEntityId(id)
+                                                    .setScore(scores.getOrDefault(id, 0f))
+                                                    .build())
+                            .toList();
+
+            responseObserver.onNext(
+                    RankCandidatesResponse.newBuilder().addAllRankedResults(ranked).build());
             responseObserver.onCompleted();
         }
     }

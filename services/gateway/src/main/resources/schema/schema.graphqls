@@ -123,6 +123,12 @@ input DiscoverInput {
   """
   visitorId: String
   sessionId: String
+  """
+  Surface routing key (trending_now, discover, related, search).
+  Controls which ranking policy and candidate strategy are used.
+  Defaults to the ambient surface when unset.
+  """
+  surface: String
 }
 
 type DiscoveryResult {
