@@ -8,16 +8,28 @@ import com.techpulse.gateway.generated.DgsConstants;
 import com.techpulse.gateway.generated.types.DiscoveryMetadata;
 import com.techpulse.gateway.generated.types.DiscoveryResult;
 import com.techpulse.gateway.generated.types.FeatureValue;
+import com.techpulse.gateway.generated.types.GraphSummary;
 import com.techpulse.gateway.generated.types.RankingDebugInfo;
 import com.techpulse.gateway.generated.types.RecommendedTech;
 import com.techpulse.gateway.generated.types.ScoreComponent;
 import com.techpulse.gateway.generated.types.Technology;
+import com.techpulse.gateway.generated.types.TrendSummary;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
+import com.techpulse.proto.catalog.BatchEntityResponse;
+import com.techpulse.proto.catalog.BatchGetEntitiesRequest;
+import com.techpulse.proto.catalog.Entity;
 import com.techpulse.proto.common.RequestContext;
+import com.techpulse.proto.graph.BatchGetGraphSummaryRequest;
+import com.techpulse.proto.graph.BatchGetGraphSummaryResponse;
+import com.techpulse.proto.graph.GraphServiceGrpc;
 import com.techpulse.proto.recommendation.DiscoverTechnologiesRequest;
 import com.techpulse.proto.recommendation.DiscoverTechnologiesResponse;
 import com.techpulse.proto.recommendation.Recommendation;
+import com.techpulse.proto.trend.BatchGetTrendSummaryRequest;
+import com.techpulse.proto.trend.BatchGetTrendSummaryResponse;
+import com.techpulse.proto.trend.TrendServiceGrpc;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,41 +49,23 @@ public class DiscoverTechnologiesDatafetcher {
 
     @DgsData(parentType = DgsConstants.QUERY_TYPE, field = DgsConstants.QUERY.DiscoverTechnologies)
     public DiscoveryResult discoverTechnologies(@InputArgument("input") Map<String, Object> input) {
-        // 1. Parse input map (all fields optional with safe defaults)
         String query = "";
-        List<String> entityIds = List.of();
+        List<String> seedIds = List.of();
         int limit = 10;
         boolean debug = false;
         String visitorId = "";
         String sessionId = "";
-        boolean includeExplanation = false;
 
         if (input != null) {
-            if (input.get("query") instanceof String q) {
-                query = q;
-            }
-            if (input.get("entityIds") instanceof List<?> ids) {
-                entityIds = ids.stream().map(Object::toString).toList();
-            }
-            if (input.get("limit") instanceof Number l) {
-                limit = l.intValue();
-            }
-            if (input.get("debug") instanceof Boolean d) {
-                debug = d;
-            }
-            if (input.get("visitorId") instanceof String v) {
-                visitorId = v;
-            }
-            if (input.get("sessionId") instanceof String s) {
-                sessionId = s;
-            }
-            if (input.get("includeExplanation") instanceof Boolean ie) {
-                includeExplanation = ie;
-            }
+            if (input.get("query") instanceof String q) query = q;
+            if (input.get("entityIds") instanceof List<?> ids)
+                seedIds = ids.stream().map(Object::toString).toList();
+            if (input.get("limit") instanceof Number l) limit = l.intValue();
+            if (input.get("debug") instanceof Boolean d) debug = d;
+            if (input.get("visitorId") instanceof String v) visitorId = v;
+            if (input.get("sessionId") instanceof String s) sessionId = s;
         }
 
-        // 2. Build RequestContext — extend contextFactory.create() with .toBuilder()
-        //    and add visitorId + sessionId + debug flag
         RequestContext context =
                 contextFactory
                         .create()
@@ -81,27 +75,77 @@ public class DiscoverTechnologiesDatafetcher {
                         .setDebug(debug)
                         .build();
 
-        // 3. Build DiscoverTechnologiesRequest
-        DiscoverTechnologiesRequest request =
-                DiscoverTechnologiesRequest.newBuilder()
-                        .setQuery(query)
-                        .addAllSeedEntityIds(entityIds)
-                        .setLimit(limit)
-                        .setContext(context)
-                        .build();
-
-        // 4. Call grpcClients.getRecommendationServiceStub().discoverTechnologies(request)
         DiscoverTechnologiesResponse response =
-                grpcClients.getRecommendationServiceStub().discoverTechnologies(request);
+                grpcClients
+                        .getRecommendationServiceStub()
+                        .discoverTechnologies(
+                                DiscoverTechnologiesRequest.newBuilder()
+                                        .setQuery(query)
+                                        .addAllSeedEntityIds(seedIds)
+                                        .setLimit(limit)
+                                        .setContext(context)
+                                        .build());
 
-        // 5. Map each Recommendation proto → RecommendedTech generated type
+        List<Recommendation> recommendations = response.getRecommendationsList();
+        List<String> entityIds =
+                recommendations.stream().map(Recommendation::getEntityId).toList();
+
+        // Hydrate from catalog, trend, and graph services in one batch each.
+        Map<String, Entity> entitiesById = new HashMap<>();
+        Map<String, com.techpulse.proto.trend.TrendSummary> trendById = new HashMap<>();
+        Map<String, com.techpulse.proto.graph.GraphSummary> graphById = new HashMap<>();
+
+        if (!entityIds.isEmpty()) {
+            BatchEntityResponse entityResponse =
+                    grpcClients
+                            .getCatalogServiceStub()
+                            .batchGetEntities(
+                                    BatchGetEntitiesRequest.newBuilder()
+                                            .addAllIds(entityIds)
+                                            .setContext(context)
+                                            .build());
+            for (Entity e : entityResponse.getEntitiesList()) {
+                entitiesById.put(e.getId(), e);
+            }
+
+            TrendServiceGrpc.TrendServiceBlockingStub trend =
+                    grpcClients.getTrendServiceStub();
+            BatchGetTrendSummaryResponse trendResp =
+                    trend.batchGetTrendSummary(
+                            BatchGetTrendSummaryRequest.newBuilder()
+                                    .addAllEntityIds(entityIds)
+                                    .setContext(context)
+                                    .build());
+            for (com.techpulse.proto.trend.TrendSummary ts : trendResp.getSummariesList()) {
+                trendById.put(ts.getEntityId(), ts);
+            }
+
+            GraphServiceGrpc.GraphServiceBlockingStub graph =
+                    grpcClients.getGraphServiceStub();
+            BatchGetGraphSummaryResponse graphResp =
+                    graph.batchGetGraphSummary(
+                            BatchGetGraphSummaryRequest.newBuilder()
+                                    .addAllEntityIds(entityIds)
+                                    .setContext(context)
+                                    .build());
+            for (com.techpulse.proto.graph.GraphSummary gs : graphResp.getSummariesList()) {
+                graphById.put(gs.getEntityId(), gs);
+            }
+        }
+
         boolean debugFlag = debug;
         List<RecommendedTech> items =
-                response.getRecommendationsList().stream()
-                        .map(rec -> toRecommendedTech(rec, debugFlag))
+                recommendations.stream()
+                        .map(
+                                rec ->
+                                        toRecommendedTech(
+                                                rec,
+                                                entitiesById.get(rec.getEntityId()),
+                                                trendById.get(rec.getEntityId()),
+                                                graphById.get(rec.getEntityId()),
+                                                debugFlag))
                         .toList();
 
-        // 6. Build DiscoveryMetadata from response.getMetadata()
         com.techpulse.proto.common.ResponseMetadata responseMeta = response.getMetadata();
         DiscoveryMetadata metadata = new DiscoveryMetadata();
         metadata.setRequestId(responseMeta.getRequestId());
@@ -109,56 +153,47 @@ public class DiscoverTechnologiesDatafetcher {
         metadata.setFeatureSetVersion(responseMeta.getFeatureSetRef().getVersionId());
         metadata.setGeneratedAt(OffsetDateTime.now());
 
-        // 7. Return DiscoveryResult(items, metadata)
         DiscoveryResult result = new DiscoveryResult();
         result.setItems(items);
         result.setMetadata(metadata);
         return result;
     }
 
-    private RecommendedTech toRecommendedTech(Recommendation recommendation, boolean debug) {
-        String entityId = recommendation.getEntityId();
+    private static RecommendedTech toRecommendedTech(
+            Recommendation rec,
+            Entity entity,
+            com.techpulse.proto.trend.TrendSummary trend,
+            com.techpulse.proto.graph.GraphSummary graph,
+            boolean debug) {
 
-        // For MVP, create a stub Technology with id=entityId, name=entityId, canonicalName=entityId
-        // (real entity enrichment via BatchGetEntities is a follow-up)
-        Technology tech = new Technology();
-        tech.setId(entityId);
-        tech.setName(entityId);
-        tech.setCanonicalName(entityId);
-        tech.setAliases(List.of());
+        Technology tech = entity != null ? mapEntity(entity) : stubTechnology(rec.getEntityId());
+        if (trend != null) tech.setTrendSummary(mapTrend(trend));
+        if (graph != null) tech.setGraphSummary(mapGraph(graph));
 
-        // reasonCodes: prefer reasonRefs list, fall back to single reason string
-        List<String> reasonCodes;
-        if (!recommendation.getReasonRefsList().isEmpty()) {
-            reasonCodes =
-                    recommendation.getReasonRefsList().stream()
-                            .map(r -> r.getKey())
-                            .toList();
-        } else {
-            reasonCodes = List.of(recommendation.getReason());
-        }
+        List<String> reasonCodes =
+                !rec.getReasonRefsList().isEmpty()
+                        ? rec.getReasonRefsList().stream().map(r -> r.getKey()).toList()
+                        : List.of(rec.getReason());
 
         RecommendedTech item = new RecommendedTech();
         item.setTechnology(tech);
-        item.setScore(recommendation.getScore());
-        item.setRank(recommendation.getRank());
+        item.setScore(rec.getScore());
+        item.setRank(rec.getRank());
         item.setReasonCodes(reasonCodes);
 
-        // debug: only when requested
         if (debug) {
             List<FeatureValue> featureValues =
-                    recommendation.getFeatureValuesList().stream()
+                    rec.getFeatureValuesList().stream()
                             .map(
                                     fv -> {
-                                        FeatureValue fvOut = new FeatureValue();
-                                        fvOut.setName(fv.getFeatureRef().getKey());
-                                        fvOut.setValue(fv.getValue());
-                                        return fvOut;
+                                        FeatureValue out = new FeatureValue();
+                                        out.setName(fv.getFeatureRef().getKey());
+                                        out.setValue(fv.getValue());
+                                        return out;
                                     })
                             .toList();
-
             List<ScoreComponent> scoreBreakdown =
-                    recommendation.getFeatureValuesList().stream()
+                    rec.getFeatureValuesList().stream()
                             .map(
                                     fv -> {
                                         ScoreComponent sc = new ScoreComponent();
@@ -168,7 +203,6 @@ public class DiscoverTechnologiesDatafetcher {
                                         return sc;
                                     })
                             .toList();
-
             RankingDebugInfo debugInfo = new RankingDebugInfo();
             debugInfo.setCandidateSources(List.of());
             debugInfo.setFeatureValues(featureValues);
@@ -177,5 +211,55 @@ public class DiscoverTechnologiesDatafetcher {
         }
 
         return item;
+    }
+
+    private static Technology stubTechnology(String entityId) {
+        Technology tech = new Technology();
+        tech.setId(entityId);
+        tech.setName(entityId);
+        tech.setCanonicalName(entityId);
+        tech.setAliases(List.of());
+        return tech;
+    }
+
+    private static Technology mapEntity(Entity entity) {
+        Technology tech = new Technology();
+        tech.setId(entity.getId());
+        String canonical =
+                entity.getCanonicalName().isEmpty() ? entity.getName() : entity.getCanonicalName();
+        tech.setName(canonical.isEmpty() ? entity.getId() : canonical);
+        tech.setCanonicalName(canonical.isEmpty() ? entity.getId() : canonical);
+        tech.setAliases(entity.getAliasesList());
+        tech.setCategory(
+                entity.getCategoryRef().getKey().isEmpty()
+                        ? entity.getCategory()
+                        : entity.getCategoryRef().getKey());
+        tech.setMaturity(
+                entity.getMaturityRef().getKey().isEmpty()
+                        ? entity.getMaturity()
+                        : entity.getMaturityRef().getKey());
+        tech.setDescription(entity.getDescription());
+        tech.setHomepageUrl(entity.getHomepageUrl());
+        tech.setRepositoryUrl(entity.getRepositoryUrl());
+        tech.setQualityScore((double) entity.getQualityScore());
+        return tech;
+    }
+
+    private static TrendSummary mapTrend(com.techpulse.proto.trend.TrendSummary src) {
+        TrendSummary out = new TrendSummary();
+        out.setBreakoutScore((double) src.getBreakoutScore());
+        out.setMomentumScore((double) src.getMomentumScore());
+        out.setFreshnessScore((double) src.getFreshnessScore());
+        out.setGrowthScore((double) src.getGrowthScore());
+        return out;
+    }
+
+    private static GraphSummary mapGraph(com.techpulse.proto.graph.GraphSummary src) {
+        GraphSummary out = new GraphSummary();
+        out.setPagerank((double) src.getPagerank());
+        out.setBridgeScore((double) src.getBridgeScore());
+        out.setCommunityId(src.getCommunityId());
+        out.setRelatedCount(src.getRelatedCount());
+        return out;
     }
 }
