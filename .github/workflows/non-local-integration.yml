@@ -50,7 +50,8 @@ jobs:
     env:
       TEST_ENV_HOST: ${{ vars.TEST_ENV_HOST || 'localhost' }}
       TEST_ENV_USER: ${{ vars.TEST_ENV_USER || 'ubuntu' }}
-      FRONTEND_PORT: ${{ inputs.deploy && '4173' || '4174' }}
+      FRONTEND_PORT: ${{ inputs.deploy && '30173' || '4174' }}
+      GATEWAY_PORT: ${{ inputs.deploy && '30080' || '8080' }}
     steps:
       - name: Harden runner workspace
         working-directory: .
@@ -94,17 +95,15 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
-      - name: Start application services
-        if: ${{ inputs.seed_postgres || inputs.deploy }}
+      - name: Start application services (Docker Compose, non-deploy mode)
+        if: ${{ !inputs.deploy && inputs.seed_postgres }}
         run: make dev
 
-      - name: Seed active Postgres target
-        if: ${{ inputs.seed_postgres }}
+      - name: Seed active Postgres target (Docker Compose)
+        if: ${{ !inputs.deploy && inputs.seed_postgres }}
         run: make seed-postgres
 
-      - name: Build and load frontend image
-        if: ${{ inputs.deploy }}
-        run: ./scripts/build_and_load_frontend_k3s_image.sh
+      # --- K3s deploy path ---
 
       - name: Install kubectl
         if: ${{ inputs.deploy }}
@@ -112,17 +111,35 @@ jobs:
         with:
           version: v1.31.0
 
+      - name: Build and load frontend image
+        if: ${{ inputs.deploy }}
+        run: ./scripts/build_and_load_frontend_k3s_image.sh
+
+      - name: Build and load Java service images
+        if: ${{ inputs.deploy }}
+        run: ./scripts/build_and_load_java_k3s_images.sh
+
       - name: Apply K3s manifests
         if: ${{ inputs.deploy }}
         run: make deploy
 
-      - name: Restart frontend rollout
+      - name: Wait for Postgres readiness
         if: ${{ inputs.deploy }}
-        run: kubectl -n techpulse rollout restart deployment/frontend
+        run: kubectl -n techpulse rollout status statefulset/postgres --timeout=120s
 
-      - name: Wait for frontend rollout
+      - name: Seed Postgres (K3s)
+        if: ${{ inputs.deploy && inputs.seed_postgres }}
+        env:
+          DATABASE_URL: postgresql://techpulse:techpulse@${{ vars.TEST_ENV_HOST || 'localhost' }}:30432/techpulse
+        run: make seed-postgres
+
+      - name: Wait for all deployments
         if: ${{ inputs.deploy }}
-        run: kubectl -n techpulse rollout status deployment/frontend --timeout=180s
+        run: |
+          for dep in entity-catalog gateway trend-signal recommendation graph-adjacency insight streaming-signal frontend; do
+            echo "[wait] deployment/${dep}"
+            kubectl -n techpulse rollout status deployment/${dep} --timeout=300s
+          done
 
       - name: Start UI preview
         if: ${{ !inputs.deploy && (inputs.run_smoke || inputs.run_e2e) }}
@@ -133,8 +150,9 @@ jobs:
         run: |
           smoke_host="${TEST_ENV_HOST:-localhost}"
           frontend_port="${FRONTEND_PORT:-4173}"
+          gateway_port="${GATEWAY_PORT:-8080}"
           curl -fsS "http://${smoke_host}:${frontend_port}/healthz"
-          curl -fsS "http://${smoke_host}:8080/actuator/health" | grep -q '"status":"UP"'
+          curl -fsS "http://${smoke_host}:${gateway_port}/actuator/health" | grep -q '"status":"UP"'
 
       - name: Run browser shell query checks
         if: ${{ inputs.run_e2e }}
