@@ -3,6 +3,8 @@ import type { DiscoveredTech } from '../lib/graphql';
 type DiscoverCardProps = {
   item: DiscoveredTech;
   showDebug: boolean;
+  selected?: boolean;
+  onSelect?: () => void;
 };
 
 function reasonLabel(code: string): string {
@@ -17,10 +19,11 @@ function reasonLabel(code: string): string {
   return labels[code] ?? code;
 }
 
-export function DiscoverCard({ item, showDebug }: DiscoverCardProps) {
+export function DiscoverCard({ item, showDebug, selected = false, onSelect }: DiscoverCardProps) {
   const tech = item.technology;
+  const className = ['tech-card', 'tech-card--compact', selected ? 'tech-card--selected' : ''].filter(Boolean).join(' ');
   return (
-    <div className="tech-card tech-card--compact" role="listitem">
+    <div className={className} role="listitem" onClick={onSelect} style={{ cursor: onSelect ? 'pointer' : undefined }}>
       <div className="tech-card__header">
         <span className="tech-card__rank">#{item.rank}</span>
         <span className="tech-card__name">{tech.name ?? tech.id}</span>

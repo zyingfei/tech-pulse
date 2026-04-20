@@ -1,0 +1,11 @@
+query CompareTechnologies($ids: [ID!]!) {
+  compareTechnologies(ids: $ids) {
+    schemaVersion { version }
+    items {
+      id name canonicalName category maturity description qualityScore
+      trendSummary { breakoutScore momentumScore freshnessScore growthScore }
+      graphSummary { pagerank bridgeScore communityId relatedCount }
+    }
+    missingIds
+  }
+}

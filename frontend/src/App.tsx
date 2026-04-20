@@ -2,10 +2,26 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { SearchTechnologiesQuery } from './generated/graphql';
 import { DiscoverCard } from './components/DiscoverCard';
 import { ResultList } from './components/ResultList';
+import { Sparkline } from './components/Sparkline';
 import { TechnologyCard } from './components/TechnologyCard';
+import { TrendingCard } from './components/TrendingCard';
 import { trackAnalytics } from './lib/analytics';
 import { ensureVisitorId, touchSessionId } from './lib/cookies';
-import { discoverTechnologies, searchTechnologies, type DiscoverResult, type SearchExecution } from './lib/graphql';
+import {
+  discoverTechnologies,
+  fetchCompareTechnologies,
+  fetchRelatedTechnologies,
+  fetchTrendingNow,
+  fetchTrendSeries,
+  searchTechnologies,
+  type CompareResult,
+  type DiscoverResult,
+  type DiscoveredTech,
+  type RelatedTechResult,
+  type SearchExecution,
+  type TrendingNowResult,
+  type TrendSeriesResult,
+} from './lib/graphql';
 
 type SearchResult = NonNullable<SearchTechnologiesQuery['searchTechnologies']>;
 type SearchHit = SearchResult['items'][number];
@@ -25,22 +41,6 @@ function schemaLabel(version: SearchResult['schemaVersion']): string {
   return `${version.version} · ${version.activeFeatureSet} · ${version.activeTaxonomyVersion}`;
 }
 
-function relatedStubs(hit: SearchHit | null): string[] {
-  if (!hit) {
-    return ['Open a result to see the stubs that will become real later.'];
-  }
-
-  const category = hit.technology.category ?? 'unclassified';
-  const maturity = hit.technology.maturity ?? 'unknown maturity';
-  const relatedCount = hit.technology.graphSummary?.relatedCount ?? 0;
-
-  return [
-    `${hit.technology.name} currently sits in the ${category} bucket.`,
-    `The catalog reports ${relatedCount} graph neighbors for this entity.`,
-    `Maturity is tracked as ${maturity}; recommendation logic stays out of this shell.`,
-  ];
-}
-
 export function App() {
   const [draftQuery, setDraftQuery] = useState(DEFAULT_QUERY);
   const [activeQuery, setActiveQuery] = useState(DEFAULT_QUERY);
@@ -49,15 +49,37 @@ export function App() {
   const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [source, setSource] = useState<SearchExecution['source'] | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [mode, setMode] = useState<'search' | 'discover'>('search');
+  const [mode, setMode] = useState<'search' | 'discover' | 'trending' | 'compare'>('search');
   const [discoverResult, setDiscoverResult] = useState<DiscoverResult | null>(null);
   const [showDebug, setShowDebug] = useState(false);
+  const [selectedDiscoverItem, setSelectedDiscoverItem] = useState<DiscoveredTech | null>(null);
+
+  // Trending Now
+  const [trendingResult, setTrendingResult] = useState<TrendingNowResult | null>(null);
+
+  // Compare: track IDs selected for comparison (max 3)
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [compareResult, setCompareResult] = useState<CompareResult | null>(null);
+  const [compareInput, setCompareInput] = useState('');
+
+  // Related tech for selected entity
+  const [relatedTech, setRelatedTech] = useState<RelatedTechResult | null>(null);
+
+  // Trend series for selected entity
+  const [trendSeries, setTrendSeries] = useState<TrendSeriesResult | null>(null);
 
   const items = result?.items ?? [];
   const selectedHit = useMemo(
     () => items.find((hit) => hit.technology.id === selectedTechnologyId) ?? items[0] ?? null,
     [items, selectedTechnologyId]
   );
+
+  // Derive the entity ID that is "active" in the detail panel
+  const detailEntityId: string | null = (() => {
+    if (mode === 'discover' && selectedDiscoverItem) return selectedDiscoverItem.technology.id;
+    if (selectedHit) return selectedHit.technology.id;
+    return null;
+  })();
 
   useEffect(() => {
     ensureVisitorId();
@@ -92,6 +114,27 @@ export function App() {
       .then((res) => setDiscoverResult(res))
       .catch((err) => console.warn('[tp discover]', err));
   }, [activeQuery, mode, showDebug]);
+
+  // Fetch trending when in trending mode
+  useEffect(() => {
+    if (mode !== 'trending') return;
+    fetchTrendingNow(undefined, 12).then(setTrendingResult).catch(() => {});
+  }, [mode]);
+
+  // Fetch compare when in compare mode with enough IDs
+  useEffect(() => {
+    if (mode !== 'compare' || compareIds.length < 2) { setCompareResult(null); return; }
+    fetchCompareTechnologies(compareIds).then(setCompareResult).catch(() => {});
+  }, [mode, compareIds]);
+
+  // Fetch related tech and trend series for the active entity
+  useEffect(() => {
+    if (!detailEntityId) { setRelatedTech(null); setTrendSeries(null); return; }
+    const to = new Date().toISOString();
+    const from = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    fetchRelatedTechnologies(detailEntityId).then(setRelatedTech).catch(() => {});
+    fetchTrendSeries(detailEntityId, from, to).then(setTrendSeries).catch(() => {});
+  }, [detailEntityId]);
 
   async function runSearch(nextQuery: string): Promise<void> {
     const trimmed = nextQuery.trim();
@@ -151,12 +194,23 @@ export function App() {
     });
   }
 
+  function handleAddCompareId(id: string): void {
+    const trimmed = id.trim();
+    if (!trimmed || compareIds.includes(trimmed) || compareIds.length >= 3) return;
+    setCompareIds([...compareIds, trimmed]);
+    setCompareInput('');
+  }
+
+  function handleRemoveCompareId(id: string): void {
+    setCompareIds(compareIds.filter(c => c !== id));
+  }
+
   const schemaVersion = result?.schemaVersion ?? null;
   const rawEndpoint = import.meta.env.VITE_GRAPHQL_ENDPOINT?.trim() || '/graphql';
-  const displayEndpoint = (rawEndpoint.startsWith('http://') || rawEndpoint.startsWith('https://')) 
-    ? rawEndpoint 
+  const displayEndpoint = (rawEndpoint.startsWith('http://') || rawEndpoint.startsWith('https://'))
+    ? rawEndpoint
     : (typeof window !== 'undefined' ? new URL(rawEndpoint, window.location.origin).href : rawEndpoint);
-  
+
   const endpoint = displayEndpoint;
   const mockFallbackEnabled = import.meta.env.DEV && import.meta.env.VITE_ENABLE_MOCK_FALLBACK === 'true';
   const connectionBadgeLabel =
@@ -169,6 +223,11 @@ export function App() {
           : 'Ready';
   const connectionBadgeClass =
     source === 'mock' ? 'badge--mock' : source === 'live' ? 'badge--live' : 'badge--idle';
+
+  // Determine detail entity data for the right panel
+  const detailTech = mode === 'discover' && selectedDiscoverItem
+    ? selectedDiscoverItem.technology
+    : selectedHit?.technology ?? null;
 
   return (
     <main className="app-shell">
@@ -223,7 +282,7 @@ export function App() {
           <span className={`badge ${connectionBadgeClass}`}>{connectionBadgeLabel}</span>
           <span className="badge">{status === 'ready' ? `${items.length} results` : 'Waiting'}</span>
           <span className="badge">{schemaLabel(schemaVersion)}</span>
-          {mockFallbackEnabled ? <span className="badge badge--warm">mock fallback enabled</span> : null}
+          {mockFallbackEnabled ? <span className="badge badge--warm">mock fallback enabled (DEV)</span> : null}
         </div>
 
         {errorMessage ? <p className="error-banner">{errorMessage}</p> : null}
@@ -246,6 +305,20 @@ export function App() {
             >
               Discover
             </button>
+            <button
+              className={mode === 'trending' ? 'active' : ''}
+              onClick={() => setMode('trending')}
+              type="button"
+            >
+              Trending
+            </button>
+            <button
+              className={mode === 'compare' ? 'active' : ''}
+              onClick={() => setMode('compare')}
+              type="button"
+            >
+              Compare
+            </button>
             {mode === 'discover' && (
               <label style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.84rem', color: 'var(--text-muted)' }}>
                 <input
@@ -258,7 +331,7 @@ export function App() {
             )}
           </div>
 
-          {mode === 'search' ? (
+          {mode === 'search' && (
             <>
               <div className="section-heading">
                 <div>
@@ -275,7 +348,9 @@ export function App() {
                 onSelect={handleSelect}
               />
             </>
-          ) : (
+          )}
+
+          {mode === 'discover' && (
             <>
               <div className="section-heading">
                 <div>
@@ -289,7 +364,13 @@ export function App() {
               {discoverResult && discoverResult.items.length > 0 ? (
                 <div className="result-list" role="list">
                   {discoverResult.items.map((item) => (
-                    <DiscoverCard key={item.technology.id} item={item} showDebug={showDebug} />
+                    <DiscoverCard
+                      key={item.technology.id}
+                      item={item}
+                      showDebug={showDebug}
+                      selected={selectedDiscoverItem?.technology.id === item.technology.id}
+                      onSelect={() => setSelectedDiscoverItem(item)}
+                    />
                   ))}
                 </div>
               ) : (
@@ -300,24 +381,167 @@ export function App() {
               )}
             </>
           )}
+
+          {mode === 'trending' && (
+            <>
+              <div className="section-heading">
+                <div>
+                  <p className="eyebrow">Trending Now</p>
+                  <h2>Top technologies this week</h2>
+                </div>
+                <p className="section-heading__meta">
+                  {trendingResult ? `${trendingResult.items.length} ranked` : 'Loading…'}
+                </p>
+              </div>
+              {trendingResult && trendingResult.items.length > 0 ? (
+                <div className="result-list" role="list">
+                  {trendingResult.items.map((item) => (
+                    <TrendingCard key={item.technology.id} item={item} />
+                  ))}
+                </div>
+              ) : (
+                <div className="empty-state">
+                  <h3>Loading trending technologies…</h3>
+                  <p>Fetching live trendingNow data from the gateway.</p>
+                </div>
+              )}
+            </>
+          )}
+
+          {mode === 'compare' && (
+            <>
+              <div className="section-heading">
+                <div>
+                  <p className="eyebrow">Compare</p>
+                  <h2>Side-by-side comparison</h2>
+                </div>
+                <p className="section-heading__meta">Add 2–3 technology IDs to compare</p>
+              </div>
+
+              <div className="compare-pills">
+                {compareIds.map((id) => (
+                  <span key={id} className="compare-pill">
+                    {id}
+                    <button onClick={() => handleRemoveCompareId(id)} type="button" aria-label={`Remove ${id}`}>×</button>
+                  </span>
+                ))}
+              </div>
+
+              <form
+                onSubmit={(e) => { e.preventDefault(); handleAddCompareId(compareInput); }}
+                style={{ display: 'flex', gap: 8, marginBottom: 12 }}
+              >
+                <input
+                  className="search-input"
+                  style={{ flex: 1 }}
+                  type="text"
+                  value={compareInput}
+                  onChange={(e) => setCompareInput(e.target.value)}
+                  placeholder="Enter a technology ID and press Enter"
+                  disabled={compareIds.length >= 3}
+                />
+                <button
+                  className="search-button"
+                  type="submit"
+                  disabled={compareIds.length >= 3 || !compareInput.trim()}
+                >
+                  Add
+                </button>
+                {detailEntityId && (
+                  <button
+                    className="search-button"
+                    type="button"
+                    disabled={compareIds.includes(detailEntityId) || compareIds.length >= 3}
+                    onClick={() => handleAddCompareId(detailEntityId)}
+                    style={{ fontSize: '0.84rem', padding: '8px 12px' }}
+                  >
+                    Add current
+                  </button>
+                )}
+              </form>
+
+              {compareResult && compareResult.items.length > 0 ? (
+                <div className="compare-grid">
+                  {compareResult.items.map((tech) => (
+                    <div key={tech.id} className="compare-col">
+                      <h4>{tech.name}</h4>
+                      <p style={{ color: 'var(--text-muted)', fontSize: '0.84rem', margin: '0 0 8px' }}>
+                        {tech.category} · {tech.maturity ?? 'unknown maturity'}
+                      </p>
+                      {tech.description && (
+                        <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: 8 }}>{tech.description}</p>
+                      )}
+                      <div className="stub-metrics" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
+                        <div><span className="metric-label">Breakout</span><strong>{formatScore(tech.trendSummary?.breakoutScore)}</strong></div>
+                        <div><span className="metric-label">Momentum</span><strong>{formatScore(tech.trendSummary?.momentumScore)}</strong></div>
+                        <div><span className="metric-label">Growth</span><strong>{formatScore(tech.trendSummary?.growthScore)}</strong></div>
+                        <div><span className="metric-label">Pagerank</span><strong>{formatScore(tech.graphSummary?.pagerank)}</strong></div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : compareIds.length >= 2 ? (
+                <div className="empty-state"><p>Loading comparison…</p></div>
+              ) : (
+                <div className="empty-state">
+                  <h3>Add at least 2 technology IDs</h3>
+                  <p>Use the input above or click "Add current" when a technology is selected in Search or Discover.</p>
+                </div>
+              )}
+            </>
+          )}
         </div>
 
         <aside className="workspace__detail">
           <div className="section-heading section-heading--stacked">
             <div>
               <p className="eyebrow">Selected technology</p>
-              <h2>{selectedHit?.technology.name ?? 'No selection'}</h2>
+              <h2>{detailTech?.name ?? 'No selection'}</h2>
             </div>
             <p className="section-heading__meta">
-              Schema-backed cards, stubbed adjacent sections, and analytics logs.
+              Schema-backed cards, live related and trend panels, and analytics logs.
             </p>
           </div>
 
-          {selectedHit ? (
+          {selectedHit && mode !== 'discover' ? (
             <TechnologyCard hit={selectedHit} variant="detail" selected />
+          ) : mode === 'discover' && selectedDiscoverItem ? (
+            <div className="tech-card tech-card--detail">
+              <div className="tech-card__topline">
+                <div>
+                  <h3 className="tech-card__title">{selectedDiscoverItem.technology.name}</h3>
+                  <p className="tech-card__canonical">{selectedDiscoverItem.technology.canonicalName}</p>
+                </div>
+                <div className="tech-card__score-stack">
+                  <span className="pill pill--accent">{selectedDiscoverItem.technology.category ?? 'uncategorized'}</span>
+                  <span className="pill">{selectedDiscoverItem.technology.maturity ?? 'unknown'}</span>
+                </div>
+              </div>
+              {selectedDiscoverItem.technology.description && (
+                <p className="tech-card__description">{selectedDiscoverItem.technology.description}</p>
+              )}
+              <div className="tech-card__metrics">
+                <div>
+                  <span className="metric-label">Quality</span>
+                  <strong>{formatScore(selectedDiscoverItem.technology.qualityScore)}</strong>
+                </div>
+                <div>
+                  <span className="metric-label">Score</span>
+                  <strong>{selectedDiscoverItem.score.toFixed(3)}</strong>
+                </div>
+                <div>
+                  <span className="metric-label">Rank</span>
+                  <strong>#{selectedDiscoverItem.rank}</strong>
+                </div>
+                <div>
+                  <span className="metric-label">Related</span>
+                  <strong>{selectedDiscoverItem.technology.graphSummary?.relatedCount ?? '—'}</strong>
+                </div>
+              </div>
+            </div>
           ) : (
             <div className="empty-state empty-state--detail">
-              <h3>Run a search to inspect a technology</h3>
+              <h3>Run a search or select a result</h3>
               <p>
                 The detail view stays intentionally thin until the recommendation and insight
                 services arrive.
@@ -328,54 +552,92 @@ export function App() {
           <div className="stub-grid">
             <section className="stub-panel">
               <p className="eyebrow">Technology detail</p>
-              <h3>Schema-backed shell</h3>
-              <p>
-                This area is reserved for full technology detail once the catalog owns the deeper
-                entity view.
-              </p>
+              <h3>{detailTech?.name ?? 'No selection'}</h3>
+              {detailTech ? (
+                <>
+                  <p style={{ margin: '6px 0 0', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+                    {detailTech.category ?? 'Uncategorized'} · {detailTech.maturity ?? 'Unknown maturity'} · Quality: {formatScore(detailTech.qualityScore)}
+                  </p>
+                  {detailTech.description && (
+                    <p style={{ margin: '6px 0 0', color: 'var(--text-muted)', lineHeight: 1.5, fontSize: '0.88rem' }}>
+                      {detailTech.description}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p>Select a technology to see details.</p>
+              )}
             </section>
 
             <section className="stub-panel">
               <p className="eyebrow">Related technologies</p>
-              <h3>Stub only for now</h3>
-              <ul className="stub-list">
-                {relatedStubs(selectedHit).map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
+              <h3>Graph neighbors</h3>
+              {relatedTech && relatedTech.items.length > 0 ? (
+                <ul className="stub-list">
+                  {relatedTech.items.map(r => (
+                    <li key={r.technology.id}>
+                      <strong>{r.technology.name ?? r.technology.id}</strong>
+                      <span style={{ marginLeft: 6, color: '#666', fontSize: 12 }}>{r.relationType} · {r.strength.toFixed(2)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : detailEntityId ? (
+                <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>Loading… (resolver may not be deployed yet)</p>
+              ) : (
+                <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>Select a technology</p>
+              )}
             </section>
 
             <section className="stub-panel">
               <p className="eyebrow">Trend summary</p>
-              <h3>Catalog scores surfaced from the search response</h3>
+              <h3>Catalog scores + 30-day series</h3>
               <div className="stub-metrics">
                 <div>
                   <span className="metric-label">Breakout</span>
-                  <strong>{formatScore(selectedHit?.technology.trendSummary?.breakoutScore)}</strong>
+                  <strong>{formatScore(detailTech?.trendSummary?.breakoutScore)}</strong>
                 </div>
                 <div>
                   <span className="metric-label">Momentum</span>
-                  <strong>{formatScore(selectedHit?.technology.trendSummary?.momentumScore)}</strong>
+                  <strong>{formatScore(detailTech?.trendSummary?.momentumScore)}</strong>
                 </div>
                 <div>
                   <span className="metric-label">Freshness</span>
-                  <strong>{formatScore(selectedHit?.technology.trendSummary?.freshnessScore)}</strong>
+                  <strong>{formatScore(detailTech?.trendSummary?.freshnessScore)}</strong>
                 </div>
                 <div>
                   <span className="metric-label">Growth</span>
-                  <strong>{formatScore(selectedHit?.technology.trendSummary?.growthScore)}</strong>
+                  <strong>{formatScore(detailTech?.trendSummary?.growthScore)}</strong>
                 </div>
               </div>
+              {trendSeries && trendSeries.points.length > 0 ? (
+                <div style={{ marginTop: 10 }}>
+                  <Sparkline points={trendSeries.points.map(p => ({ ts: String(p.ts), value: p.value }))} />
+                </div>
+              ) : (
+                <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 8 }}>
+                  {detailEntityId ? 'No trend series data (resolver may not be deployed yet)' : 'Select a technology'}
+                </p>
+              )}
             </section>
 
             <section className="stub-panel">
               <p className="eyebrow">Explanation / evidence</p>
-              <h3>Stub until the insight service lands</h3>
-              <ul className="stub-list">
-                <li>Selected by the current GraphQL search flow.</li>
-                <li>Matched aliases are surfaced directly from the catalog response.</li>
-                <li>Analytics events log search, click, and view interactions to the console.</li>
-              </ul>
+              <h3>Discover reasoning</h3>
+              {mode === 'discover' && selectedDiscoverItem?.explanation ? (
+                <>
+                  <p style={{ color: 'var(--text-muted)', marginBottom: 8 }}>{selectedDiscoverItem.explanation.summary}</p>
+                  <ul className="stub-list">
+                    {selectedDiscoverItem.explanation.bullets?.map((b, i) => <li key={i}>{b}</li>)}
+                  </ul>
+                </>
+              ) : (
+                <ul className="stub-list">
+                  <li>Selected by the current GraphQL search flow.</li>
+                  <li>Matched aliases are surfaced directly from the catalog response.</li>
+                  <li>Analytics events log search, click, and view interactions to the console.</li>
+                  {mode === 'discover' && <li>Select a Discover result with includeExplanation=true to see reasoning here.</li>}
+                </ul>
+              )}
             </section>
           </div>
         </aside>
