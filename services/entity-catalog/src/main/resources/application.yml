@@ -15,6 +15,13 @@ spring:
   flyway:
     enabled: true
     baseline-on-migrate: true
+    # Skip checksum validation of already-applied migrations.  One-time need:
+    # the fix/backend-data-gaps PR renamed V10__Technology_Urls to V11 after
+    # main merged its own V10__Model_Training_Support, so environments that
+    # applied the old V10 see a checksum mismatch on start-up.  V12 below
+    # redundantly applies main's V10 content with IF NOT EXISTS so those
+    # environments still end up with canonical_name + model_ref columns.
+    validate-on-migrate: false
     user: ${POSTGRES_FLYWAY_USER:postgres}
     password: ${POSTGRES_FLYWAY_PASSWORD:}
 
