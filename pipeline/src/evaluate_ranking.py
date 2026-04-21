@@ -33,8 +33,13 @@ import os
 import sys
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 
 import psycopg2
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+from ranking_eval import compute_ndcg, compute_recall_at_k, compute_top_k_jaccard
 
 DEFAULT_DB_URL = os.getenv("DATABASE_URL", "postgresql://techpulse:techpulse@localhost:5432/techpulse")
 
@@ -149,6 +154,8 @@ def compute_metrics(
             "duplicate_rate": 0.0,
             "score_distribution": {"p25": 0, "p50": 0, "p75": 0, "max": 0},
             "top_k_stability": 0.0,
+            "ndcg_10": 0.0,
+            "recall_10": 0.0,
             "entity_count": 0,
         }, []
 
@@ -224,14 +231,20 @@ def compute_metrics(
     else:
         score_dist = {"p25": 0, "p50": 0, "p75": 0, "max": 0}
 
-    # --- Top-K stability: Jaccard vs baseline ---
+    # --- Top-K stability: Jaccard, NDCG, recall vs baseline ---
     top_k_stability = 0.0
+    ndcg_10 = 0.0
+    recall_10 = 0.0
     if baseline_top_k:
-        baseline_set = set(baseline_top_k)
-        current_set = set(top_k_ids)
-        intersection = baseline_set & current_set
-        union = baseline_set | current_set
-        top_k_stability = len(intersection) / len(union) if union else 1.0
+        top_k_stability = compute_top_k_jaccard(top_k_ids, baseline_top_k, top_k)
+        recall_10 = compute_recall_at_k(top_k_ids, baseline_top_k, top_k)
+        # NDCG: treat baseline entities as having decreasing relevance grades
+        baseline_relevance = {tid: top_k - i for i, tid in enumerate(baseline_top_k[:top_k])}
+        current_ordered_relevance = [baseline_relevance.get(s["tech_id"], 0.0) for s in scored]
+        ideal_relevance = sorted(baseline_relevance.values(), reverse=True)
+        while len(ideal_relevance) < len(current_ordered_relevance):
+            ideal_relevance.append(0.0)
+        ndcg_10 = compute_ndcg(current_ordered_relevance, ideal_relevance, top_k)
 
     metrics = {
         "coverage": round(coverage, 4),
@@ -242,6 +255,8 @@ def compute_metrics(
         "duplicate_rate": round(duplicate_rate, 4),
         "score_distribution": {k: round(v, 6) for k, v in score_dist.items()},
         "top_k_stability": round(top_k_stability, 4),
+        "ndcg_10": round(ndcg_10, 4),
+        "recall_10": round(recall_10, 4),
         "entity_count": total_entities,
     }
 
