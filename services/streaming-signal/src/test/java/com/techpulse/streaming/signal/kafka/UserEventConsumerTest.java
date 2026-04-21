@@ -40,6 +40,7 @@ class UserEventConsumerTest {
         String payload =
                 objectMapper.writeValueAsString(
                         new UserEventPublisher.EventRecord(
+                                UUID.randomUUID().toString(),
                                 "visitor-1",
                                 "session-abc",
                                 "click",
@@ -66,6 +67,7 @@ class UserEventConsumerTest {
         String payload =
                 objectMapper.writeValueAsString(
                         new UserEventPublisher.EventRecord(
+                                UUID.randomUUID().toString(),
                                 "visitor-2",
                                 "session-xyz",
                                 "view",
@@ -89,6 +91,7 @@ class UserEventConsumerTest {
         String payload =
                 objectMapper.writeValueAsString(
                         new UserEventPublisher.EventRecord(
+                                UUID.randomUUID().toString(),
                                 "visitor-3",
                                 "session-noe",
                                 "search",

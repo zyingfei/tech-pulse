@@ -134,6 +134,20 @@ data:
         url: http://prometheus:9090
         isDefault: true
         editable: false
+      - name: TechPulse Postgres
+        type: postgres
+        uid: postgres
+        access: proxy
+        url: postgres:5432
+        user: techpulse
+        database: techpulse
+        secureJsonData:
+          password: techpulse
+        jsonData:
+          database: techpulse
+          sslmode: disable
+          postgresVersion: 1600
+        editable: false
 ---
 apiVersion: v1
 kind: ConfigMap

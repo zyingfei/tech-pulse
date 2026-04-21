@@ -222,11 +222,21 @@ jobs:
           STAGES_CSV="${{ inputs.pipeline_stages }}"
           RUN_TRAINING="${{ inputs.run_training }}"
 
+          # Fail fast on an obvious foot-gun: if the caller listed "train" in
+          # pipeline_stages but didn't flip run_training, one input contradicts
+          # the other. Rather than silently strip (old behaviour — surprising)
+          # or silently honour train (surprising in the other direction), refuse
+          # to start. The dispatch form is cheap to re-submit.
+          if [ "${RUN_TRAINING}" != "true" ] && echo ",${STAGES_CSV}," | grep -q ",train,"; then
+            echo "::error::pipeline_stages='${STAGES_CSV}' contains 'train' but run_training=false." >&2
+            echo "::error::Re-run with run_training=true, or drop 'train' from pipeline_stages." >&2
+            exit 1
+          fi
+
           # Stage selection:
           #   - run_training=true  → append "train" to the stage list
           #     (builds labels + trains LightGBM + recomputes embeddings)
-          #   - pipeline_stages set → use that literal list (strip any
-          #     accidental "train" if run_training=false)
+          #   - pipeline_stages set → use that literal list
           #   - both empty → no override; preset's default stages run
           OVERRIDES=""
           STAGES_EFFECTIVE="${STAGES_CSV}"
@@ -239,9 +249,6 @@ jobs:
                 *) STAGES_EFFECTIVE="${STAGES_EFFECTIVE},train" ;;
               esac
             fi
-          else
-            # Strip "train" if a caller typo'd it without opting in.
-            STAGES_EFFECTIVE=$(python3 -c "import sys; print(','.join(s for s in sys.argv[1].split(',') if s.strip() and s.strip() != 'train'))" "${STAGES_EFFECTIVE}")
           fi
           if [ -n "${STAGES_EFFECTIVE}" ]; then
             STAGES_JSON=$(python3 -c "import json,sys; print(json.dumps([s.strip() for s in sys.argv[1].split(',') if s.strip()]))" "${STAGES_EFFECTIVE}")

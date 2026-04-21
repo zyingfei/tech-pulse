@@ -37,7 +37,22 @@ public class UserEventRepository {
     }
 
     public UUID insert(UserEventPublisher.EventRecord event) {
-        UUID id = UUID.randomUUID();
+        // event_id is assigned once by UserEventPublisher before the Kafka
+        // send, so the GraphQL response, the Kafka message, and this row
+        // share one id. Fall back to a fresh UUID only for ancient Kafka
+        // messages that pre-date the event_id field.
+        UUID id;
+        try {
+            id =
+                    event.eventId() != null && !event.eventId().isBlank()
+                            ? UUID.fromString(event.eventId())
+                            : UUID.randomUUID();
+        } catch (IllegalArgumentException ex) {
+            log.warn(
+                    "[user_event] incoming event_id={} is not a UUID; generating fresh",
+                    event.eventId());
+            id = UUID.randomUUID();
+        }
         MapSqlParameterSource p = new MapSqlParameterSource();
         p.addValue("event_id", id);
         p.addValue("visitor_id", trim(event.visitorId()));
