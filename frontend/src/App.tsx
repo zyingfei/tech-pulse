@@ -65,8 +65,11 @@ export function App() {
   // Related tech for selected entity
   const [relatedTech, setRelatedTech] = useState<RelatedTechResult | null>(null);
 
-  // Trend series for selected entity
+  // Trend series for selected entity + user-selectable lookback window.
+  // Default 365d: HN dataset + GH Archive lag 6-12mo, so a year is wide
+  // enough to show history for most techs without being noisy.
   const [trendSeries, setTrendSeries] = useState<TrendSeriesResult | null>(null);
+  const [trendWindowDays, setTrendWindowDays] = useState<number>(365);
 
   const items = result?.items ?? [];
   const selectedHit = useMemo(
@@ -128,18 +131,21 @@ export function App() {
   }, [mode, compareIds]);
 
   // Fetch related tech and trend series for the active entity.
-  // Window is intentionally wide (3 years) because our HN dataset and GH
-  // Archive ingest run on a cadence that often lags real-time by 6-12
-  // months; a 30-day rolling window against "now" frequently shows zero
-  // points even when the tech has rich historical mentions.  The chart
-  // takes care of rendering density.
+  // Window size is user-selectable; default 1y because our HN + GH Archive
+  // ingest can lag real-time by 6-12 months, so short windows often render
+  // empty even when the tech has rich historical mentions.
   useEffect(() => {
     if (!detailEntityId) { setRelatedTech(null); setTrendSeries(null); return; }
-    const to = new Date().toISOString();
-    const from = new Date(Date.now() - 3 * 365 * 24 * 60 * 60 * 1000).toISOString();
     fetchRelatedTechnologies(detailEntityId).then(setRelatedTech).catch(() => {});
-    fetchTrendSeries(detailEntityId, from, to).then(setTrendSeries).catch(() => {});
   }, [detailEntityId]);
+
+  useEffect(() => {
+    if (!detailEntityId) return;
+    setTrendSeries(null);
+    const to = new Date().toISOString();
+    const from = new Date(Date.now() - trendWindowDays * 24 * 60 * 60 * 1000).toISOString();
+    fetchTrendSeries(detailEntityId, from, to).then(setTrendSeries).catch(() => {});
+  }, [detailEntityId, trendWindowDays]);
 
   async function runSearch(nextQuery: string): Promise<void> {
     const trimmed = nextQuery.trim();
@@ -598,6 +604,33 @@ export function App() {
             <section className="stub-panel">
               <p className="eyebrow">Trend summary</p>
               <h3>Catalog scores + mention history</h3>
+              <div style={{ display: 'flex', gap: 4, marginBottom: 8 }}>
+                {[
+                  { label: '30d', days: 30 },
+                  { label: '90d', days: 90 },
+                  { label: '6m', days: 180 },
+                  { label: '1y', days: 365 },
+                  { label: 'All', days: 3650 },
+                ].map(opt => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => setTrendWindowDays(opt.days)}
+                    aria-pressed={trendWindowDays === opt.days}
+                    style={{
+                      padding: '2px 8px',
+                      fontSize: 11,
+                      background: trendWindowDays === opt.days ? 'var(--accent, #3b82f6)' : 'transparent',
+                      color: trendWindowDays === opt.days ? '#fff' : 'var(--text-muted)',
+                      border: '1px solid var(--border, #ddd)',
+                      borderRadius: 4,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
               <div className="stub-metrics">
                 <div>
                   <span className="metric-label">Breakout</span>
