@@ -28,3 +28,6 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-v"
+markers = [
+    "live: BDD scenarios requiring a running alpha environment (DB + GraphQL + HTTP endpoints); skipped automatically when BDD_* env vars are missing",
+]
