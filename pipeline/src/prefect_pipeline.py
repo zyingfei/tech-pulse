@@ -8,6 +8,7 @@ Full pipeline
   Stage 3 — Load     : upsert entity snapshot into Postgres (idempotent)
   Stage 4 — Features : compute offline graph + trend features (idempotent)
   Stage 5 — Index    : build/refresh MeiliSearch technology index (idempotent)
+  Stage 6 — Train    : (optional) build labels + train ML ranker (PIPELINE_TRAIN=1)
 
 Idempotency
 -----------
@@ -37,6 +38,8 @@ Env vars
   DATABASE_URL                    Postgres URL used by load + feature + index steps
   MEILI_URL                       MeiliSearch base URL (index step)
   MEILI_MASTER_KEY                MeiliSearch master key (index step)
+  PIPELINE_TRAIN                  "1" to enable Stage 6 ML training after features
+  PIPELINE_MODEL_ID               Model ID for training (default: engagement-lgbm-v1)
 """
 
 from __future__ import annotations
@@ -547,6 +550,29 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
         )
     )
 
+    # Stage 6 (optional): ML model training.
+    # Gated behind PIPELINE_TRAIN=1 env var. Runs after feature jobs so
+    # the snapshot is available for training labels and model evaluation.
+    if os.getenv("PIPELINE_TRAIN", "0") == "1":
+        train_env: dict[str, str] = {"DATABASE_URL": db_url}
+        model_id = os.getenv("PIPELINE_MODEL_ID", "engagement-lgbm-v1")
+        train_env["PIPELINE_MODEL_ID"] = model_id
+
+        steps.append(
+            PipelineStep(
+                name="Build Training Labels",
+                script="pipeline/src/build_training_labels.py",
+                env_overrides=train_env,
+            )
+        )
+        steps.append(
+            PipelineStep(
+                name="Train Engagement Ranker",
+                script="pipeline/src/train_engagement_ranker.py",
+                env_overrides=train_env,
+            )
+        )
+
     return steps, skip_messages
 
 
@@ -824,6 +850,7 @@ def techpulse_batch_pipeline() -> None:
       3.   Load Postgres— upsert snapshot + edges → technology + tech_adjacency tables
       4.   Feature jobs — graph + trend features (skipped if snapshot already registered)
       5.   Search index — MeiliSearch index (skipped if doc count matches)
+      6.   Train        — (optional, PIPELINE_TRAIN=1) build labels + train ML ranker
     """
     logger = get_run_logger()
     pipeline_start = time.time()
