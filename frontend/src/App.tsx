@@ -132,22 +132,35 @@ export function App() {
     fetchCompareTechnologies(compareIds).then(setCompareResult).catch(() => {});
   }, [mode, compareIds]);
 
-  // Fetch related tech and trend series for the active entity.
-  // Window size is user-selectable; default 1y because our HN + GH Archive
-  // ingest can lag real-time by 6-12 months, so short windows often render
-  // empty even when the tech has rich historical mentions.
+  // Fetch related tech; fetch the entity's full trend history once per entity
+  // (wide 10y window) and let the selector slice it client-side.  The user's
+  // selected window is interpreted as "last N days before the data cutoff"
+  // rather than "last N days before now" — our HN / GH Archive ingest lags
+  // real-time by 12-18 months, so anchoring to cutoff is what users mean.
   useEffect(() => {
     if (!detailEntityId) { setRelatedTech(null); setTrendSeries(null); return; }
+    setTrendSeries(null);
     fetchRelatedTechnologies(detailEntityId).then(setRelatedTech).catch(() => {});
+    const to = new Date().toISOString();
+    const from = new Date(Date.now() - 10 * 365 * 24 * 60 * 60 * 1000).toISOString();
+    fetchTrendSeries(detailEntityId, from, to).then(setTrendSeries).catch(() => {});
   }, [detailEntityId]);
 
-  useEffect(() => {
-    if (!detailEntityId) return;
-    setTrendSeries(null);
-    const to = new Date().toISOString();
-    const from = new Date(Date.now() - trendWindowDays * 24 * 60 * 60 * 1000).toISOString();
-    fetchTrendSeries(detailEntityId, from, to).then(setTrendSeries).catch(() => {});
-  }, [detailEntityId, trendWindowDays]);
+  // Cutoff = latest timestamp across all series; slice by selected window.
+  const { cutoffDate, slicedTrendPoints } = useMemo(() => {
+    if (!trendSeries || trendSeries.points.length === 0) {
+      return { cutoffDate: null as Date | null, slicedTrendPoints: [] as typeof trendSeries extends null ? never : NonNullable<typeof trendSeries>['points'] };
+    }
+    let maxTs = 0;
+    for (const p of trendSeries.points) {
+      const t = new Date(String(p.ts)).getTime();
+      if (t > maxTs) maxTs = t;
+    }
+    const cutoff = new Date(maxTs);
+    const sliceStart = maxTs - trendWindowDays * 24 * 60 * 60 * 1000;
+    const sliced = trendSeries.points.filter(p => new Date(String(p.ts)).getTime() >= sliceStart);
+    return { cutoffDate: cutoff, slicedTrendPoints: sliced };
+  }, [trendSeries, trendWindowDays]);
 
   async function runSearch(nextQuery: string): Promise<void> {
     const trimmed = nextQuery.trim();
@@ -246,11 +259,10 @@ export function App() {
     <main className="app-shell">
       <section className="hero">
         <div>
-          <p className="eyebrow">TechPulse discovery shell</p>
-          <h1>Search technologies from the schema, not from a hand-built DTO layer.</h1>
+          <p className="eyebrow">TechPulse</p>
+          <h1>Discover what's trending in tech.</h1>
           <p className="hero__lede">
-            This prototype is wired to the Gateway GraphQL contract and keeps the UI focused on
-            discovery, schema/version metadata, and analytics event capture.
+            Search, compare, and explore technologies with live signals from Hacker News, GitHub, and Wikidata.
           </p>
         </div>
 
@@ -652,10 +664,22 @@ export function App() {
                   <strong>{formatScore(detailTech?.trendSummary?.growthScore)}</strong>
                 </div>
               </div>
-              {trendSeries && trendSeries.points.length > 0 ? (
-                <div style={{ marginTop: 10 }}>
-                  <Sparkline points={trendSeries.points.map(p => ({ ts: String(p.ts), value: p.value }))} />
-                </div>
+              {trendSeries && slicedTrendPoints.length > 0 ? (
+                <>
+                  <div style={{ marginTop: 10 }}>
+                    <Sparkline points={slicedTrendPoints.map(p => ({ ts: String(p.ts), value: p.value }))} />
+                  </div>
+                  {cutoffDate && (
+                    <p style={{ color: 'var(--text-muted)', fontSize: 11, marginTop: 6 }}>
+                      Data through {cutoffDate.toISOString().slice(0, 10)} · HN + GH Archive ingest currently lags real-time.
+                    </p>
+                  )}
+                </>
+              ) : trendSeries && trendSeries.points.length > 0 ? (
+                <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 8 }}>
+                  No mentions in the selected window — this tech has history, but none in the last {trendWindowDays} days before the data cutoff
+                  {cutoffDate ? ` (${cutoffDate.toISOString().slice(0, 10)})` : ''}. Widen the range to see older mentions.
+                </p>
               ) : trendSeries && trendSeries.points.length === 0 ? (
                 <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 8 }}>
                   No mention history yet — this technology hasn't been picked up by HN / GitHub Archive signals. Curated seeds and rarely-discussed tools often land here.
