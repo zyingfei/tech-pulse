@@ -58,6 +58,14 @@ export function App() {
   const [trendingResult, setTrendingResult] = useState<TrendingNowResult | null>(null);
   const [selectedTrendingId, setSelectedTrendingId] = useState<string | null>(null);
 
+  // Discover has one anchor seed that is captured when the user enters the
+  // tab (from Search / Trending) and is NOT updated by clicking within the
+  // Discover list — that would create a feedback loop where every click
+  // reshuffles the ranking. The "Pivot from this" button on a DiscoverCard
+  // is the only way to reseed while staying in the tab.
+  const [discoverSeedId, setDiscoverSeedId] = useState<string | null>(null);
+  const [discoverSeedName, setDiscoverSeedName] = useState<string | null>(null);
+
   // Compare: track IDs selected for comparison (max 3)
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [compareResult, setCompareResult] = useState<CompareResult | null>(null);
@@ -110,6 +118,37 @@ export function App() {
     });
   }, [activeQuery, selectedHit, source]);
 
+  // Capture the discover seed exactly once per entry into the tab. Pull from
+  // Search or Trending selection directly (NOT detailTech — that includes
+  // selectedDiscoverItem which is stale on re-entry). Clicks inside Discover
+  // update selectedDiscoverItem, not the seed, so the list stays stable until
+  // the user (a) leaves, picks a new anchor elsewhere, and comes back, or
+  // (b) clicks "Pivot from this" on a card.
+  useEffect(() => {
+    if (mode !== 'discover') return;
+    setSelectedDiscoverItem(null);
+
+    let seedTech = null;
+    if (selectedTrendingId && trendingResult) {
+      const match = trendingResult.items.find(
+        (i) => i.technology.id === selectedTrendingId,
+      );
+      if (match) seedTech = match.technology;
+    }
+    if (!seedTech && selectedHit) seedTech = selectedHit.technology;
+
+    if (seedTech) {
+      setDiscoverSeedId(seedTech.id);
+      setDiscoverSeedName(seedTech.canonicalName || seedTech.name || seedTech.id);
+    } else {
+      setDiscoverSeedId(null);
+      setDiscoverSeedName(null);
+    }
+    // Intentional: only reseed on mode transition and when the seed's
+    // *source* state changes; not every re-render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, selectedHit, selectedTrendingId, trendingResult]);
+
   useEffect(() => {
     if (mode !== 'discover' || !activeQuery.trim()) {
       return;
@@ -118,15 +157,15 @@ export function App() {
     const visitorId = ensureVisitorId();
     const sessionId = touchSessionId();
 
-    // Seed the candidate pool with the user's currently-selected entity (from
-    // search or trending) so discover actually reflects the context. Without
-    // a seed the backend falls back to top-by-quality and every query looks
-    // identical.
-    const seedIds = detailEntityId ? [detailEntityId] : [];
+    // The seed comes from discoverSeedId, not detailEntityId. detailEntityId
+    // changes as the user clicks cards inside Discover; without this
+    // indirection the useEffect would refetch on every click and the list
+    // would never stabilise.
+    const seedIds = discoverSeedId ? [discoverSeedId] : [];
     void discoverTechnologies(activeQuery, sessionId, visitorId, 10, showDebug, seedIds)
       .then((res) => setDiscoverResult(res))
       .catch((err) => console.warn('[tp discover]', err));
-  }, [activeQuery, mode, showDebug, detailEntityId]);
+  }, [activeQuery, mode, showDebug, discoverSeedId]);
 
   // Fetch trending when in trending mode; also reset the per-entity selector
   // so the detail panel doesn't stick on a trending entity from a prior view.
@@ -432,9 +471,11 @@ export function App() {
                     )}
                   </p>
                   <h2>{activeQuery}</h2>
-                  {detailEntityId && (
+                  {discoverSeedId && (
                     <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '4px 0 0' }}>
-                      Ranked relative to <strong>{detailEntityId}</strong> (your current selection)
+                      Anchored on <strong>{discoverSeedName ?? discoverSeedId}</strong> · click
+                      cards to inspect, "Pivot from this" to reseed here, or change your anchor
+                      in Search / Trending and come back.
                     </p>
                   )}
                 </div>
@@ -450,7 +491,19 @@ export function App() {
                       item={item}
                       showDebug={showDebug}
                       selected={selectedDiscoverItem?.technology.id === item.technology.id}
+                      isSeed={item.technology.id === discoverSeedId}
                       onSelect={() => setSelectedDiscoverItem(item)}
+                      onPivot={() => {
+                        // Reseed around this card; keep it selected so the
+                        // detail panel continues to show what the user just
+                        // pivoted onto. useEffect will fire because
+                        // discoverSeedId changed → one-shot refetch.
+                        setDiscoverSeedId(item.technology.id);
+                        setDiscoverSeedName(
+                          item.technology.canonicalName || item.technology.name || item.technology.id,
+                        );
+                        setSelectedDiscoverItem(item);
+                      }}
                     />
                   ))}
                 </div>
