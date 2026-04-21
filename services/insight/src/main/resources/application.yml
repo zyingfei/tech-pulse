@@ -6,6 +6,16 @@ server:
 grpc:
   server:
     port: 9095
+  client:
+    catalog-service:
+      address: 'static://${CATALOG_SERVICE_HOST:localhost}:9091'
+      negotiation-type: plaintext
+    trend-service:
+      address: 'static://${TREND_SERVICE_HOST:localhost}:9092'
+      negotiation-type: plaintext
+    graph-service:
+      address: 'static://${GRAPH_SERVICE_HOST:localhost}:9093'
+      negotiation-type: plaintext
 
 management:
   endpoints:

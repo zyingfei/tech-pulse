@@ -209,6 +209,12 @@ spec:
               value: techpulse
             - name: POSTGRES_PASSWORD
               value: techpulse
+            - name: CATALOG_SERVICE_HOST
+              value: entity-catalog
+            - name: TREND_SERVICE_HOST
+              value: trend-signal
+            - name: GRAPH_SERVICE_HOST
+              value: graph-adjacency
           ports:
             - name: http
               containerPort: 8085
