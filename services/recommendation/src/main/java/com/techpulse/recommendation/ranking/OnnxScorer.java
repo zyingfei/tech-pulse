@@ -92,7 +92,7 @@ public class OnnxScorer implements Scorer, AutoCloseable {
      * Extracts a flat score array from the ONNX output, handling both float[][] (sklearn) and
      * float[] (some LightGBM exporters) output shapes.
      */
-    private float[] extractScores(OnnxValue output, int expectedSize) {
+    private float[] extractScores(OnnxValue output, int expectedSize) throws OrtException {
         Object raw = output.getValue();
         if (raw instanceof float[][] matrix) {
             if (matrix.length != expectedSize) {
