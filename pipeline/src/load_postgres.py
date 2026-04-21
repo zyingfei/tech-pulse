@@ -301,11 +301,24 @@ def load_entities_and_aliases(
             [pl.col("entity_id").alias("tech_id"), pl.col("alias")]
         ).to_dicts()
 
-        print(f"[load] inserting {len(alias_records)} technology aliases")
+        # Filter aliases to only those whose tech_id survived the upsert —
+        # the name-dedup above collapses clusters that share a lowercased
+        # name, so some entity_aliases rows point to ids no longer in the
+        # technology table and would trip the FK constraint.
+        loaded_ids = {r["id"] for r in tech_records}
+        valid_alias_records = [r for r in alias_records if r["tech_id"] in loaded_ids]
+        dropped = len(alias_records) - len(valid_alias_records)
+        if dropped:
+            print(
+                f"[load] dropped {dropped} alias rows referencing "
+                f"name-deduped entity_ids"
+            )
+
+        print(f"[load] inserting {len(valid_alias_records)} technology aliases")
         execute_values(
             cur,
             "INSERT INTO technology_alias (tech_id, alias) VALUES %s ON CONFLICT DO NOTHING",
-            [(r["tech_id"], r["alias"]) for r in alias_records],
+            [(r["tech_id"], r["alias"]) for r in valid_alias_records],
         )
 
     conn.commit()
