@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 /**
  * Retrieves technology candidates via pgvector approximate nearest neighbor search.
  *
- * <p>Uses the IVFFlat index on technology_embedding (V11) with cosine distance. This enables
+ * <p>Uses the IVFFlat index on technology_embedding (V13) with cosine distance. This enables
  * semantic retrieval: given a seed entity, find the K most similar technologies by embedding
  * similarity.
  *
