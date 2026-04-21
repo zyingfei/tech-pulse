@@ -251,7 +251,9 @@ def load_entities_and_aliases(
         df_tech = df_tech.with_columns(sort_cols).sort(
             [e.meta.output_name() for e in sort_cols], descending=True
         )
-    df_tech = df_tech.unique(subset=["entity_id"], keep="first")
+    # maintain_order=True is REQUIRED: without it, unique() doesn't honour the
+    # sort order above and `keep="first"` becomes arbitrary.
+    df_tech = df_tech.unique(subset=["entity_id"], keep="first", maintain_order=True)
     df_tech = df_tech.drop(
         [c for c in ("_has_home", "_has_repo", "_pop") if c in df_tech.columns]
     )
