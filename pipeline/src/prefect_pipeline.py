@@ -104,6 +104,9 @@ class PipelineStep:
     # Relative path (from ROOT_DIR) to expected output parquet.
     # When set, the step is skipped if the file is fresh and PIPELINE_FORCE is off.
     output_parquet: Optional[str] = None
+    # Extra CLI args passed to the script after the interpreter invocation.
+    # Used when a step needs flags beyond env vars.
+    cli_args: tuple[str, ...] = ()
 
 
 # ---------------------------------------------------------------------------
@@ -510,6 +513,9 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
 
     # Stage 4: offline feature computation.
     # run_feature_jobs.py skips when the snapshot version already exists.
+    # --promote=bootstrap makes the fresh snapshot the new active one without
+    # gating on evaluation thresholds; without it, active_feature_snapshot stays
+    # pinned to whatever was first promoted and subsequent runs are ignored.
     # Use a large window (10 years) so historical HN/GH Archive data is included
     # in trend score computation rather than being cut off at the 90-day default.
     _maybe_add(
@@ -518,6 +524,7 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
             script="pipeline/src/run_feature_jobs.py",
             stage="features",
             env_overrides={"DATABASE_URL": db_url, "PIPELINE_TREND_WINDOW_DAYS": "3650"},
+            cli_args=("--promote=bootstrap",),
         )
     )
 
@@ -655,6 +662,10 @@ def run_batch_step(step: PipelineStep) -> StepMetrics:
         command = [sys.executable, "-u", str(ROOT_DIR / step.script), "--force"]
     else:
         command = [sys.executable, "-u", str(ROOT_DIR / step.script)]
+
+    # Append any step-specific CLI args (e.g. --promote=bootstrap for run_feature_jobs).
+    if step.cli_args:
+        command.extend(step.cli_args)
 
     logger.info("▶ [%s] starting", step.name)
     logger.info("  command: %s", shlex.join(command))
