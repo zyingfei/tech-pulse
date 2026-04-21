@@ -44,23 +44,22 @@ class FeatureRegistryFlywayIntegrationTest {
             FeatureRegistryQueryService.FeatureContract contract =
                     service.loadActiveFeatureContract();
 
-            assertThat(contract.featureSetVersion()).isEqualTo("v1");
+            // V8 advances active_feature_set from v1 → v2.
+            assertThat(contract.featureSetVersion()).isEqualTo("v2");
             assertThat(contract.featureSetDescription())
-                    .isEqualTo("Initial ranking feature contract");
+                    .isEqualTo("Multi-window trend features + graph features + confidence");
             assertThat(contract.definitions())
                     .extracting(FeatureDefinitionRecord::featureName)
                     .containsExactly(
-                            "pagerank",
-                            "bridge_score",
-                            "community_size",
-                            "growth_score",
-                            "momentum_score",
-                            "breakout_score",
-                            "freshness_score",
-                            "semantic_similarity");
+                            "growth_7d", "growth_30d", "growth_90d",
+                            "momentum_7d", "momentum_30d", "momentum_90d",
+                            "breakout_7d", "breakout_30d", "breakout_90d",
+                            "confidence_7d", "confidence_30d", "confidence_90d",
+                            "pagerank", "bridge_score", "community_size",
+                            "freshness_score", "semantic_similarity");
             assertThat(contract.definitions())
                     .extracting(FeatureDefinitionRecord::featureOrder)
-                    .containsExactly(1, 2, 3, 4, 5, 6, 7, 8);
+                    .containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17);
         }
     }
 
