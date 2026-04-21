@@ -62,13 +62,13 @@
     },
     {
       "type": "stat",
-      "title": "Gateway p95 (5m)",
+      "title": "Gateway mean latency (5m)",
       "gridPos": {"h": 4, "w": 5, "x": 14, "y": 1},
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "fieldConfig": {"defaults": {"unit": "s", "decimals": 3}},
       "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "value", "graphMode": "area"},
       "targets": [{
-        "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"gateway\"}[5m])))",
+        "expr": "sum(rate(http_server_requests_seconds_sum{job=\"gateway\"}[5m])) / sum(rate(http_server_requests_seconds_count{job=\"gateway\"}[5m]))",
         "refId": "A"
       }]
     },
@@ -212,13 +212,13 @@
     },
     {
       "type": "timeseries",
-      "title": "HTTP p95 latency by service (5m) — needs traffic to populate",
+      "title": "HTTP mean latency by service (5m) — actual p95 needs histogram buckets enabled",
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 28},
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "fieldConfig": {"defaults": {"unit": "s"}},
       "options": {"legend": {"displayMode": "table", "placement": "bottom", "calcs": ["mean", "max"]}, "tooltip": {"mode": "multi"}},
       "targets": [{
-        "expr": "histogram_quantile(0.95, sum by (job, le) (rate(http_server_requests_seconds_bucket[5m])))",
+        "expr": "sum by (job) (rate(http_server_requests_seconds_sum[5m])) / sum by (job) (rate(http_server_requests_seconds_count[5m]))",
         "legendFormat": "{{job}}", "refId": "A"
       }]
     },

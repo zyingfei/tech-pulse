@@ -103,10 +103,25 @@ public class RecommendationServiceImpl
     }
 
     /**
-     * Calls all providers and returns a de-duplicated, stable-ordered list of entity IDs. Provider
-     * order determines precedence for de-duplication.
+     * Calls all providers and returns a de-duplicated, stable-ordered list of entity IDs.
+     *
+     * <p>When seed entity IDs are supplied, the caller is asking "similar to these" — so prefer
+     * the graph-neighbor provider and only fall back to other providers when the seed has no
+     * adjacency data. Otherwise every discover query returns the same top-by-trend list no matter
+     * what you seed with, which is a poor user experience (the frontend gave up without this).
      */
     private List<String> gatherCandidates(CandidateContext ctx) {
+        if (!ctx.seedEntityIds().isEmpty()) {
+            for (CandidateProvider provider : candidateProviders) {
+                if ("graph_neighbor".equals(provider.name())) {
+                    List<String> neighbors = provider.generateCandidates(ctx);
+                    if (!neighbors.isEmpty()) {
+                        return new ArrayList<>(new LinkedHashSet<>(neighbors));
+                    }
+                    break;
+                }
+            }
+        }
         Set<String> seen = new LinkedHashSet<>();
         for (CandidateProvider provider : candidateProviders) {
             seen.addAll(provider.generateCandidates(ctx));
