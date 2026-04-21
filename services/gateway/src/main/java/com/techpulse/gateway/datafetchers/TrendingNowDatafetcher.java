@@ -10,12 +10,16 @@ import com.techpulse.gateway.generated.types.TrendSummary;
 import com.techpulse.gateway.generated.types.TrendingNowResult;
 import com.techpulse.gateway.generated.types.TrendingTech;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
+import com.techpulse.gateway.generated.types.GraphSummary;
 import com.techpulse.proto.catalog.CatalogServiceGrpc;
 import com.techpulse.proto.catalog.Entity;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
 import com.techpulse.proto.catalog.SearchEntitiesResponse;
 import com.techpulse.proto.catalog.SearchHit;
 import com.techpulse.proto.common.RequestContext;
+import com.techpulse.proto.graph.BatchGetGraphSummaryRequest;
+import com.techpulse.proto.graph.BatchGetGraphSummaryResponse;
+import com.techpulse.proto.graph.GraphServiceGrpc;
 import com.techpulse.proto.recommendation.RankCandidatesRequest;
 import com.techpulse.proto.recommendation.RankCandidatesResponse;
 import com.techpulse.proto.recommendation.Recommendation;
@@ -24,6 +28,7 @@ import com.techpulse.proto.trend.BatchGetTrendSummaryRequest;
 import com.techpulse.proto.trend.BatchGetTrendSummaryResponse;
 import com.techpulse.proto.trend.TrendServiceGrpc;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -46,6 +51,7 @@ public class TrendingNowDatafetcher {
     private final InternalGrpcClients grpcClients;
     private final CatalogServiceGrpc.CatalogServiceBlockingStub catalogServiceStub;
     private final TrendServiceGrpc.TrendServiceBlockingStub trendServiceStub;
+    private final GraphServiceGrpc.GraphServiceBlockingStub graphServiceStub;
     private final RecommendationServiceGrpc.RecommendationServiceBlockingStub
             recommendationServiceStub;
 
@@ -54,17 +60,28 @@ public class TrendingNowDatafetcher {
         this.grpcClients = grpcClients;
         this.catalogServiceStub = null;
         this.trendServiceStub = null;
+        this.graphServiceStub = null;
         this.recommendationServiceStub = null;
     }
 
     TrendingNowDatafetcher(
             CatalogServiceGrpc.CatalogServiceBlockingStub catalogServiceStub,
             TrendServiceGrpc.TrendServiceBlockingStub trendServiceStub,
+            GraphServiceGrpc.GraphServiceBlockingStub graphServiceStub,
             RecommendationServiceGrpc.RecommendationServiceBlockingStub recommendationServiceStub) {
         this.grpcClients = null;
         this.catalogServiceStub = catalogServiceStub;
         this.trendServiceStub = trendServiceStub;
+        this.graphServiceStub = graphServiceStub;
         this.recommendationServiceStub = recommendationServiceStub;
+    }
+
+    // Legacy test constructor — existing tests don't exercise graphSummary hydration.
+    TrendingNowDatafetcher(
+            CatalogServiceGrpc.CatalogServiceBlockingStub catalogServiceStub,
+            TrendServiceGrpc.TrendServiceBlockingStub trendServiceStub,
+            RecommendationServiceGrpc.RecommendationServiceBlockingStub recommendationServiceStub) {
+        this(catalogServiceStub, trendServiceStub, null, recommendationServiceStub);
     }
 
     @DgsData(parentType = DgsConstants.QUERY_TYPE, field = DgsConstants.QUERY.TrendingNow)
@@ -151,6 +168,7 @@ public class TrendingNowDatafetcher {
                 ranked.stream().limit(effectiveLimit).map(Recommendation::getEntityId).toList();
 
         Map<String, com.techpulse.proto.trend.TrendSummary> trendById = Map.of();
+        Map<String, com.techpulse.proto.graph.GraphSummary> graphById = new HashMap<>();
         if (!topIds.isEmpty()) {
             BatchGetTrendSummaryResponse trendResponse =
                     getTrendStub()
@@ -166,6 +184,26 @@ public class TrendingNowDatafetcher {
                                             com.techpulse.proto.trend.TrendSummary::getEntityId,
                                             Function.identity(),
                                             (a, b) -> a));
+
+            // Also batch-fetch graph summaries so the nested Technology.graphSummary
+            // (pagerank, community) is populated — it was null on trending before.
+            GraphServiceGrpc.GraphServiceBlockingStub graphStub = getGraphStub();
+            if (graphStub != null) {
+                try {
+                    BatchGetGraphSummaryResponse graphResponse =
+                            graphStub.batchGetGraphSummary(
+                                    BatchGetGraphSummaryRequest.newBuilder()
+                                            .addAllEntityIds(topIds)
+                                            .setContext(context)
+                                            .build());
+                    for (com.techpulse.proto.graph.GraphSummary s :
+                            graphResponse.getSummariesList()) {
+                        graphById.put(s.getEntityId(), s);
+                    }
+                } catch (Exception ignore) {
+                    // Graph service unavailable — leave graphSummary null rather than break trending.
+                }
+            }
         }
 
         // 5. Build response with 1-based ranks from recommendation service ordering.
@@ -180,6 +218,10 @@ public class TrendingNowDatafetcher {
             Technology tech = mapEntity(entity);
             TrendSummary gqlTrend = mapTrendSummary(trendById.get(rec.getEntityId()));
             tech.setTrendSummary(gqlTrend);
+            com.techpulse.proto.graph.GraphSummary graphProto = graphById.get(rec.getEntityId());
+            if (graphProto != null) {
+                tech.setGraphSummary(mapGraphSummary(graphProto));
+            }
 
             TrendingTech tt = new TrendingTech();
             tt.setTechnology(tech);
@@ -203,10 +245,23 @@ public class TrendingNowDatafetcher {
         return grpcClients != null ? grpcClients.getTrendServiceStub() : trendServiceStub;
     }
 
+    private GraphServiceGrpc.GraphServiceBlockingStub getGraphStub() {
+        return grpcClients != null ? grpcClients.getGraphServiceStub() : graphServiceStub;
+    }
+
     private RecommendationServiceGrpc.RecommendationServiceBlockingStub getRecommendationStub() {
         return grpcClients != null
                 ? grpcClients.getRecommendationServiceStub()
                 : recommendationServiceStub;
+    }
+
+    private static GraphSummary mapGraphSummary(com.techpulse.proto.graph.GraphSummary src) {
+        GraphSummary out = new GraphSummary();
+        out.setPagerank((double) src.getPagerank());
+        out.setBridgeScore((double) src.getBridgeScore());
+        out.setCommunityId(src.getCommunityId());
+        out.setRelatedCount(src.getRelatedCount());
+        return out;
     }
 
     private static Technology mapEntity(Entity entity) {

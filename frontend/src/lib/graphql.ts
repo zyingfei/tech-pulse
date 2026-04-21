@@ -84,8 +84,10 @@ export async function discoverTechnologies(
   debug: boolean = false,
 ): Promise<DiscoverResult> {
   const client = new GraphQLClient(endpoint());
+  // includeExplanation=true unlocks `items[*].explanation` so the UI can render
+  // reason bullets; without it the resolver returns null for the whole object.
   const data = await client.request(DiscoverTechnologiesDocument, {
-    input: { query, sessionId, visitorId, limit, debug },
+    input: { query, sessionId, visitorId, limit, debug, includeExplanation: true },
   });
   return data.discoverTechnologies!;
 }
