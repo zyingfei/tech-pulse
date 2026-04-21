@@ -47,8 +47,6 @@ import compute_trend_features as trend_job
 
 DEFAULT_DB_URL = os.getenv("DATABASE_URL", "postgresql://techpulse:techpulse@localhost:5432/techpulse")
 
-FEATURE_SET_VERSION = "v2"
-
 
 def snapshot_exists(conn, snapshot_ver: str) -> bool:
     """Check whether a feature_snapshot row already exists for this version."""
@@ -60,7 +58,24 @@ def snapshot_exists(conn, snapshot_ver: str) -> bool:
         return cur.fetchone() is not None
 
 
-def register_shared_snapshot(conn, snapshot_ver: str) -> None:
+def load_active_feature_set_version(conn) -> str:
+    """Return the feature_set_version from the active_feature_set row.
+
+    active_feature_set is the DB-authoritative source of truth for which
+    feature schema the pipeline should write against.  The old FEATURE_SET_VERSION
+    constant was hardcoded to 'v2' and drifted out of sync when the DB row still
+    pointed at 'v1'.  Reading from the DB here keeps snapshot registration,
+    feature contract loading, and entity_feature writes all on the same version.
+    """
+    with conn.cursor() as cur:
+        cur.execute("SELECT feature_set_version FROM active_feature_set WHERE id = 'default'")
+        row = cur.fetchone()
+    if not row:
+        raise RuntimeError("active_feature_set has no 'default' row — run Flyway migrations first")
+    return row[0]
+
+
+def register_shared_snapshot(conn, snapshot_ver: str, feature_set_version: str) -> None:
     """Pre-register the shared feature_snapshot so FK constraints are satisfied."""
     with conn.cursor() as cur:
         cur.execute(
@@ -70,10 +85,10 @@ def register_shared_snapshot(conn, snapshot_ver: str) -> None:
             ON CONFLICT (version) DO UPDATE
                 SET created_by = EXCLUDED.created_by
             """,
-            (snapshot_ver, FEATURE_SET_VERSION, "run_feature_jobs"),
+            (snapshot_ver, feature_set_version, "run_feature_jobs"),
         )
     conn.commit()
-    print(f"[runner] registered shared feature_snapshot: {snapshot_ver}")
+    print(f"[runner] registered shared feature_snapshot: {snapshot_ver} (feature_set={feature_set_version})")
 
 
 def load_feature_contract(conn) -> list[dict]:
@@ -132,6 +147,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Promote snapshot after jobs complete (mode: bootstrap/warn/enforce)",
     )
     parser.add_argument("--surface", default="default", help="Surface for promotion")
+    parser.add_argument(
+        "--policy-version",
+        default=None,
+        help="Explicit ranking policy version for evaluation (default: active policy for surface)",
+    )
     args = parser.parse_args(argv)
 
     ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -150,10 +170,16 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 0
 
+        # Read the active feature set version from the DB so that snapshot
+        # registration, contract loading, and entity_feature writes all agree.
+        # This replaces the old hardcoded FEATURE_SET_VERSION = "v2" constant.
+        feature_set_version = load_active_feature_set_version(conn)
+        print(f"[runner] active feature_set_version={feature_set_version}")
+
         contract = load_feature_contract(conn)
         if not contract:
             print("[runner] ERROR: no feature_definitions found for the active feature_set.")
-            print("         Run the entity-catalog Flyway migration (V1+V2) first.")
+            print("         Run the entity-catalog Flyway migrations (V1+V6) first.")
             return 1
 
         print_contract(contract)
@@ -161,7 +187,7 @@ def main(argv: list[str] | None = None) -> int:
         # Pre-register the shared snapshot so FK constraints are satisfied
         # when child jobs write to entity_feature.
         if not args.dry_run:
-            register_shared_snapshot(conn, snapshot_ver)
+            register_shared_snapshot(conn, snapshot_ver, feature_set_version)
 
         conn.close()
 
@@ -219,6 +245,7 @@ def main(argv: list[str] | None = None) -> int:
             db_url=args.db_url,
             snapshot_ver=snapshot_ver,
             surface=args.surface if args.surface != "default" else None,
+            policy_version=args.policy_version,
         )
         if eval_metrics.get("entity_count", 0) == 0:
             print("[runner] WARNING: evaluation found no entities")

@@ -108,7 +108,7 @@ def load_categories(conn) -> dict[str, str | None]:
 def load_canonical_names(conn) -> dict[str, str]:
     """Load tech_id → canonical_name mapping for duplicate detection."""
     with conn.cursor() as cur:
-        cur.execute("SELECT id, LOWER(COALESCE(canonical_name, id)) FROM technology")
+        cur.execute("SELECT id, LOWER(COALESCE(name, id)) FROM technology")
         return {row[0]: row[1] for row in cur.fetchall()}
 
 
