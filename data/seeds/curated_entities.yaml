@@ -108,3 +108,60 @@
   description: General-purpose policy engine for cloud-native environments.
   type: infrastructure
   aliases: [Open Policy Agent, open-policy-agent]
+
+# Core infrastructure / runtimes that Wikidata's P31/P279* closure misses
+# under the current CATEGORIES list but are essential to every search.
+
+- canonical_name: kubernetes
+  display_name: Kubernetes
+  description: Open-source container orchestration system for deployment, scaling, and management.
+  type: infrastructure
+  aliases: [k8s, kube]
+
+- canonical_name: docker
+  display_name: Docker
+  description: Platform for developing, shipping, and running applications in containers.
+  type: infrastructure
+  aliases: [docker-engine, Docker Engine]
+
+- canonical_name: linux
+  display_name: Linux
+  description: Family of open-source Unix-like operating systems based on the Linux kernel.
+  type: infrastructure
+  aliases: [GNU/Linux, linux-kernel]
+
+- canonical_name: postgresql
+  display_name: PostgreSQL
+  description: Open-source relational database management system emphasizing extensibility and standards compliance.
+  type: database
+  aliases: [postgres, psql, pg]
+
+- canonical_name: mysql
+  display_name: MySQL
+  description: Open-source relational database management system.
+  type: database
+  aliases: [mysql-db, MySQL Database]
+
+- canonical_name: redis
+  display_name: Redis
+  description: In-memory data structure store used as a database, cache, and message broker.
+  type: database
+  aliases: [redis-db, Redis Cache]
+
+- canonical_name: containerd
+  display_name: containerd
+  description: Industry-standard container runtime used by Docker and Kubernetes.
+  type: infrastructure
+  aliases: [containerd-runtime]
+
+- canonical_name: nginx
+  display_name: Nginx
+  description: High-performance HTTP server, reverse proxy, and load balancer.
+  type: infrastructure
+  aliases: [nginx-web-server, NGINX]
+
+- canonical_name: apache-http-server
+  display_name: Apache HTTP Server
+  description: Open-source cross-platform web server.
+  type: infrastructure
+  aliases: [Apache, httpd, apache-httpd]

@@ -209,9 +209,17 @@ def cleanup_stale_entities(conn, current_ids: set[str]) -> int:
 
 
 def load_entities_and_aliases(
-    conn, snapshot_path: Path, alias_path: Path, cleanup_stale: bool = True
+    conn, snapshot_path: Path, alias_path: Path, cleanup_stale: bool = False
 ) -> None:
-    """Upsert canonical entities and their aliases into Postgres."""
+    """Upsert canonical entities and their aliases into Postgres.
+
+    cleanup_stale=False is the safe default.  Enabling it deletes any
+    technology row whose id is not in the current snapshot — useful for
+    re-ingesting cleanly, but destructive if the current snapshot doesn't
+    cover core entities (e.g. a too-narrow Wikidata QID list would drop
+    Kubernetes).  Operators turn it on via `--cleanup-stale` after they
+    verify coverage on their corpus.
+    """
     print(f"[load] reading entities from {snapshot_path}")
     df_tech = pl.read_parquet(snapshot_path)
 
@@ -339,11 +347,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Reload even if entity counts already match",
     )
     parser.add_argument(
-        "--no-cleanup-stale",
+        "--cleanup-stale",
         dest="cleanup_stale",
-        action="store_false",
-        default=True,
-        help="Do not delete technology rows whose id is not in the current snapshot",
+        action="store_true",
+        default=False,
+        help=(
+            "Delete technology rows whose id is not in the current snapshot. "
+            "Off by default — turn on only when the current snapshot covers the "
+            "full essential entity set, otherwise pre-existing rows (e.g. Kubernetes "
+            "from a prior, broader ingest) will be removed."
+        ),
     )
     args = parser.parse_args(argv)
 
