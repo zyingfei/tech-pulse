@@ -331,8 +331,14 @@ def main(argv: list[str] | None = None) -> int:
     # Train
     print("[train] training LightGBM regressor ...")
     model, metrics = train_lightgbm(X, y, column_names)
-    print(f"[train] metrics: val_rmse={metrics['val_rmse']:.6f}, "
-          f"spearman={metrics['spearman_val']:.4f}")
+    # Metrics can be None on cold-start (zero-variance labels → NaN sanitized
+    # to None in train_lightgbm). Use format-spec-less interpolation.
+    _vrm = metrics["val_rmse"]
+    _sp = metrics["spearman_val"]
+    print(
+        f"[train] metrics: val_rmse={'n/a' if _vrm is None else f'{_vrm:.6f}'}, "
+        f"spearman={'n/a' if _sp is None else f'{_sp:.4f}'}"
+    )
 
     # Export ONNX
     onnx_path = output_dir / f"{args.model_id}.onnx"
