@@ -577,6 +577,18 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
                 cli_args=(f"--model-id={model_id}", f"--db-url={db_url}"),
             )
         )
+        # Item embeddings (Track B, PR #61). Independent of labels/training —
+        # the Labels→Rest partitioning in build_pipeline_plan lets this run
+        # in parallel with Train Engagement Ranker inside the train stage.
+        _maybe_add(
+            PipelineStep(
+                name="Compute Embeddings",
+                script="pipeline/src/compute_embeddings.py",
+                stage="train",
+                env_overrides=train_env,
+                cli_args=(f"--db-url={db_url}",),
+            )
+        )
 
     return steps, skip_messages
 

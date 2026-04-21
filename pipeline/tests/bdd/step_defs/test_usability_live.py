@@ -519,9 +519,11 @@ def _count_model_rows(ctx, conn, model_id):
 
 @when("I count non-null vector rows in technology_embedding")
 def _count_embeddings(ctx, conn):
+    # Column is named `embedding` (pgvector vector(384)); the feature file
+    # phrasing "non-null vector rows" stays as user-facing wording.
     with conn.cursor() as cur:
         try:
-            cur.execute("SELECT COUNT(*) FROM technology_embedding WHERE vector IS NOT NULL")
+            cur.execute("SELECT COUNT(*) FROM technology_embedding WHERE embedding IS NOT NULL")
             ctx["count"] = cur.fetchone()[0]
         except Exception as exc:
             conn.rollback()
