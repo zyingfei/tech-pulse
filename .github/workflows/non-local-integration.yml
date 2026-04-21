@@ -33,11 +33,20 @@ on:
         default: false
       pipeline_stages:
         description: >-
-          Comma-separated subset of stages to run (ingest,resolve,load,features,index).
-          Empty = run all stages. Use e.g. "load,features,index" to reuse cached
-          parquets from a prior run instead of re-ingesting.
+          Comma-separated subset of stages to run (ingest,resolve,load,features,index,train).
+          Empty = run all preset-declared stages. Use e.g. "load,features,index" to reuse cached
+          parquets from a prior run instead of re-ingesting. "train" is only respected
+          when run_training=true (belt-and-suspenders so a typo doesn't unintentionally
+          kick off a 20+ min training cycle).
         type: string
         default: ""
+      run_training:
+        description: >-
+          Opt-in Stage 6: train engagement ranker + recompute item embeddings.
+          Adds ~20 min to a pipeline run. Off by default so routine iteration
+          stays fast; flip on when you want alpha's model registry refreshed.
+        type: boolean
+        default: false
       frontend_only:
         description: >-
           Fast path for frontend-only changes. When true: skips Java + pipeline
@@ -201,11 +210,31 @@ jobs:
 
           FORCE="${{ inputs.pipeline_force }}"
           STAGES_CSV="${{ inputs.pipeline_stages }}"
+          RUN_TRAINING="${{ inputs.run_training }}"
 
-          # Build optional overrides JSON when a stage filter is set.
+          # Stage selection:
+          #   - run_training=true  → append "train" to the stage list
+          #     (builds labels + trains LightGBM + recomputes embeddings)
+          #   - pipeline_stages set → use that literal list (strip any
+          #     accidental "train" if run_training=false)
+          #   - both empty → no override; preset's default stages run
           OVERRIDES=""
-          if [ -n "${STAGES_CSV}" ]; then
-            STAGES_JSON=$(python3 -c "import json,sys; print(json.dumps([s.strip() for s in sys.argv[1].split(',') if s.strip()]))" "${STAGES_CSV}")
+          STAGES_EFFECTIVE="${STAGES_CSV}"
+          if [ "${RUN_TRAINING}" = "true" ]; then
+            if [ -z "${STAGES_EFFECTIVE}" ]; then
+              STAGES_EFFECTIVE="ingest,resolve,load,features,index,train"
+            else
+              case ",${STAGES_EFFECTIVE}," in
+                *,train,*) : ;;  # already includes train
+                *) STAGES_EFFECTIVE="${STAGES_EFFECTIVE},train" ;;
+              esac
+            fi
+          else
+            # Strip "train" if a caller typo'd it without opting in.
+            STAGES_EFFECTIVE=$(python3 -c "import sys; print(','.join(s for s in sys.argv[1].split(',') if s.strip() and s.strip() != 'train'))" "${STAGES_EFFECTIVE}")
+          fi
+          if [ -n "${STAGES_EFFECTIVE}" ]; then
+            STAGES_JSON=$(python3 -c "import json,sys; print(json.dumps([s.strip() for s in sys.argv[1].split(',') if s.strip()]))" "${STAGES_EFFECTIVE}")
             OVERRIDES=",\"overrides\":{\"stages\":${STAGES_JSON}}"
             echo "[pipeline] stage filter active: ${STAGES_JSON}"
           fi
@@ -239,7 +268,8 @@ jobs:
           RUN_ID="${PIPELINE_RUN_ID}"
           JOB_NAME="${PIPELINE_JOB_NAME}"
           # Force re-ingest (PIPELINE_FORCE=1) downloads HF datasets — allow 90 min
-          TIMEOUT=${{ inputs.pipeline_force && '5400' || '1800' }}
+          # Training adds ~20 min on top of ETL; bump the wall-clock budget.
+          TIMEOUT=${{ inputs.pipeline_force && '5400' || (inputs.run_training && '3600' || '1800') }}
           POLL=15
           elapsed=0
           last_log_line=0
