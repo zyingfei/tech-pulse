@@ -480,14 +480,26 @@ def _row_entity_id(ctx, entity_id):
 
 @when("I scrape prometheus metrics from the streaming-signal service")
 def _scrape_prometheus_streaming(ctx):
-    base = os.getenv("BDD_STREAMING_SIGNAL_URL")
-    if not base:
-        pytest.skip("BDD_STREAMING_SIGNAL_URL not set — skipping prometheus scrape scenario")
+    # streaming-signal is ClusterIP-only. Query the cluster's Prometheus
+    # (NodePort 30090) which scrapes streaming-signal every 15s — same metric
+    # surface, reachable from the developer laptop. BDD_PROMETHEUS_URL
+    # overrides when running against other envs.
+    prom = os.getenv("BDD_PROMETHEUS_URL") or os.getenv("BDD_GATEWAY_URL", "").replace(
+        ":30080", ":30090"
+    )
+    if not prom:
+        pytest.skip(
+            "Neither BDD_PROMETHEUS_URL nor BDD_GATEWAY_URL set — skipping prometheus scrape"
+        )
+    # Ask Prometheus for any sample of techpulse_user_events_total in the
+    # past 1h; avoids needing a recent event to have landed in the scrape.
+    url = f"{prom}/api/v1/query?query=techpulse_user_events_total"
     try:
-        with urllib.request.urlopen(f"{base}/actuator/prometheus", timeout=10) as resp:
-            ctx["prom_body"] = resp.read().decode()
+        with urllib.request.urlopen(url, timeout=10) as resp:
+            body = json.loads(resp.read())
     except URLError as exc:
-        pytest.skip(f"streaming-signal prometheus endpoint not reachable ({exc})")
+        pytest.skip(f"Prometheus not reachable at {prom} ({exc})")
+    ctx["prom_body"] = json.dumps(body)
 
 
 @then(parsers.parse('the metric "{metric}" is present'))
