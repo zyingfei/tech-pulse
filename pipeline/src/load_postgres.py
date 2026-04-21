@@ -240,6 +240,8 @@ def load_entities_and_aliases(
     pop_col = "popularity_score" if "popularity_score" in df_tech.columns else None
     type_col = "type" if "type" in df_tech.columns else None
     canon_col = "canonical_name" if "canonical_name" in df_tech.columns else None
+    homepage_col = "homepage_url" if "homepage_url" in df_tech.columns else None
+    repo_col = "repository_url" if "repository_url" in df_tech.columns else None
     tech_records = df_tech.select(
         [
             pl.col("entity_id").alias("id"),
@@ -259,6 +261,16 @@ def load_entities_and_aliases(
                 [pl.col("canonical_name").fill_null("").alias("canonical_name")]
                 if canon_col
                 else [pl.lit("").alias("canonical_name")]
+            ),
+            *(
+                [pl.col("homepage_url").fill_null("").alias("homepage_url")]
+                if homepage_col
+                else [pl.lit("").alias("homepage_url")]
+            ),
+            *(
+                [pl.col("repository_url").fill_null("").alias("repository_url")]
+                if repo_col
+                else [pl.lit("").alias("repository_url")]
             ),
         ]
     ).to_dicts()
@@ -293,14 +305,18 @@ def load_entities_and_aliases(
         execute_values(
             cur,
             """
-            INSERT INTO technology (id, name, description, quality_score, category_id, canonical_name)
+            INSERT INTO technology
+                (id, name, description, quality_score, category_id,
+                 canonical_name, homepage_url, repository_url)
             VALUES %s
             ON CONFLICT (id) DO UPDATE
-                SET name          = EXCLUDED.name,
-                    description   = EXCLUDED.description,
-                    quality_score = EXCLUDED.quality_score,
-                    category_id   = COALESCE(EXCLUDED.category_id, technology.category_id),
-                    canonical_name = COALESCE(EXCLUDED.canonical_name, technology.canonical_name)
+                SET name           = EXCLUDED.name,
+                    description    = EXCLUDED.description,
+                    quality_score  = EXCLUDED.quality_score,
+                    category_id    = COALESCE(EXCLUDED.category_id, technology.category_id),
+                    canonical_name = COALESCE(EXCLUDED.canonical_name, technology.canonical_name),
+                    homepage_url   = COALESCE(NULLIF(EXCLUDED.homepage_url, ''),   technology.homepage_url),
+                    repository_url = COALESCE(NULLIF(EXCLUDED.repository_url, ''), technology.repository_url)
             """,
             [
                 (
@@ -310,6 +326,8 @@ def load_entities_and_aliases(
                     _log_normalize(r["popularity_score"], log_max),
                     WIKIDATA_TYPE_TO_CATEGORY.get(r.get("entity_type", ""), None),
                     r.get("canonical_name") or None,
+                    r.get("homepage_url") or None,
+                    r.get("repository_url") or None,
                 )
                 for r in tech_records
             ],

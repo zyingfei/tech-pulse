@@ -121,6 +121,8 @@ public class JdbcCatalogRepository implements CatalogRepository {
               t.description,
               COALESCE(t.quality_score, 0.0) AS quality_score,
               COALESCE(t.category_id, '') AS category_id,
+              COALESCE(t.homepage_url, '') AS homepage_url,
+              COALESCE(t.repository_url, '') AS repository_url,
               COALESCE(array_agg(DISTINCT a.alias ORDER BY a.alias) FILTER (WHERE a.alias IS NOT NULL), ARRAY[]::text[]) AS aliases
             FROM technology t
             LEFT JOIN technology_alias a ON a.tech_id = t.id
@@ -143,7 +145,7 @@ public class JdbcCatalogRepository implements CatalogRepository {
         }
         sql.append(
                 """
-            GROUP BY t.id, t.name, t.description, t.quality_score, t.category_id
+            GROUP BY t.id, t.name, t.description, t.quality_score, t.category_id, t.homepage_url, t.repository_url
             ORDER BY COALESCE(t.quality_score, 0.0) DESC, t.name ASC, t.id ASC
             """);
 
@@ -164,11 +166,13 @@ public class JdbcCatalogRepository implements CatalogRepository {
           t.description,
           COALESCE(t.quality_score, 0.0) AS quality_score,
           COALESCE(t.category_id, '') AS category_id,
+          COALESCE(t.homepage_url, '') AS homepage_url,
+          COALESCE(t.repository_url, '') AS repository_url,
           COALESCE(array_agg(DISTINCT a.alias ORDER BY a.alias) FILTER (WHERE a.alias IS NOT NULL), ARRAY[]::text[]) AS aliases
         FROM technology t
         LEFT JOIN technology_alias a ON a.tech_id = t.id
         WHERE lower(t.id) IN (:ids)
-        GROUP BY t.id, t.name, t.description, t.quality_score, t.category_id
+        GROUP BY t.id, t.name, t.description, t.quality_score, t.category_id, t.homepage_url, t.repository_url
         ORDER BY COALESCE(t.quality_score, 0.0) DESC, t.name ASC, t.id ASC
         """,
                 params,
@@ -184,6 +188,8 @@ public class JdbcCatalogRepository implements CatalogRepository {
                         .setDescription(Objects.toString(rs.getString("description"), ""))
                         .setCategoryRef(CatalogFixtures.taxonomyRef(categoryId))
                         .setQualityScore(rs.getFloat("quality_score"))
+                        .setHomepageUrl(Objects.toString(rs.getString("homepage_url"), ""))
+                        .setRepositoryUrl(Objects.toString(rs.getString("repository_url"), ""))
                         .addAllAliases(readAliases(rs));
         return CatalogFixtures.mergeSeedDefaults(builder.build());
     }

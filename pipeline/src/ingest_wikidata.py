@@ -118,8 +118,12 @@ CATEGORIES: tuple[Category, ...] = (
 # Class-root: item is an instance/subclass of {qid}, AND has at least one of
 # (P277 written in, P178 developer, P1324 source repo).  The UNION block is
 # the driver so the engine starts from the small P277/P178/P1324 set.
+#
+# Also project P856 (homepage) and P1324 (source repo) so we can populate
+# the homepage_url / repository_url columns on the technology table.
+# Both are OPTIONAL — items without them just get null.
 CLASS_ROOT_QUERY = """\
-SELECT DISTINCT ?item ?itemLabel ?itemDescription
+SELECT DISTINCT ?item ?itemLabel ?itemDescription ?homepage ?sourceRepo
 WHERE {{
   ?item wdt:P31/wdt:P279* wd:{qid} .
   {{
@@ -129,6 +133,8 @@ WHERE {{
     UNION
     {{ ?item wdt:P1324 ?_src . }}
   }}
+  OPTIONAL {{ ?item wdt:P856 ?homepage . }}
+  OPTIONAL {{ ?item wdt:P1324 ?sourceRepo . }}
   SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
 }}
 LIMIT {limit}
@@ -138,7 +144,7 @@ LIMIT {limit}
 # (Q7397 software, Q341 free software, Q1130645 open-source software).
 # Same UNION driver keeps the query fast.
 HAS_USE_QUERY = """\
-SELECT DISTINCT ?item ?itemLabel ?itemDescription
+SELECT DISTINCT ?item ?itemLabel ?itemDescription ?homepage ?sourceRepo
 WHERE {{
   ?item wdt:P366 wd:{qid} .
   ?item wdt:P31/wdt:P279* ?soft_class .
@@ -150,6 +156,8 @@ WHERE {{
     UNION
     {{ ?item wdt:P1324 ?_src . }}
   }}
+  OPTIONAL {{ ?item wdt:P856 ?homepage . }}
+  OPTIONAL {{ ?item wdt:P1324 ?sourceRepo . }}
   SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
 }}
 LIMIT {limit}
@@ -279,19 +287,32 @@ def fetch_category(category: Category, limit: int) -> tuple[list[dict], dict]:
         print(f"  [{category.qid}] ERROR: {exc}", file=sys.stderr)
         return [], health
 
-    rows = []
+    # De-duplicate by wd_id — OPTIONAL P856/P1324 patterns can produce
+    # multiple bindings per entity when a page has several homepages/repos.
+    # Keep the first non-empty URL we see for each.
+    by_wd_id: dict[str, dict] = {}
     for b in bindings:
         wd_id = b.get("item", {}).get("value", "").split("/")[-1]
         if not wd_id:
             continue
-        rows.append(
-            {
+        existing = by_wd_id.get(wd_id)
+        homepage = b.get("homepage", {}).get("value", "") or ""
+        source_repo = b.get("sourceRepo", {}).get("value", "") or ""
+        if existing is None:
+            by_wd_id[wd_id] = {
                 "wd_id": wd_id,
                 "display_name": b.get("itemLabel", {}).get("value", ""),
                 "description": b.get("itemDescription", {}).get("value", ""),
                 "type": category.type_label,
+                "homepage_url": homepage,
+                "repository_url": source_repo,
             }
-        )
+        else:
+            if not existing["homepage_url"] and homepage:
+                existing["homepage_url"] = homepage
+            if not existing["repository_url"] and source_repo:
+                existing["repository_url"] = source_repo
+    rows = list(by_wd_id.values())
 
     status = "empty" if len(rows) == 0 else ("truncated" if len(rows) == limit else "ok")
     health = {
