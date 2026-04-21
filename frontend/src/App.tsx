@@ -279,10 +279,23 @@ export function App() {
   const connectionBadgeClass =
     source === 'mock' ? 'badge--mock' : source === 'live' ? 'badge--live' : 'badge--idle';
 
-  // Determine detail entity data for the right panel
-  const detailTech = mode === 'discover' && selectedDiscoverItem
-    ? selectedDiscoverItem.technology
-    : selectedHit?.technology ?? null;
+  // Determine detail entity data for the right panel. Needs to follow whichever
+  // list the user most recently clicked into — discover, trending, or search.
+  // Previously only discover + search were wired, so selecting a trending card
+  // updated the little selected-state outline but the right panel stayed on
+  // the last search hit.
+  const detailTech = (() => {
+    if (mode === 'discover' && selectedDiscoverItem) {
+      return selectedDiscoverItem.technology;
+    }
+    if (mode === 'trending' && selectedTrendingId && trendingResult) {
+      const match = trendingResult.items.find(
+        (i) => i.technology.id === selectedTrendingId,
+      );
+      if (match) return match.technology;
+    }
+    return selectedHit?.technology ?? null;
+  })();
 
   return (
     <main className="app-shell">
