@@ -263,6 +263,14 @@ def load_entities_and_aliases(
     max_pop = max((r["popularity_score"] for r in tech_records), default=1.0)
     log_max = math.log1p(max_pop)
 
+    # Stale cleanup FIRST — before the upsert — so old rows with different
+    # entity_ids but matching LOWER(name) don't collide with the V9 unique
+    # constraint during INSERT.  In a transaction, so a later failure rolls
+    # back together with the DELETE.
+    if cleanup_stale:
+        current_ids = {r["id"] for r in tech_records}
+        cleanup_stale_entities(conn, current_ids)
+
     with conn.cursor() as cur:
         print(f"[load] upserting {len(tech_records)} technologies (max_popularity={max_pop:.1f})")
         execute_values(
@@ -299,10 +307,6 @@ def load_entities_and_aliases(
             "INSERT INTO technology_alias (tech_id, alias) VALUES %s ON CONFLICT DO NOTHING",
             [(r["tech_id"], r["alias"]) for r in alias_records],
         )
-
-    if cleanup_stale:
-        current_ids = {r["id"] for r in tech_records}
-        cleanup_stale_entities(conn, current_ids)
 
     conn.commit()
 
