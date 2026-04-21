@@ -174,12 +174,12 @@ def assert_rank_candidates(gql_url: str, surface: str) -> None:
         sv = (resp.get("data") or {}).get("trendingNow", {}).get("schemaVersion", {})
         check("schemaVersion.version present", bool(sv.get("version")), f"sv={sv}")
     elif surface == "discover":
-        q = '{ discoverTechnologies(input: { query: "python" }) { results { technology { id name } score } } }'
+        q = '{ discoverTechnologies(input: { query: "python" }) { items { technology { id name } score } } }'
         resp = graphql(gql_url, q)
         check("GraphQL reachable", "_error" not in resp, resp.get("_error", ""))
         if "_error" in resp:
             return
-        results = ((resp.get("data") or {}).get("discoverTechnologies") or {}).get("results", [])
+        results = ((resp.get("data") or {}).get("discoverTechnologies") or {}).get("items", [])
         check("discoverTechnologies returns results", len(results) > 0, f"got={len(results)}")
     else:
         print(f"  [SKIP] No GraphQL assertion defined for surface={surface!r}")
