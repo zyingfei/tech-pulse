@@ -17,13 +17,23 @@ Set PIPELINE_FORCE=1 to bypass all parquet-level skips.
 
 Stages 3–5 each carry their own idempotency checks and are safe to re-run.
 
+Partial runs
+------------
+Callers can run a subset of stages via PIPELINE_STAGES (CSV) or via spec.stages
+in PIPELINE_RUN_SPEC_JSON. Unlisted stages' steps are dropped from the plan.
+Successful ingest/resolve outputs are mirrored into TECHPULSE_CACHE_ROOT/parquet/
+so downstream-only runs (e.g. PIPELINE_STAGES=load,features,index) can reuse
+cached source data even after the runner workspace has been cleaned.
+
 Env vars
 --------
   PIPELINE_FORCE                  "1" to skip all parquet-existence checks
+  PIPELINE_STAGES                 CSV subset of {ingest,resolve,load,features,index}
   PIPELINE_MAX_PARQUET_AGE_HOURS  Hours before a parquet is considered stale (default 24)
   PIPELINE_SKIP_GH_ARCHIVE        "1" to skip GitHub Archive ingest
   PIPELINE_SKIP_HF                "1" to skip HuggingFace-backed ingests
   TECHPULSE_CORPUS_PROFILE        smoke | homelab_small | homelab_full
+  TECHPULSE_CACHE_ROOT            Durable cache root for staged parquets + HF downloads
   DATABASE_URL                    Postgres URL used by load + feature + index steps
   MEILI_URL                       MeiliSearch base URL (index step)
   MEILI_MASTER_KEY                MeiliSearch master key (index step)
@@ -78,12 +88,18 @@ DEFAULT_HF_HOME = Path.home() / ".cache" / "huggingface"
 # ---------------------------------------------------------------------------
 
 
+KNOWN_STAGES: tuple[str, ...] = ("ingest", "resolve", "load", "features", "index")
+
+
 @dataclass(frozen=True)
 class PipelineStep:
     """One executable batch step in the Prefect DAG."""
 
     name: str
     script: str
+    # Coarse-grained stage tag used by the partial-trigger filter.
+    # Must be one of KNOWN_STAGES.
+    stage: str = "ingest"
     env_overrides: dict[str, str] = field(default_factory=dict)
     # Relative path (from ROOT_DIR) to expected output parquet.
     # When set, the step is skipped if the file is fresh and PIPELINE_FORCE is off.
@@ -155,6 +171,11 @@ def _apply_run_spec_json() -> bool:
     if max_age is not None:
         os.environ.setdefault("PIPELINE_MAX_PARQUET_AGE_HOURS", str(max_age))
 
+    # Apply stage filter — spec.stages wins over PIPELINE_STAGES env.
+    stages = spec.get("stages")
+    if stages:
+        os.environ["PIPELINE_STAGES"] = ",".join(stages)
+
     # Apply source configs
     sources = spec.get("sources", {})
     for source_name, config in sources.items():
@@ -174,6 +195,37 @@ def _apply_run_spec_json() -> bool:
     return True
 
 
+def _resolve_active_stages() -> set[str]:
+    """Return the set of stages that should actually run.
+
+    Resolution order:
+      1. PIPELINE_STAGES env var (comma-separated)  — populated by spec.stages
+         or set directly for local/CLI invocations.
+      2. If unset or empty, all KNOWN_STAGES run.
+
+    Unknown stage names raise ValueError — silent typos were the whole reason
+    spec.stages was previously ignored.
+    """
+    raw = os.getenv("PIPELINE_STAGES", "").strip()
+    if not raw:
+        return set(KNOWN_STAGES)
+    requested = {s.strip() for s in raw.split(",") if s.strip()}
+    unknown = requested - set(KNOWN_STAGES)
+    if unknown:
+        raise ValueError(
+            f"Unknown pipeline stage(s): {sorted(unknown)}. Valid: {list(KNOWN_STAGES)}"
+        )
+    return requested
+
+
+def _cached_parquet_path(relative_path: str) -> Optional[Path]:
+    """Return the durable cache path for a workspace-relative parquet, or None if cache is off."""
+    cache_root = os.getenv("TECHPULSE_CACHE_ROOT", "")
+    if not cache_root:
+        return None
+    return Path(cache_root) / "parquet" / Path(relative_path).name
+
+
 def _parquet_is_current(relative_path: str, max_age_hours: float) -> bool:
     """Return True if the parquet exists (in workspace or cache), is non-empty, and fresh.
 
@@ -181,17 +233,34 @@ def _parquet_is_current(relative_path: str, max_age_hours: float) -> bool:
     into the workspace so downstream steps can use it.
     """
     p = ROOT_DIR / relative_path
-    cache_root = os.getenv("TECHPULSE_CACHE_ROOT", "")
-    if cache_root:
-        cached = Path(cache_root) / "parquet" / Path(relative_path).name
-        if cached.exists() and cached.stat().st_size > 0:
-            if not p.exists() or p.stat().st_size == 0:
-                p.parent.mkdir(parents=True, exist_ok=True)
-                import shutil
-                shutil.copy2(cached, p)
+    cached = _cached_parquet_path(relative_path)
+    if cached is not None and cached.exists() and cached.stat().st_size > 0:
+        if not p.exists() or p.stat().st_size == 0:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            import shutil
+            shutil.copy2(cached, p)
     if not p.exists() or p.stat().st_size == 0:
         return False
     return (time.time() - p.stat().st_mtime) / 3600 < max_age_hours
+
+
+def _mirror_to_cache(relative_path: str) -> Optional[Path]:
+    """Copy a freshly-produced parquet into the durable cache.
+
+    Called after a successful step so the next run (including on a cleaned
+    self-hosted runner workspace) can restore the file via `_parquet_is_current`.
+    Returns the cache path written, or None if caching is disabled / source is missing.
+    """
+    src = ROOT_DIR / relative_path
+    if not src.exists() or src.stat().st_size == 0:
+        return None
+    cached = _cached_parquet_path(relative_path)
+    if cached is None:
+        return None
+    cached.parent.mkdir(parents=True, exist_ok=True)
+    import shutil
+    shutil.copy2(src, cached)
+    return cached
 
 
 # ---------------------------------------------------------------------------
@@ -207,12 +276,19 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
 
     force = os.getenv("PIPELINE_FORCE", "0") == "1"
     max_age = float(os.getenv("PIPELINE_MAX_PARQUET_AGE_HOURS", "24"))
+    active_stages = _resolve_active_stages()
 
     steps: list[PipelineStep] = []
     skip_messages: list[str] = []
 
     def _maybe_add(step: PipelineStep) -> None:
-        """Add step, or log a skip message if its parquet output is already current."""
+        """Add step, or log a skip message if stage-filtered or parquet output is current."""
+        if step.stage not in active_stages:
+            skip_messages.append(
+                f"Skipping '{step.name}' (stage={step.stage}): "
+                f"not in active stages {sorted(active_stages)}."
+            )
+            return
         if (
             not force
             and step.output_parquet is not None
@@ -231,6 +307,7 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
         PipelineStep(
             name="Ingest Wikidata",
             script="pipeline/src/ingest_wikidata.py",
+            stage="ingest",
             env_overrides={"OUTPUT_PATH": "data/tech_entities_wikidata.parquet"},
             output_parquet="data/tech_entities_wikidata.parquet",
         )
@@ -239,6 +316,7 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
         PipelineStep(
             name="Ingest Stack Overflow Survey",
             script="pipeline/src/ingest_so.py",
+            stage="ingest",
             env_overrides={"OUTPUT_PATH": "data/survey_signals.parquet"},
             output_parquet="data/survey_signals.parquet",
         )
@@ -247,6 +325,7 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
         PipelineStep(
             name="Ingest Deps.dev",
             script="pipeline/src/ingest_deps.py",
+            stage="ingest",
             env_overrides={"OUTPUT_PATH": "data/package_metadata.parquet"},
             output_parquet="data/package_metadata.parquet",
         )
@@ -259,6 +338,7 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
             PipelineStep(
                 name="Ingest GH Archive",
                 script="pipeline/src/ingest_gh_archive.py",
+                stage="ingest",
                 env_overrides={
                     "OUTPUT_PATH": "data/gh_archive_events.parquet",
                     "MAX_EVENTS": os.getenv("PIPELINE_GH_ARCHIVE_MAX_EVENTS", "20000"),
@@ -274,6 +354,7 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
             PipelineStep(
                 name="Ingest GitHub Dataset",
                 script="pipeline/src/ingest_github.py",
+                stage="ingest",
                 env_overrides={
                     "OUTPUT_PATH": "data/technologies.parquet",
                     "MAX_ROWS": os.getenv("PIPELINE_GITHUB_MAX_ROWS", "500000"),
@@ -285,6 +366,7 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
             PipelineStep(
                 name="Ingest Hacker News Dataset",
                 script="pipeline/src/ingest_hn.py",
+                stage="ingest",
                 env_overrides={
                     "OUTPUT_PATH": "data/discussion_signals.parquet",
                     "MAX_ROWS": os.getenv("PIPELINE_HN_MAX_ROWS", "100000"),
@@ -301,6 +383,7 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
         PipelineStep(
             name="Resolve Canonical Entities",
             script="pipeline/src/resolve_entities.py",
+            stage="resolve",
             env_overrides={
                 "ENTITY_SNAPSHOT_PATH": "data/entity_snapshot.parquet",
                 "ENTITY_ALIAS_PATH": "data/entity_aliases.parquet",
@@ -313,13 +396,15 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
     # ---- Stage 2.5: Edge extraction ------------------------------------------
     # Derive relationship edges from ingested data. These depend on entity
     # resolution (need entity IDs) but must run before Postgres load (which
-    # now also loads edges).
+    # now also loads edges). Grouped with the 'resolve' stage — edges are a
+    # product of resolution, not of the Postgres load.
 
     # Dependency edges from deps.dev packages
     _maybe_add(
         PipelineStep(
             name="Extract Dependency Edges",
             script="pipeline/src/extract_dependency_edges.py",
+            stage="resolve",
             env_overrides={
                 "ENTITY_SNAPSHOT_PATH": "data/entity_snapshot.parquet",
                 "PACKAGE_METADATA_PATH": "data/package_metadata.parquet",
@@ -334,6 +419,7 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
         PipelineStep(
             name="Extract Co-occurrence Edges",
             script="pipeline/src/extract_cooccurrence_edges.py",
+            stage="resolve",
             env_overrides={
                 "ENTITY_SNAPSHOT_PATH": "data/entity_snapshot.parquet",
                 "OUTPUT_PATH": "data/edges/cooccurrence_edges.parquet",
@@ -348,6 +434,7 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
             PipelineStep(
                 name="Extract Co-mention Edges",
                 script="pipeline/src/extract_comention_edges.py",
+                stage="resolve",
                 env_overrides={
                     "ENTITY_SNAPSHOT_PATH": "data/entity_snapshot.parquet",
                     "HN_SIGNALS_PATH": "data/discussion_signals.parquet",
@@ -369,20 +456,22 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
     if force:
         load_env["_PIPELINE_FORCE_LOAD"] = "1"  # forwarded as --force flag below
 
-    steps.append(
+    _maybe_add(
         PipelineStep(
             name="Load Postgres",
             script="pipeline/src/load_postgres.py",
+            stage="load",
             env_overrides=load_env,
         )
     )
 
     # Stage 3b: compute per-tech weekly mention signals from HN + GH Archive → trend_metric.
     # Always runs (idempotent via ON CONFLICT DO UPDATE).
-    steps.append(
+    _maybe_add(
         PipelineStep(
             name="Compute Mention Signals",
             script="pipeline/src/compute_mention_signals.py",
+            stage="load",
             env_overrides={"DATABASE_URL": db_url},
         )
     )
@@ -391,10 +480,11 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
     # run_feature_jobs.py skips when the snapshot version already exists.
     # Use a large window (10 years) so historical HN/GH Archive data is included
     # in trend score computation rather than being cut off at the 90-day default.
-    steps.append(
+    _maybe_add(
         PipelineStep(
             name="Run Feature Jobs",
             script="pipeline/src/run_feature_jobs.py",
+            stage="features",
             env_overrides={"DATABASE_URL": db_url, "PIPELINE_TREND_WINDOW_DAYS": "3650"},
         )
     )
@@ -406,10 +496,11 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
         if os.getenv(var):
             meili_env[var] = os.environ[var]
 
-    steps.append(
+    _maybe_add(
         PipelineStep(
             name="Build Search Index",
             script="pipeline/src/build_search_index.py",
+            stage="index",
             env_overrides=meili_env,
         )
     )
@@ -577,6 +668,11 @@ def run_batch_step(step: PipelineStep) -> StepMetrics:
             "✓ [%s] OK (%.1fs, %d rows, %.1f KB)",
             step.name, metrics.duration_seconds, rows, size / 1024,
         )
+        # Mirror to the durable cache so partial re-runs (e.g. --stages load,features,index)
+        # can pick this up even after a runner workspace cleanup.
+        cached = _mirror_to_cache(step.output_parquet)
+        if cached is not None:
+            logger.info("  cached → %s", cached)
     else:
         logger.info(
             "✓ [%s] OK (%.1fs)",
@@ -608,6 +704,7 @@ def techpulse_batch_pipeline() -> None:
     logger.info("Source run ID    : %s", os.getenv("SOURCE_RUN_ID", "(none)"))
     logger.info("Run spec JSON    : %s", "yes" if os.getenv("PIPELINE_RUN_SPEC_JSON") else "no")
     logger.info("Corpus profile   : %s", os.getenv("TECHPULSE_CORPUS_PROFILE", "(none)"))
+    logger.info("Active stages    : %s", os.getenv("PIPELINE_STAGES") or "(all)")
     logger.info("Cache root       : %s", _cache_environment()["TECHPULSE_CACHE_ROOT"])
     logger.info("PIPELINE_FORCE   : %s", os.getenv("PIPELINE_FORCE", "0"))
     logger.info("Parquet max age  : %s h", os.getenv("PIPELINE_MAX_PARQUET_AGE_HOURS", "24"))
