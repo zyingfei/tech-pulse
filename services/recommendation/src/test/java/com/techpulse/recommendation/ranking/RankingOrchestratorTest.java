@@ -38,7 +38,8 @@ class RankingOrchestratorTest {
                 new RankingPolicyQueryService(jdbcTemplate, new ObjectMapper());
         TechFeatureQueryService featureService = new TechFeatureQueryService(namedJdbc);
         LinearScorer scorer = new LinearScorer();
-        ranker = new RankingOrchestrator(policyService, featureService, scorer);
+        ScorerFactory scorerFactory = new ScorerFactory(scorer, jdbcTemplate, new ObjectMapper());
+        ranker = new RankingOrchestrator(policyService, featureService, scorerFactory);
     }
 
     private static void initSchema(DataSource ds) throws Exception {
@@ -52,6 +53,7 @@ class RankingOrchestratorTest {
               weights TEXT NOT NULL,
               is_active BOOLEAN DEFAULT FALSE,
               surface TEXT,
+              model_ref TEXT,
               created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)
           """);
             stmt.execute(
