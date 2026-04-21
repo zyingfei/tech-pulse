@@ -10,7 +10,7 @@ Feature: Durable caching of ingested source data
   Scenario: A newly-produced parquet is mirrored into the cache
     Given an ingest step has just written "data/tech_entities_wikidata.parquet"
     When the cache mirror is invoked for that file
-    Then the cache contains an identical copy at "parquet/tech_entities_wikidata.parquet"
+    Then the cache contains an identical copy at "parquet/default/tech_entities_wikidata.parquet"
 
   Scenario: Cached parquet survives a runner cleanup
     Given an ingest step has just written "data/survey_signals.parquet"

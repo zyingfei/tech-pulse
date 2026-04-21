@@ -213,6 +213,17 @@ public class KubernetesJobBackend implements PipelineBackend {
                         .withValue(CACHE_MOUNT_PATH + "/huggingface")
                         .build());
 
+        // Forward the preset name so the pipeline's parquet cache can scope
+        // outputs per profile (smoke / homelab_small / homelab_full).  Without
+        // this, a homelab_full run would hit stale homelab_small cached outputs.
+        if (run.getPreset() != null && !run.getPreset().isBlank()) {
+            envVars.add(
+                    new EnvVarBuilder()
+                            .withName("TECHPULSE_CORPUS_PROFILE")
+                            .withValue(run.getPreset())
+                            .build());
+        }
+
         // HF token from secret (optional)
         envVars.add(
                 new EnvVarBuilder()

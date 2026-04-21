@@ -49,3 +49,10 @@ Feature: Wikidata ingestion contract
     Then the summary lists 3 total categories
     And the summary shows 2 categories with status ok
     And the summary shows 1 category with status empty
+
+  Scenario: A checkpointed QID is resumed without issuing SPARQL
+    Given a category Q9143 has a persisted checkpoint with 2 rows
+    When ingestion runs for that category with a checkpoint
+    Then no SPARQL call is issued
+    And the resumed rows come from the checkpoint
+    And the health record has status "checkpoint"

@@ -132,8 +132,40 @@ class TestCacheMirror:
 
         dest = pp._mirror_to_cache("data/sample.parquet")
         assert dest is not None
-        assert dest == cache / "parquet" / "sample.parquet"
+        # With no profile set, cache scopes under 'default' so legacy flat
+        # caches don't leak across profiles.
+        assert dest == cache / "parquet" / "default" / "sample.parquet"
         assert dest.read_bytes() == b"\x00\x01\x02parquet-bytes"
+
+    def test_mirror_scoped_by_corpus_profile(self, clean_env, monkeypatch, tmp_path):
+        workspace = tmp_path / "workspace"
+        cache = tmp_path / "cache"
+        (workspace / "data").mkdir(parents=True)
+        monkeypatch.setattr(pp, "ROOT_DIR", workspace)
+        monkeypatch.setenv("TECHPULSE_CACHE_ROOT", str(cache))
+        monkeypatch.setenv("TECHPULSE_CORPUS_PROFILE", "homelab_small")
+
+        (workspace / "data" / "sample.parquet").write_bytes(b"small")
+        dest = pp._mirror_to_cache("data/sample.parquet")
+        assert dest == cache / "parquet" / "homelab_small" / "sample.parquet"
+
+    def test_different_profiles_do_not_share_cache(self, clean_env, monkeypatch, tmp_path):
+        workspace = tmp_path / "workspace"
+        cache = tmp_path / "cache"
+        (workspace / "data").mkdir(parents=True)
+        monkeypatch.setattr(pp, "ROOT_DIR", workspace)
+        monkeypatch.setenv("TECHPULSE_CACHE_ROOT", str(cache))
+
+        # First run as 'smoke' caches one payload
+        monkeypatch.setenv("TECHPULSE_CORPUS_PROFILE", "smoke")
+        (workspace / "data" / "sample.parquet").write_bytes(b"smoke-data")
+        pp._mirror_to_cache("data/sample.parquet")
+
+        # Second run as 'homelab_full' must not see the smoke cache
+        monkeypatch.setenv("TECHPULSE_CORPUS_PROFILE", "homelab_full")
+        (workspace / "data" / "sample.parquet").unlink()
+        # _parquet_is_current must NOT restore the smoke-scoped file
+        assert not pp._parquet_is_current("data/sample.parquet", max_age_hours=24)
 
     def test_mirror_returns_none_without_cache(self, clean_env, monkeypatch, tmp_path):
         workspace = tmp_path / "workspace"

@@ -198,3 +198,47 @@ def _summary_status_count(ctx, n, status):
 @then(parsers.parse("the summary shows {n:d} category with status {status}"))
 def _summary_status_count_singular(ctx, n, status):
     assert ctx["summary"]["status_counts"].get(status) == n, ctx["summary"]["status_counts"]
+
+
+# ---------------------------------------------------------------------------
+# Checkpoint scenario
+# ---------------------------------------------------------------------------
+
+
+@given(parsers.parse("a category {qid} has a persisted checkpoint with {n:d} rows"))
+def _persisted_checkpoint(ctx, qid, n, tmp_path):
+    ctx["monkeypatch"].setattr(iw, "CHECKPOINT_DIR", tmp_path)
+    rows = [
+        {
+            "wd_id": f"Qtest{i}",
+            "display_name": f"tech-{i}",
+            "description": "",
+            "type": "test",
+        }
+        for i in range(n)
+    ]
+    iw.save_checkpoint(qid, rows)
+    ctx["category"] = iw.Category(qid, "test", "programming language", "class_root")
+    ctx["checkpoint_rows"] = rows
+
+
+@when("ingestion runs for that category with a checkpoint")
+def _ingest_with_checkpoint(ctx):
+    sparql_calls = []
+    ctx["monkeypatch"].setattr(iw, "_sparql", lambda q: sparql_calls.append(q) or [])
+    ctx["monkeypatch"].setattr(iw, "lookup_label", lambda q: "programming language")
+    rows, health = iw.fetch_category_with_checkpoint(ctx["category"], limit=100)
+    ctx["rows"] = rows
+    ctx["health"] = health
+    ctx["sparql_calls"] = sparql_calls
+
+
+@then("no SPARQL call is issued")
+def _no_sparql_issued(ctx):
+    assert ctx["sparql_calls"] == [], ctx["sparql_calls"]
+
+
+@then("the resumed rows come from the checkpoint")
+def _resumed_rows(ctx):
+    assert len(ctx["rows"]) == len(ctx["checkpoint_rows"])
+    assert {r["wd_id"] for r in ctx["rows"]} == {r["wd_id"] for r in ctx["checkpoint_rows"]}

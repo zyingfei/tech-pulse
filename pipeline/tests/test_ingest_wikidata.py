@@ -190,6 +190,55 @@ class TestHealthReport:
         assert loaded["categories"][0]["qid"] == "Q9143"
 
 
+class TestCheckpointing:
+    def test_save_then_load_roundtrip(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(iw, "CHECKPOINT_DIR", tmp_path)
+        rows = [
+            {"wd_id": "Q1", "display_name": "A", "description": "", "type": "language"},
+            {"wd_id": "Q2", "display_name": "B", "description": "", "type": "language"},
+        ]
+        iw.save_checkpoint("Q9143", rows)
+        loaded = iw.load_checkpoint("Q9143")
+        assert loaded is not None
+        assert {r["wd_id"] for r in loaded} == {"Q1", "Q2"}
+
+    def test_load_returns_none_when_missing(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(iw, "CHECKPOINT_DIR", tmp_path)
+        assert iw.load_checkpoint("Q9143") is None
+
+    def test_empty_checkpoint_remembered_as_empty(self, tmp_path, monkeypatch):
+        """An empty-result category should still be checkpointed so we don't re-fetch."""
+        monkeypatch.setattr(iw, "CHECKPOINT_DIR", tmp_path)
+        iw.save_checkpoint("Q9143", [])
+        loaded = iw.load_checkpoint("Q9143")
+        assert loaded == []
+
+    def test_schema_version_in_filename(self, tmp_path, monkeypatch):
+        """Checkpoint files embed a schema version so stale files are ignored on template change."""
+        monkeypatch.setattr(iw, "CHECKPOINT_DIR", tmp_path)
+        monkeypatch.setattr(iw, "CHECKPOINT_SCHEMA_VERSION", "v2")
+        iw.save_checkpoint("Q9143", [{"wd_id": "Q1", "display_name": "x", "description": "", "type": "t"}])
+        assert (tmp_path / "Q9143__v2.parquet").exists()
+
+    def test_fetch_with_checkpoint_short_circuits(self, tmp_path, monkeypatch):
+        """A second call for a checkpointed QID issues no SPARQL."""
+        monkeypatch.setattr(iw, "CHECKPOINT_DIR", tmp_path)
+        category = iw.Category("Q9143", "language", "programming language", "class_root")
+        iw.save_checkpoint(
+            "Q9143",
+            [{"wd_id": "Q1", "display_name": "A", "description": "", "type": "language"}],
+        )
+
+        called = []
+        monkeypatch.setattr(iw, "_sparql", lambda q: called.append(q) or [])
+        monkeypatch.setattr(iw, "lookup_label", lambda q: called.append("label") or "programming language")
+
+        rows, health = iw.fetch_category_with_checkpoint(category, limit=100)
+        assert len(rows) == 1
+        assert health["status"] == "checkpoint"
+        assert called == [], "SPARQL should not be called when checkpoint exists"
+
+
 class TestFetchAliases:
     def test_batch_size_default_is_1000(self, monkeypatch):
         """The 200 -> 1000 bump is the second speed fix — regress-guard it."""

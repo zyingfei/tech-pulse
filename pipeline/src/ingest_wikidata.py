@@ -49,6 +49,11 @@ OUTPUT_PATH = os.getenv("OUTPUT_PATH", "data/tech_entities_wikidata.parquet")
 HEALTH_OUTPUT_PATH = os.getenv(
     "WIKIDATA_HEALTH_PATH", "data/wikidata_category_health.json"
 )
+# Per-QID checkpoint directory — one parquet per category so partial runs
+# resume where they left off.  Bump CHECKPOINT_SCHEMA_VERSION whenever the
+# query template changes; older checkpoints become ignored automatically.
+CHECKPOINT_DIR = Path(os.getenv("WIKIDATA_CHECKPOINT_DIR", "data/wikidata/per_category"))
+CHECKPOINT_SCHEMA_VERSION = "v2"
 
 HEADERS = {
     "User-Agent": "TechPulseBot/1.1 (https://github.com/zyingfei/tech-pulse)",
@@ -344,6 +349,72 @@ def fetch_aliases(wd_ids: list[str], batch_size: int = 1000) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 
 
+# ---------------------------------------------------------------------------
+# Per-QID checkpointing
+# ---------------------------------------------------------------------------
+
+
+def _checkpoint_path(qid: str) -> Path:
+    """Return the checkpoint parquet path for a given QID."""
+    return CHECKPOINT_DIR / f"{qid}__{CHECKPOINT_SCHEMA_VERSION}.parquet"
+
+
+def load_checkpoint(qid: str) -> list[dict] | None:
+    """Load cached rows for a QID, or None if no valid checkpoint exists."""
+    path = _checkpoint_path(qid)
+    if not path.exists() or path.stat().st_size == 0:
+        return None
+    try:
+        df = pl.read_parquet(path)
+        return df.to_dicts()
+    except Exception as exc:
+        print(f"  [{qid}] checkpoint unreadable ({exc}) — will re-fetch", file=sys.stderr)
+        return None
+
+
+def save_checkpoint(qid: str, rows: list[dict]) -> None:
+    """Persist a category's rows so a later run can resume."""
+    CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
+    path = _checkpoint_path(qid)
+    if not rows:
+        # Write an empty-but-present sentinel so we remember the QID was processed.
+        pl.DataFrame(
+            {"wd_id": [], "display_name": [], "description": [], "type": []}
+        ).write_parquet(path)
+        return
+    pl.DataFrame(rows).write_parquet(path)
+
+
+def fetch_category_with_checkpoint(
+    category: Category, limit: int
+) -> tuple[list[dict], dict]:
+    """Like fetch_category but uses a persisted checkpoint on re-entry."""
+    cached = load_checkpoint(category.qid)
+    if cached is not None:
+        print(f"  [{category.qid}] checkpoint hit ({len(cached)} rows) — skipping SPARQL")
+        health = {
+            "qid": category.qid,
+            "expected_label": category.expected_label,
+            "actual_label": category.expected_label,
+            "query_mode": category.mode,
+            "rows_returned": len(cached),
+            "status": "checkpoint" if cached else "checkpoint_empty",
+            "note": "Resumed from on-disk checkpoint; no SPARQL call issued.",
+        }
+        return cached, health
+
+    rows, health = fetch_category(category, limit)
+    # Only checkpoint on clean outcomes — don't persist query errors.
+    if health["status"] in ("ok", "empty", "truncated"):
+        save_checkpoint(category.qid, rows)
+    return rows, health
+
+
+# ---------------------------------------------------------------------------
+# Health report
+# ---------------------------------------------------------------------------
+
+
 def summarise_health(health_records: list[dict]) -> dict:
     """Aggregate health records into a summary for quick eyeball review."""
     by_status: dict[str, int] = {}
@@ -388,7 +459,7 @@ def main() -> int:
     health_records: list[dict] = []
 
     for category in CATEGORIES:
-        rows, health = fetch_category(category, per_cat_limit)
+        rows, health = fetch_category_with_checkpoint(category, per_cat_limit)
         health_records.append(health)
         for row in rows:
             wid = row["wd_id"]
