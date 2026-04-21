@@ -138,7 +138,17 @@ jobs:
           for pid in "${pids[@]}"; do
             wait "$pid" || failed=$((failed + 1))
           done
-          docker image prune -f || true
+          # After images are in K3s containerd, the docker-side tagged copies
+          # are dead weight. Aggressively prune: dangling layers + unused tags
+          # + builder cache. Each pipeline rebuild now drops ~10 GB of torch +
+          # sentence-transformers layers that would otherwise stack run-over-run
+          # and tip the node into DiskPressure (observed 2026-04-21).
+          echo "[cleanup] docker disk before:"
+          df -h /var/lib/docker | tail -1 || true
+          docker image prune -af --filter 'until=1h' >/dev/null 2>&1 || true
+          docker builder prune -af --filter 'unused-for=1h' >/dev/null 2>&1 || true
+          echo "[cleanup] docker disk after:"
+          df -h /var/lib/docker | tail -1 || true
           [ "$failed" -eq 0 ] || { echo "[error] ${failed} build script(s) failed"; exit 1; }
 
       # --- Deploy ---
