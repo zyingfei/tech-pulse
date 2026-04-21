@@ -433,7 +433,9 @@ def _record_analytics_event(ctx, gql_url, event_type, entity_id):
     assert "errors" not in payload, payload
     result = payload["data"]["recordAnalyticsEvent"]
     assert result["status"] == "accepted", result
+    assert result.get("eventId"), f"GraphQL did not return an eventId: {result}"
     ctx["analytics"] = {
+        "event_id": result["eventId"],
         "visitor_id": visitor_id,
         "session_id": session_id,
         "event_type": event_type,
@@ -448,13 +450,15 @@ def _user_event_row_exists(ctx, conn, seconds):
     deadline = time.time() + seconds
     meta = ctx["analytics"]
     last_rows: list = []
+    # Exact-by-event_id query validates the new contract: UserEventPublisher
+    # allocates one UUID, returns it via GraphQL, and the Kafka consumer
+    # persists the same id into user_event. A visitor_id / session_id fallback
+    # would mask a broken identifier pipeline.
     while time.time() < deadline:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT event_type, entity_id FROM user_event "
-                "WHERE visitor_id = %s AND session_id = %s "
-                "ORDER BY received_at DESC LIMIT 1",
-                (meta["visitor_id"], meta["session_id"]),
+                "SELECT event_type, entity_id FROM user_event WHERE event_id = %s",
+                (meta["event_id"],),
             )
             last_rows = cur.fetchall()
         if last_rows:
@@ -462,8 +466,9 @@ def _user_event_row_exists(ctx, conn, seconds):
         conn.commit()  # release snapshot so we observe fresh inserts
         time.sleep(0.25)
     assert last_rows, (
-        f"No user_event row for visitor={meta['visitor_id']!r} "
-        f"within {seconds}s — Kafka consumer may not have persisted it."
+        f"No user_event row for event_id={meta['event_id']!r} "
+        f"within {seconds}s — the id from GraphQL did not land in user_event, "
+        "so the publisher→Kafka→consumer id pipeline is broken."
     )
     ctx["analytics_row"] = {"event_type": last_rows[0][0], "entity_id": last_rows[0][1]}
 

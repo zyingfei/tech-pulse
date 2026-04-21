@@ -68,7 +68,9 @@ public class UserEventConsumer {
             repository.insert(event);
         } catch (Exception e) {
             persistFailureCounter(event.eventType()).increment();
-            log.warn("user_event persist failed for event_type={}", event.eventType());
+            // Pass the throwable so the stack lands in the log for alpha
+            // debugging; the repository already logs the summary separately.
+            log.warn("user_event persist failed for event_type={}", event.eventType(), e);
         }
 
         eventCounter(event.eventType()).increment();

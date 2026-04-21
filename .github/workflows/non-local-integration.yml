@@ -227,7 +227,10 @@ jobs:
           # the other. Rather than silently strip (old behaviour — surprising)
           # or silently honour train (surprising in the other direction), refuse
           # to start. The dispatch form is cheap to re-submit.
-          if [ "${RUN_TRAINING}" != "true" ] && echo ",${STAGES_CSV}," | grep -q ",train,"; then
+          # Normalise whitespace first — "load, features, train" should also trip
+          # the guard, not just "load,features,train".
+          STAGES_NORMALISED=$(python3 -c "import sys; print(','.join(s.strip() for s in sys.argv[1].split(',') if s.strip()))" "${STAGES_CSV}")
+          if [ "${RUN_TRAINING}" != "true" ] && echo ",${STAGES_NORMALISED}," | grep -q ",train,"; then
             echo "::error::pipeline_stages='${STAGES_CSV}' contains 'train' but run_training=false." >&2
             echo "::error::Re-run with run_training=true, or drop 'train' from pipeline_stages." >&2
             exit 1
