@@ -28,7 +28,10 @@ import polars as pl
 import yaml
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
-SEED_FILE = ROOT_DIR / "data" / "seeds" / "curated_entities.yaml"
+# Seed file lives under pipeline/seeds/ so it ships inside the container
+# image.  (An earlier draft put it under data/seeds/ but /app/data is
+# a PVC mount in the K8s deployment that masks any in-image contents.)
+SEED_FILE = Path(__file__).resolve().parents[1] / "seeds" / "curated_entities.yaml"
 OUTPUT_PATH = Path(os.getenv("OUTPUT_PATH", "data/curated_entities.parquet"))
 
 
