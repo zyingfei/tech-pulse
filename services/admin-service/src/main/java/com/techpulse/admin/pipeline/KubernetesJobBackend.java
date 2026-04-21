@@ -95,9 +95,13 @@ public class KubernetesJobBackend implements PipelineBackend {
                         .withMountPath(CACHE_MOUNT_PATH)
                         .endVolumeMount()
                         .withNewResources()
-                        .addToRequests("memory", new Quantity("2Gi"))
+                        .addToRequests("memory", new Quantity("4Gi"))
                         .addToRequests("cpu", new Quantity("500m"))
-                        .addToLimits("memory", new Quantity("8Gi"))
+                        // homelab_full streams up to 42 M HN + 40 M GitHub rows;
+                        // peak polars memory stays under 24 Gi with streaming joins
+                        // but the 8 Gi default tripped OOM in testing.  Alpha has
+                        // 96 Gi RAM so 32 Gi gives comfortable headroom.
+                        .addToLimits("memory", new Quantity("32Gi"))
                         .endResources()
                         .endContainer()
                         .addNewVolume()

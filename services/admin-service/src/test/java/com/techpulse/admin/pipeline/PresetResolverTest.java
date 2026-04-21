@@ -69,9 +69,9 @@ class PresetResolverTest {
         var sources = spec.getSources();
 
         assertThat(sources.get("wikidata").getMaxRows()).isEqualTo(50000);
-        assertThat(sources.get("gh_archive").getMaxEvents()).isEqualTo(200000);
-        assertThat(sources.get("github_hf").getMaxRows()).isEqualTo(2_000_000);
-        assertThat(sources.get("hn_hf").getMaxRows()).isEqualTo(1_000_000);
+        assertThat(sources.get("gh_archive").getMaxEvents()).isEqualTo(5_000_000);
+        assertThat(sources.get("github_hf").getMaxRows()).isEqualTo(40_000_000);
+        assertThat(sources.get("hn_hf").getMaxRows()).isEqualTo(42_000_000);
     }
 
     @Test
