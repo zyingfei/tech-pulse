@@ -116,16 +116,24 @@ def train_lightgbm(
         reverse=True,
     )
 
+    # json.dumps(NaN) emits the literal "NaN" token which PostgreSQL's jsonb
+    # parser rejects ("invalid input syntax for type json"). That happens when
+    # the dataset has zero variance (e.g. all labels are 0 because engagement
+    # data hasn't accrued yet), making spearmanr return NaN. Convert NaN / ±Inf
+    # to None so the row still lands and the metrics blob stays spec-valid.
+    def _safe(x: float) -> float | None:
+        return None if (x is None or x != x or x in (float("inf"), float("-inf"))) else round(float(x), 6)
+
     metrics = {
-        "train_rmse": round(train_rmse, 6),
-        "val_rmse": round(val_rmse, 6),
-        "spearman_val": round(float(spearman_val), 6),
+        "train_rmse": _safe(train_rmse),
+        "val_rmse": _safe(val_rmse),
+        "spearman_val": _safe(spearman_val),
         "n_train": len(X_train),
         "n_val": len(X_val),
         "n_features": X.shape[1],
-        "best_iteration": model.best_iteration,
+        "best_iteration": model.best_iteration if model.best_iteration is not None else None,
         "top_features": [
-            {"name": name, "gain": round(gain, 2)}
+            {"name": name, "gain": round(float(gain), 2)}
             for name, gain in feat_importance[:10]
         ],
     }
