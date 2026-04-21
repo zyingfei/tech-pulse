@@ -24,15 +24,15 @@ public class RankingOrchestrator {
 
     private final RankingPolicyQueryService policyQueryService;
     private final TechFeatureQueryService featureQueryService;
-    private final Scorer scorer;
+    private final ScorerFactory scorerFactory;
 
     public RankingOrchestrator(
             RankingPolicyQueryService policyQueryService,
             TechFeatureQueryService featureQueryService,
-            Scorer scorer) {
+            ScorerFactory scorerFactory) {
         this.policyQueryService = policyQueryService;
         this.featureQueryService = featureQueryService;
-        this.scorer = scorer;
+        this.scorerFactory = scorerFactory;
     }
 
     /**
@@ -60,6 +60,7 @@ public class RankingOrchestrator {
         Map<String, Map<String, FeatureEntry>> featuresByEntity =
                 featureQueryService.loadFeaturesWithConfidence(entityIds, sessionId, surface);
 
+        Scorer scorer = scorerFactory.resolveScorer(policy.modelRef());
         List<Scorer.ScoredCandidate> scored =
                 scorer.score(entityIds, featuresByEntity, policy.weights());
 

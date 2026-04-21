@@ -45,7 +45,7 @@ public class RankingPolicyQueryService {
         List<RankingPolicyRecord> rows =
                 jdbcTemplate.query(
                         """
-            SELECT version, feature_set_version, weights::text AS weights
+            SELECT version, feature_set_version, weights::text AS weights, model_ref
             FROM ranking_policy
             WHERE is_active = TRUE AND (surface IS NULL OR surface = '')
             ORDER BY created_at DESC
@@ -57,7 +57,8 @@ public class RankingPolicyQueryService {
                             return new RankingPolicyRecord(
                                     rs.getString("version"),
                                     rs.getString("feature_set_version"),
-                                    weights);
+                                    weights,
+                                    rs.getString("model_ref"));
                         });
         if (!rows.isEmpty()) {
             return Optional.of(rows.get(0));
@@ -66,7 +67,7 @@ public class RankingPolicyQueryService {
         rows =
                 jdbcTemplate.query(
                         """
-            SELECT version, feature_set_version, weights::text AS weights
+            SELECT version, feature_set_version, weights::text AS weights, model_ref
             FROM ranking_policy
             WHERE is_active = TRUE
             ORDER BY created_at DESC
@@ -78,7 +79,8 @@ public class RankingPolicyQueryService {
                             return new RankingPolicyRecord(
                                     rs.getString("version"),
                                     rs.getString("feature_set_version"),
-                                    weights);
+                                    weights,
+                                    rs.getString("model_ref"));
                         });
         return rows.stream().findFirst();
     }
@@ -87,7 +89,7 @@ public class RankingPolicyQueryService {
         List<RankingPolicyRecord> rows =
                 jdbcTemplate.query(
                         """
-            SELECT version, feature_set_version, weights::text AS weights
+            SELECT version, feature_set_version, weights::text AS weights, model_ref
             FROM ranking_policy
             WHERE is_active = TRUE AND surface = ?
             ORDER BY created_at DESC
@@ -99,7 +101,8 @@ public class RankingPolicyQueryService {
                             return new RankingPolicyRecord(
                                     rs.getString("version"),
                                     rs.getString("feature_set_version"),
-                                    weights);
+                                    weights,
+                                    rs.getString("model_ref"));
                         },
                         surface);
         return rows.stream().findFirst();

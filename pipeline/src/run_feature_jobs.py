@@ -152,6 +152,12 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Explicit ranking policy version for evaluation (default: active policy for surface)",
     )
+    parser.add_argument(
+        "--train",
+        action="store_true",
+        help="Train distillation model after feature jobs complete",
+    )
+    parser.add_argument("--model-id", default="linear-distill-v1", help="Model ID for training")
     args = parser.parse_args(argv)
 
     ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -249,6 +255,39 @@ def main(argv: list[str] | None = None) -> int:
         )
         if eval_metrics.get("entity_count", 0) == 0:
             print("[runner] WARNING: evaluation found no entities")
+
+    # Optional training step (Track C: ONNX plumbing validation)
+    if args.train and not args.dry_run:
+        print("=" * 60)
+        print(f"[runner] Training distillation model (model_id={args.model_id}) ...")
+        print("=" * 60)
+        import train_ranker as train_mod
+
+        train_argv = [
+            f"--snapshot-ver={snapshot_ver}",
+            f"--db-url={args.db_url}",
+            f"--model-id={args.model_id}",
+        ]
+        rc = train_mod.main(train_argv)
+        if rc != 0:
+            print("[runner] Training failed.")
+        else:
+            # Run shadow evaluation
+            print("=" * 60)
+            print("[runner] Running shadow evaluation ...")
+            print("=" * 60)
+            import evaluate_shadow as shadow_mod
+
+            model_path = str(
+                Path(__file__).resolve().parents[2]
+                / "data" / "models" / f"{args.model_id}.onnx"
+            )
+            shadow_mod.evaluate_shadow(
+                db_url=args.db_url,
+                snapshot_ver=snapshot_ver,
+                model_path=model_path,
+                model_id=args.model_id,
+            )
 
     # Optional promotion step
     if args.promote and not args.dry_run:

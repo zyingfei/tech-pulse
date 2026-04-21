@@ -239,6 +239,7 @@ def load_entities_and_aliases(
     # the long tail compresses gracefully.
     pop_col = "popularity_score" if "popularity_score" in df_tech.columns else None
     type_col = "type" if "type" in df_tech.columns else None
+    canon_col = "canonical_name" if "canonical_name" in df_tech.columns else None
     tech_records = df_tech.select(
         [
             pl.col("entity_id").alias("id"),
@@ -253,6 +254,11 @@ def load_entities_and_aliases(
                 [pl.col("type").fill_null("").alias("entity_type")]
                 if type_col
                 else [pl.lit("").alias("entity_type")]
+            ),
+            *(
+                [pl.col("canonical_name").fill_null("").alias("canonical_name")]
+                if canon_col
+                else [pl.lit("").alias("canonical_name")]
             ),
         ]
     ).to_dicts()
@@ -287,12 +293,14 @@ def load_entities_and_aliases(
         execute_values(
             cur,
             """
-            INSERT INTO technology (id, name, description, quality_score, category_id) VALUES %s
+            INSERT INTO technology (id, name, description, quality_score, category_id, canonical_name)
+            VALUES %s
             ON CONFLICT (id) DO UPDATE
                 SET name          = EXCLUDED.name,
                     description   = EXCLUDED.description,
                     quality_score = EXCLUDED.quality_score,
-                    category_id   = COALESCE(EXCLUDED.category_id, technology.category_id)
+                    category_id   = COALESCE(EXCLUDED.category_id, technology.category_id),
+                    canonical_name = COALESCE(EXCLUDED.canonical_name, technology.canonical_name)
             """,
             [
                 (
@@ -301,6 +309,7 @@ def load_entities_and_aliases(
                     r.get("description"),
                     _log_normalize(r["popularity_score"], log_max),
                     WIKIDATA_TYPE_TO_CATEGORY.get(r.get("entity_type", ""), None),
+                    r.get("canonical_name") or None,
                 )
                 for r in tech_records
             ],

@@ -21,13 +21,14 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
-    "pytest-bdd>=8.0",
     "ruff>=0.4",
+]
+ml = [
+    "scikit-learn>=1.4",
+    "skl2onnx>=1.16",
+    "onnxruntime>=1.16",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-v"
-markers = [
-    "live: BDD scenarios requiring a running alpha environment (DB + GraphQL + HTTP endpoints); skipped automatically when BDD_* env vars are missing",
-]
