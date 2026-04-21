@@ -94,7 +94,7 @@ DEFAULT_HF_HOME = Path.home() / ".cache" / "huggingface"
 # ---------------------------------------------------------------------------
 
 
-KNOWN_STAGES: tuple[str, ...] = ("ingest", "resolve", "load", "features", "index")
+KNOWN_STAGES: tuple[str, ...] = ("ingest", "resolve", "load", "features", "index", "train")
 
 
 @dataclass(frozen=True)
@@ -553,23 +553,28 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
     # Stage 6 (optional): ML model training.
     # Gated behind PIPELINE_TRAIN=1 env var. Runs after feature jobs so
     # the snapshot is available for training labels and model evaluation.
+    # Scripts auto-resolve the latest snapshot version from the DB when
+    # --snapshot-ver is not provided.
     if os.getenv("PIPELINE_TRAIN", "0") == "1":
         train_env: dict[str, str] = {"DATABASE_URL": db_url}
         model_id = os.getenv("PIPELINE_MODEL_ID", "engagement-lgbm-v1")
-        train_env["PIPELINE_MODEL_ID"] = model_id
 
-        steps.append(
+        _maybe_add(
             PipelineStep(
                 name="Build Training Labels",
                 script="pipeline/src/build_training_labels.py",
+                stage="train",
                 env_overrides=train_env,
+                cli_args=(f"--db-url={db_url}",),
             )
         )
-        steps.append(
+        _maybe_add(
             PipelineStep(
                 name="Train Engagement Ranker",
                 script="pipeline/src/train_engagement_ranker.py",
+                stage="train",
                 env_overrides=train_env,
+                cli_args=(f"--model-id={model_id}", f"--db-url={db_url}"),
             )
         )
 

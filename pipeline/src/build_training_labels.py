@@ -45,6 +45,16 @@ DEFAULT_DB_URL = os.getenv("DATABASE_URL", "postgresql://techpulse:techpulse@loc
 ROOT_DIR = Path(__file__).resolve().parents[2]
 
 
+def resolve_latest_snapshot(conn) -> str:
+    """Return the most recently created feature_snapshot version."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT version FROM feature_snapshot ORDER BY created_at DESC LIMIT 1")
+        row = cur.fetchone()
+    if not row:
+        raise RuntimeError("No feature_snapshot found — run feature jobs first")
+    return row[0]
+
+
 def find_data_range(conn) -> tuple[datetime, datetime]:
     """Find the min and max timestamps in trend_metric."""
     with conn.cursor() as cur:
@@ -259,7 +269,7 @@ def build_labels(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build time-split training labels")
-    parser.add_argument("--snapshot-ver", required=True, help="Feature snapshot version")
+    parser.add_argument("--snapshot-ver", default=None, help="Feature snapshot version (default: latest)")
     parser.add_argument("--db-url", default=DEFAULT_DB_URL)
     parser.add_argument(
         "--label-window-days", type=int, default=14,
@@ -271,9 +281,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    snapshot_ver = args.snapshot_ver
+    if not snapshot_ver:
+        conn = psycopg2.connect(args.db_url)
+        try:
+            snapshot_ver = resolve_latest_snapshot(conn)
+            print(f"[labels] resolved latest snapshot: {snapshot_ver}")
+        finally:
+            conn.close()
+
     meta = build_labels(
         db_url=args.db_url,
-        snapshot_ver=args.snapshot_ver,
+        snapshot_ver=snapshot_ver,
         label_window_days=args.label_window_days,
         feature_cutoff=args.feature_cutoff,
     )

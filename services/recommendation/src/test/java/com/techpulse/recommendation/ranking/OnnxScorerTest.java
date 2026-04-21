@@ -38,7 +38,7 @@ class OnnxScorerTest {
         float[] row = new float[nCols];
         for (int j = 0; j < nFeatures; j++) {
             FeatureEntry fe =
-                    entityFeatures.getOrDefault(featureOrder.get(j), FeatureEntry.ZERO);
+                    entityFeatures.getOrDefault(featureOrder.get(j), FeatureEntry.MISSING);
             row[j] = (float) fe.value();
             row[nFeatures + j] = (float) fe.confidence();
         }
@@ -62,22 +62,22 @@ class OnnxScorerTest {
         float[] row = new float[nCols];
         for (int j = 0; j < nFeatures; j++) {
             FeatureEntry fe =
-                    entityFeatures.getOrDefault(featureOrder.get(j), FeatureEntry.ZERO);
+                    entityFeatures.getOrDefault(featureOrder.get(j), FeatureEntry.MISSING);
             row[j] = (float) fe.value();
             row[nFeatures + j] = (float) fe.confidence();
         }
 
-        // feat_a: zero value, FeatureEntry.ZERO has confidence=1.0
+        // feat_a: missing — value=0.0, confidence=0.0 (matches Python np.zeros)
         assertThat(row[0]).isEqualTo(0.0f);
-        assertThat(row[3]).isEqualTo(1.0f);
+        assertThat(row[3]).isEqualTo(0.0f);
 
         // feat_b: actual values
         assertThat(row[1]).isEqualTo(0.5f);
         assertThat(row[4]).isEqualTo(0.8f);
 
-        // feat_c: zero fill
+        // feat_c: missing — value=0.0, confidence=0.0
         assertThat(row[2]).isEqualTo(0.0f);
-        assertThat(row[5]).isEqualTo(1.0f);
+        assertThat(row[5]).isEqualTo(0.0f);
     }
 
     @Test

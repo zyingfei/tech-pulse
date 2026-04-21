@@ -38,6 +38,16 @@ DEFAULT_DB_URL = os.getenv("DATABASE_URL", "postgresql://techpulse:techpulse@loc
 ROOT_DIR = Path(__file__).resolve().parents[2]
 
 
+def resolve_latest_snapshot(conn) -> str:
+    """Return the most recently created feature_snapshot version."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT version FROM feature_snapshot ORDER BY created_at DESC LIMIT 1")
+        row = cur.fetchone()
+    if not row:
+        raise RuntimeError("No feature_snapshot found — run feature jobs first")
+    return row[0]
+
+
 def load_dataset(dataset_path: Path) -> tuple[np.ndarray, np.ndarray, list[str], list[str]]:
     """Load labeled dataset from npz file."""
     data = np.load(dataset_path, allow_pickle=True)
@@ -258,7 +268,7 @@ def load_feature_order(conn) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Train LightGBM engagement ranker")
-    parser.add_argument("--snapshot-ver", required=True, help="Feature snapshot version")
+    parser.add_argument("--snapshot-ver", default=None, help="Feature snapshot version (default: latest)")
     parser.add_argument("--db-url", default=DEFAULT_DB_URL)
     parser.add_argument("--model-id", default="engagement-lgbm-v1")
     parser.add_argument(
@@ -276,13 +286,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
+    snapshot_ver = args.snapshot_ver
+    if not snapshot_ver:
+        conn = psycopg2.connect(args.db_url)
+        try:
+            snapshot_ver = resolve_latest_snapshot(conn)
+            print(f"[train] resolved latest snapshot: {snapshot_ver}")
+        finally:
+            conn.close()
+
     output_dir = Path(args.output_dir)
 
     # Load dataset
     if args.dataset:
         dataset_path = Path(args.dataset)
     else:
-        dataset_path = ROOT_DIR / "data" / "training" / f"labels_{args.snapshot_ver}.npz"
+        dataset_path = ROOT_DIR / "data" / "training" / f"labels_{snapshot_ver}.npz"
 
     if not dataset_path.exists():
         print(f"[train] ERROR: dataset not found: {dataset_path}")
@@ -340,7 +359,7 @@ def main(argv: list[str] | None = None) -> int:
             version=version,
             artifact_url=f"file://{onnx_path.resolve()}",
             metrics=metrics,
-            snapshot_ver=args.snapshot_ver,
+            snapshot_ver=snapshot_ver,
             training_run_id=training_run_id,
             safe_for_champion=safe,
         )
