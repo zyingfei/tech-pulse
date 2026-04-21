@@ -70,7 +70,7 @@ class PresetResolverTest {
 
         assertThat(sources.get("wikidata").getMaxRows()).isEqualTo(50000);
         assertThat(sources.get("gh_archive").getMaxEvents()).isEqualTo(5_000_000);
-        assertThat(sources.get("github_hf").getMaxRows()).isEqualTo(40_000_000);
+        assertThat(sources.get("github_hf").getMaxRows()).isEqualTo(10_000_000);
         assertThat(sources.get("hn_hf").getMaxRows()).isEqualTo(42_000_000);
     }
 

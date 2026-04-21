@@ -75,7 +75,7 @@ CORPUS_PROFILES: dict[str, dict[str, str]] = {
         # Must match services/admin-service/.../presets/homelab_full.yaml —
         # the parity test will fail if either drifts.
         "PIPELINE_GH_ARCHIVE_MAX_EVENTS": "5000000",
-        "PIPELINE_GITHUB_MAX_ROWS": "40000000",
+        "PIPELINE_GITHUB_MAX_ROWS": "10000000",
         "PIPELINE_HN_MAX_ROWS": "42000000",
         "PIPELINE_WIKIDATA_LIMIT": "50000",
     },
