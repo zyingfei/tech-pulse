@@ -35,7 +35,10 @@ public class UserEventPublisher {
                                     envelope.getEntityId(),
                                     envelope.getQuery(),
                                     envelope.getPosition(),
-                                    envelope.getOccurredAt()));
+                                    envelope.getSource(),
+                                    envelope.getOccurredAt(),
+                                    envelope.getSchemaVersion(),
+                                    envelope.getPayloadJson()));
             kafkaTemplate.send(TOPIC, key, payload);
             return envelope.getVisitorId() + "-" + System.currentTimeMillis();
         } catch (Exception e) {
@@ -51,5 +54,8 @@ public class UserEventPublisher {
             String entityId,
             String query,
             int position,
-            String occurredAt) {}
+            String source,
+            String occurredAt,
+            String schemaVersion,
+            String payloadJson) {}
 }

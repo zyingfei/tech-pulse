@@ -29,6 +29,7 @@ scenarios(
     "../features/data_quality.feature",
     "../features/service_health.feature",
     "../features/search_quality.feature",
+    "../features/analytics_visibility.feature",
 )
 
 
@@ -404,4 +405,93 @@ def _item_named_or_alias_in_top_n(ctx, name, n):
     ]
     assert direct or via_alias, (
         f"{name!r} not in top {n} (neither canonicalName nor alias); saw: {names_seen}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Analytics visibility scenarios
+# ---------------------------------------------------------------------------
+
+
+@when(parsers.parse('I record an analytics event with type "{event_type}" and entity_id "{entity_id}"'))
+def _record_analytics_event(ctx, gql_url, event_type, entity_id):
+    import time
+    import uuid
+
+    visitor_id = f"bdd-visitor-{uuid.uuid4()}"
+    session_id = f"bdd-session-{uuid.uuid4()}"
+    occurred_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    mutation = (
+        'mutation { recordAnalyticsEvent(input: { '
+        f'visitorId: "{visitor_id}", sessionId: "{session_id}", '
+        f'eventType: "{event_type}", entityId: "{entity_id}", '
+        f'occurredAt: "{occurred_at}", source: "bdd" '
+        '}) { eventId status } }'
+    )
+    payload = _graphql(gql_url, mutation)
+    assert "errors" not in payload, payload
+    result = payload["data"]["recordAnalyticsEvent"]
+    assert result["status"] == "accepted", result
+    ctx["analytics"] = {
+        "visitor_id": visitor_id,
+        "session_id": session_id,
+        "event_type": event_type,
+        "entity_id": entity_id,
+    }
+
+
+@then(parsers.parse("a row with that event_id exists in user_event within {seconds:d} seconds"))
+def _user_event_row_exists(ctx, conn, seconds):
+    import time
+
+    deadline = time.time() + seconds
+    meta = ctx["analytics"]
+    last_rows: list = []
+    while time.time() < deadline:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT event_type, entity_id FROM user_event "
+                "WHERE visitor_id = %s AND session_id = %s "
+                "ORDER BY received_at DESC LIMIT 1",
+                (meta["visitor_id"], meta["session_id"]),
+            )
+            last_rows = cur.fetchall()
+        if last_rows:
+            break
+        conn.commit()  # release snapshot so we observe fresh inserts
+        time.sleep(0.25)
+    assert last_rows, (
+        f"No user_event row for visitor={meta['visitor_id']!r} "
+        f"within {seconds}s — Kafka consumer may not have persisted it."
+    )
+    ctx["analytics_row"] = {"event_type": last_rows[0][0], "entity_id": last_rows[0][1]}
+
+
+@then(parsers.parse('the row has event_type "{event_type}"'))
+def _row_event_type(ctx, event_type):
+    assert ctx["analytics_row"]["event_type"] == event_type, ctx["analytics_row"]
+
+
+@then(parsers.parse('the row has entity_id "{entity_id}"'))
+def _row_entity_id(ctx, entity_id):
+    assert ctx["analytics_row"]["entity_id"] == entity_id, ctx["analytics_row"]
+
+
+@when("I scrape prometheus metrics from the streaming-signal service")
+def _scrape_prometheus_streaming(ctx):
+    base = os.getenv("BDD_STREAMING_SIGNAL_URL")
+    if not base:
+        pytest.skip("BDD_STREAMING_SIGNAL_URL not set — skipping prometheus scrape scenario")
+    try:
+        with urllib.request.urlopen(f"{base}/actuator/prometheus", timeout=10) as resp:
+            ctx["prom_body"] = resp.read().decode()
+    except URLError as exc:
+        pytest.skip(f"streaming-signal prometheus endpoint not reachable ({exc})")
+
+
+@then(parsers.parse('the metric "{metric}" is present'))
+def _metric_present(ctx, metric):
+    assert metric in ctx.get("prom_body", ""), (
+        f"metric {metric!r} not in /actuator/prometheus body "
+        f"(first 200 chars: {ctx.get('prom_body', '')[:200]!r})"
     )
