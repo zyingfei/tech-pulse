@@ -26,14 +26,13 @@ ml = [
     "lightgbm>=4.3",
     "onnxmltools>=1.12",
 ]
+embeddings = [
+    "sentence-transformers>=3.0",
+    "pgvector>=0.3",
+]
 dev = [
     "pytest>=8.0",
     "ruff>=0.4",
-]
-ml = [
-    "scikit-learn>=1.4",
-    "skl2onnx>=1.16",
-    "onnxruntime>=1.16",
 ]
 
 [tool.pytest.ini_options]
