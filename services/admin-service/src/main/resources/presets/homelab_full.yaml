@@ -5,6 +5,14 @@ stages:
   - load
   - features
   - index
+# homelab_full is tuned for "consume as much of each source as the runner can
+# reasonably handle".  On alpha (96 GB RAM, ~40 GB free disk):
+#   - 40 M GitHub rows stream in ~15 min and compress to ~6 GB parquet
+#   - 42 M HN rows stream in ~15 min and compress to ~3 GB parquet
+#   - 5 M GH Archive events is the full hour the current ingest fetches
+#   - 50 k Wikidata per QID is already well above any category's actual size
+# If you change a value here, update pipeline/src/prefect_pipeline.py
+# CORPUS_PROFILES too — the parity test will fail otherwise.
 sources:
   wikidata:
     enabled: true
@@ -15,13 +23,13 @@ sources:
     enabled: true
   gh_archive:
     enabled: true
-    maxEvents: 200000
+    maxEvents: 5000000
   github_hf:
     enabled: true
-    maxRows: 1000000
+    maxRows: 10000000
   hn_hf:
     enabled: true
-    maxRows: 1000000
+    maxRows: 42000000
 features:
   featureSetVersion: v1
 index:

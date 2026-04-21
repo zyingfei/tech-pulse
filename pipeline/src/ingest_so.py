@@ -2,17 +2,39 @@
 """
 Ingest Stack Overflow Developer Survey 2024 results.
 
-Downloads the official survey ZIP, extracts technology usage counts
-across languages, databases, platforms, and web frameworks, then
-writes a consolidated survey_signals.parquet.
+Downloads the official survey ZIP and aggregates tech-usage counts across
+every ``*HaveWorkedWith`` column plus the OS professional-use column.
+Writes a consolidated survey_signals.parquet with one row per technology
+and one count column per category.
+
+Columns aggregated (2024 survey):
+  - LanguageHaveWorkedWith
+  - DatabaseHaveWorkedWith
+  - PlatformHaveWorkedWith
+  - WebframeHaveWorkedWith
+  - EmbeddedHaveWorkedWith
+  - MiscTechHaveWorkedWith         — Docker, Kafka, K8s, Redis, etc.
+  - ToolsTechHaveWorkedWith        — git, webpack, gradle, maven, etc.
+  - NEWCollabToolsHaveWorkedWith   — VSCode, IntelliJ, Vim, Cursor, etc.
+  - OpSysProfessional use          — Linux distros, Windows, macOS
+  - OfficeStackAsyncHaveWorkedWith — Trello, Jira, Notion, Confluence
+  - OfficeStackSyncHaveWorkedWith  — Zoom, Slack, Teams
+  - AISearchDevHaveWorkedWith      — Copilot, ChatGPT, Cursor, etc.
+
+Previously only 4 of these 12 columns were ingested, which missed every
+survey signal for container/runtime/tool/OS/AI tech and capped the output
+at ~150 entities.  With the full column set we capture 300-500+ distinct
+technologies.
 """
 
+import io
 import os
 import sys
-import polars as pl
 import zipfile
-import io
 from pathlib import Path
+
+import polars as pl
+
 from utils import download_with_cache
 
 CONFIG = {
@@ -20,12 +42,45 @@ CONFIG = {
     "output_path": os.getenv("OUTPUT_PATH", "data/survey_signals.parquet"),
 }
 
+# Columns carrying multi-value (semicolon-separated) tech lists. Keep the
+# exact CSV header strings — note "OpSysProfessional use" contains a space.
+# The count_<col> output column name strips spaces for sanity.
+TECH_COLUMNS: tuple[str, ...] = (
+    "LanguageHaveWorkedWith",
+    "DatabaseHaveWorkedWith",
+    "PlatformHaveWorkedWith",
+    "WebframeHaveWorkedWith",
+    "EmbeddedHaveWorkedWith",
+    "MiscTechHaveWorkedWith",
+    "ToolsTechHaveWorkedWith",
+    "NEWCollabToolsHaveWorkedWith",
+    "OpSysProfessional use",
+    "OfficeStackAsyncHaveWorkedWith",
+    "OfficeStackSyncHaveWorkedWith",
+    "AISearchDevHaveWorkedWith",
+)
+
+
+def _count_column(df: pl.DataFrame, col: str) -> pl.DataFrame:
+    """Return DataFrame(technology, count_<col>) for one multi-value column."""
+    # Output column name without spaces — Postgres + consumers prefer it.
+    out_name = f"count_{col.replace(' ', '_')}"
+    return (
+        df.select(pl.col(col).str.split(";"))
+        .explode(col)
+        .drop_nulls()
+        .group_by(col)
+        .len()
+        .sort("len", descending=True)
+        .rename({col: "technology", "len": out_name})
+    )
+
 
 def main() -> int:
     url = CONFIG["survey_url"]
     output_path = Path(CONFIG["output_path"])
 
-    print(f"Fetching Stack Overflow Survey 2024...")
+    print("Fetching Stack Overflow Survey 2024...")
     try:
         zip_content = download_with_cache(url)
         z = zipfile.ZipFile(io.BytesIO(zip_content))
@@ -49,28 +104,14 @@ def main() -> int:
 
     print(f"Raw shape: {df.shape}")
 
-    # Columns of interest in the 2024 survey
-    tech_cols = [
-        "LanguageHaveWorkedWith",
-        "DatabaseHaveWorkedWith",
-        "PlatformHaveWorkedWith",
-        "WebframeHaveWorkedWith",
-    ]
-    tech_cols = [c for c in tech_cols if c in df.columns]
+    tech_cols = [c for c in TECH_COLUMNS if c in df.columns]
+    missing = [c for c in TECH_COLUMNS if c not in df.columns]
+    if missing:
+        # Not fatal — older survey years have different column sets.
+        print(f"[warn] Survey CSV missing {len(missing)} expected tech columns: {missing}")
+    print(f"Aggregating {len(tech_cols)} tech columns")
 
-    # Count occurrences of each technology (semicolon separated in the CSV)
-    results = []
-    for col in tech_cols:
-        counts = (
-            df.select(pl.col(col).str.split(";"))
-            .explode(col)
-            .drop_nulls()
-            .group_by(col)
-            .len()  # was .count() — deprecated in Polars ≥1.x
-            .sort("len", descending=True)
-        )
-        counts = counts.rename({col: "technology", "len": f"count_{col}"})
-        results.append(counts)
+    results = [_count_column(df, col) for col in tech_cols]
 
     if not results:
         print("ERROR: No technology columns found in survey data", file=sys.stderr)

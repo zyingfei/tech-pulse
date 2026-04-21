@@ -71,9 +71,12 @@ CORPUS_PROFILES: dict[str, dict[str, str]] = {
         "PIPELINE_WIKIDATA_LIMIT": "5000",
     },
     "homelab_full": {
-        "PIPELINE_GH_ARCHIVE_MAX_EVENTS": "200000",
-        "PIPELINE_GITHUB_MAX_ROWS": "2000000",
-        "PIPELINE_HN_MAX_ROWS": "1000000",
+        # Consume as much of each source as alpha can reasonably handle.
+        # Must match services/admin-service/.../presets/homelab_full.yaml —
+        # the parity test will fail if either drifts.
+        "PIPELINE_GH_ARCHIVE_MAX_EVENTS": "5000000",
+        "PIPELINE_GITHUB_MAX_ROWS": "10000000",
+        "PIPELINE_HN_MAX_ROWS": "42000000",
         "PIPELINE_WIKIDATA_LIMIT": "50000",
     },
 }

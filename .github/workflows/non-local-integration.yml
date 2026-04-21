@@ -38,6 +38,13 @@ on:
           parquets from a prior run instead of re-ingesting.
         type: string
         default: ""
+      frontend_only:
+        description: >-
+          Fast path for frontend-only changes. When true: skips Java + pipeline
+          image rebuilds, skips run_pipeline, only rebuilds+rolls the frontend.
+          Typical runtime: ~30-120s vs ~8 min for a full deploy.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -73,6 +80,7 @@ jobs:
           path: repo
 
       - name: Setup Java 21
+        if: ${{ !inputs.frontend_only }}
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -80,6 +88,7 @@ jobs:
           cache: gradle
 
       - name: Verify JVM build
+        if: ${{ !inputs.frontend_only }}
         run: ./gradlew assemble
 
       - name: Install kubectl
@@ -105,10 +114,16 @@ jobs:
         run: |
           # All three scripts run in parallel; each skips if content hash is already in the
           # local registry. Java services also build their 8 images in parallel internally.
+          # frontend_only=true skips the Java + pipeline builds (save ~5-8 min) since
+          # only the frontend changed.
           pids=()
           ./scripts/build_and_load_frontend_k3s_image.sh  & pids+=($!)
-          ./scripts/build_and_load_java_k3s_images.sh     & pids+=($!)
-          ./scripts/build_and_load_pipeline_k3s_image.sh  & pids+=($!)
+          if [ "${{ inputs.frontend_only }}" != "true" ]; then
+            ./scripts/build_and_load_java_k3s_images.sh     & pids+=($!)
+            ./scripts/build_and_load_pipeline_k3s_image.sh  & pids+=($!)
+          else
+            echo "[build] frontend_only=true — skipping Java + pipeline builds"
+          fi
           # Collect exit codes — wait for each PID explicitly
           failed=0
           for pid in "${pids[@]}"; do
@@ -120,20 +135,25 @@ jobs:
       # --- Deploy ---
 
       - name: Apply K3s manifests
-        if: ${{ inputs.deploy }}
+        if: ${{ inputs.deploy && !inputs.frontend_only }}
         run: make deploy
 
       - name: Wait for Postgres readiness
-        if: ${{ inputs.deploy }}
+        if: ${{ inputs.deploy && !inputs.frontend_only }}
         run: kubectl -n techpulse rollout status statefulset/postgres --timeout=180s
 
       - name: Restart and wait for all deployments
         if: ${{ inputs.deploy }}
         run: |
+          # frontend_only: rotate just the frontend deployment, skip all backend services.
+          if [ "${{ inputs.frontend_only }}" = "true" ]; then
+            SERVICES="frontend"
+          else
+            SERVICES="entity-catalog gateway trend-signal recommendation graph-adjacency insight streaming-signal admin-service frontend"
+          fi
           # Patch all deployments at once (annotation update only — no resource cost).
           # Then wait for each in sequence so we get per-service visibility and timeout.
           # Wall-clock time ≈ slowest single service startup instead of sum of all.
-          SERVICES="entity-catalog gateway trend-signal recommendation graph-adjacency insight streaming-signal admin-service frontend"
           for dep in $SERVICES; do
             kubectl -n techpulse rollout restart deployment/${dep}
           done
@@ -143,9 +163,10 @@ jobs:
             kubectl -n techpulse rollout status deployment/${dep} --timeout=300s
           done
 
-      # Inject HF token on every deploy so CLI pipeline triggers always work
+      # Inject HF token on every deploy so CLI pipeline triggers always work.
+      # Skipped on frontend_only since the pipeline Job isn't touched.
       - name: Inject pipeline secrets into K3s
-        if: ${{ inputs.deploy }}
+        if: ${{ inputs.deploy && !inputs.frontend_only }}
         run: |
           kubectl -n techpulse delete secret pipeline-secrets --ignore-not-found
           kubectl -n techpulse create secret generic pipeline-secrets \
@@ -154,9 +175,11 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
 
       # --- Pipeline (runs inside K3s, not on the runner) ---
+      # Skipped entirely on frontend_only — no backend change means no reason
+      # to re-trigger ingestion.
 
       - name: Trigger pipeline via admin-service
-        if: ${{ inputs.run_pipeline }}
+        if: ${{ inputs.run_pipeline && !inputs.frontend_only }}
         run: |
           ADMIN_URL="http://${TEST_ENV_HOST}:30087/internal/admin"
           PRESET="${{ inputs.corpus_profile }}"
@@ -195,7 +218,7 @@ jobs:
           echo "PIPELINE_JOB_NAME=${JOB_NAME}" >> "$GITHUB_ENV"
 
       - name: Monitor pipeline (fine-grained)
-        if: ${{ inputs.run_pipeline }}
+        if: ${{ inputs.run_pipeline && !inputs.frontend_only }}
         run: |
           ADMIN_URL="http://${TEST_ENV_HOST}:30087/internal/admin"
           RUN_ID="${PIPELINE_RUN_ID}"
@@ -244,7 +267,7 @@ jobs:
           fi
 
       - name: Show pipeline metrics summary
-        if: ${{ inputs.run_pipeline }}
+        if: ${{ inputs.run_pipeline && !inputs.frontend_only }}
         run: |
           JOB_NAME="${PIPELINE_JOB_NAME}"
           echo "══════════════════════════════════════════════════"
