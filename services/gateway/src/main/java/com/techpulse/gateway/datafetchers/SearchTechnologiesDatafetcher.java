@@ -106,8 +106,7 @@ public class SearchTechnologiesDatafetcher {
                                             .addAllEntityIds(resultIds)
                                             .setContext(context)
                                             .build());
-                    for (com.techpulse.proto.trend.TrendSummary s :
-                            trendResp.getSummariesList()) {
+                    for (com.techpulse.proto.trend.TrendSummary s : trendResp.getSummariesList()) {
                         trendByEntity.put(s.getEntityId(), s);
                     }
                 } catch (Exception ignore) {
@@ -124,8 +123,7 @@ public class SearchTechnologiesDatafetcher {
                                             .addAllEntityIds(resultIds)
                                             .setContext(context)
                                             .build());
-                    for (com.techpulse.proto.graph.GraphSummary s :
-                            graphResp.getSummariesList()) {
+                    for (com.techpulse.proto.graph.GraphSummary s : graphResp.getSummariesList()) {
                         graphByEntity.put(s.getEntityId(), s);
                     }
                 } catch (Exception ignore) {
@@ -156,6 +154,8 @@ public class SearchTechnologiesDatafetcher {
                             : entity.getMaturityRef().getKey());
             tech.setQualityScore((double) entity.getQualityScore());
             tech.setDescription(entity.getDescription());
+            tech.setHomepageUrl(entity.getHomepageUrl());
+            tech.setRepositoryUrl(entity.getRepositoryUrl());
             com.techpulse.proto.trend.TrendSummary trendProto = trendByEntity.get(entity.getId());
             if (trendProto != null) {
                 tech.setTrendSummary(mapTrend(trendProto));

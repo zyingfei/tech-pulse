@@ -228,8 +228,33 @@ def load_entities_and_aliases(
 
     # Deduplicate on entity_id — ON CONFLICT DO UPDATE fails if the same
     # conflict key appears twice in the same INSERT batch.
+    #
+    # SEEDED_ENTITY_IDS in resolve_entities forces certain canonical slugs
+    # (kubernetes, postgresql, ...) to produce the same entity_id across
+    # unrelated clusters.  When two clusters collide we want to keep the
+    # one with the richest data — specifically with homepage_url and
+    # repository_url populated (usually the curated cluster).  Sorting by
+    # (has_urls, popularity_score) DESC before `keep="first"` achieves that.
     before = len(df_tech)
+    sort_cols: list[pl.Expr] = []
+    if "homepage_url" in df_tech.columns:
+        sort_cols.append(
+            (pl.col("homepage_url").fill_null("") != "").cast(pl.Int8).alias("_has_home")
+        )
+    if "repository_url" in df_tech.columns:
+        sort_cols.append(
+            (pl.col("repository_url").fill_null("") != "").cast(pl.Int8).alias("_has_repo")
+        )
+    if "popularity_score" in df_tech.columns:
+        sort_cols.append(pl.col("popularity_score").fill_null(0.0).alias("_pop"))
+    if sort_cols:
+        df_tech = df_tech.with_columns(sort_cols).sort(
+            [e.meta.output_name() for e in sort_cols], descending=True
+        )
     df_tech = df_tech.unique(subset=["entity_id"], keep="first")
+    df_tech = df_tech.drop(
+        [c for c in ("_has_home", "_has_repo", "_pop") if c in df_tech.columns]
+    )
     if len(df_tech) < before:
         print(f"[load] deduplicated entity_snapshot: {before} → {len(df_tech)} rows")
 
@@ -278,11 +303,20 @@ def load_entities_and_aliases(
     # Dedup by canonical name — entity resolution can produce multiple clusters
     # with the same display_name from different source combinations (e.g.
     # Wikidata "Swift" + GitHub "Swift" end up as separate clusters if Splink
-    # blocking doesn't link them across sources). Keep the highest-popularity cluster.
+    # blocking doesn't link them across sources). Prefer rows with populated
+    # homepage_url / repository_url (usually the curated cluster), then the
+    # highest-popularity cluster.
+    def _rank(r: dict) -> tuple[int, int, float]:
+        return (
+            1 if r.get("homepage_url") else 0,
+            1 if r.get("repository_url") else 0,
+            float(r.get("popularity_score") or 0.0),
+        )
+
     name_to_row: dict[str, dict] = {}
     for r in tech_records:
         key = r["name"].strip().lower()
-        if key not in name_to_row or r["popularity_score"] > name_to_row[key]["popularity_score"]:
+        if key not in name_to_row or _rank(r) > _rank(name_to_row[key]):
             name_to_row[key] = r
     before_name_dedup = len(tech_records)
     tech_records = list(name_to_row.values())
