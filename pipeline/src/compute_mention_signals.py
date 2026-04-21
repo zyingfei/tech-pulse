@@ -261,6 +261,26 @@ def upsert_trend_metrics(
         print("[signals] no trend metric rows to upsert")
         return 0
 
+    # Filter to tech_ids that actually exist in the technology table.
+    # load_postgres dedups entity_snapshot by LOWER(name) and drops some ids;
+    # trend_metric.tech_id has a FK so we'd fail on those.
+    with conn.cursor() as cur:
+        cur.execute("SELECT id FROM technology")
+        live_ids = {row[0] for row in cur.fetchall()}
+
+    before = len(combined)
+    combined = combined.filter(pl.col("entity_id").is_in(live_ids))
+    dropped = before - len(combined)
+    if dropped:
+        print(
+            f"[signals] dropped {dropped} rows referencing "
+            f"tech_ids not in technology (deduped by load_postgres)"
+        )
+
+    if len(combined) == 0:
+        print("[signals] all rows filtered out — no trend metric to upsert")
+        return 0
+
     # Single conversion at the DB boundary — unavoidable for psycopg2
     rows = combined.rows()
 
