@@ -524,7 +524,7 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
             script="pipeline/src/run_feature_jobs.py",
             stage="features",
             env_overrides={"DATABASE_URL": db_url, "PIPELINE_TREND_WINDOW_DAYS": "3650"},
-            cli_args=("--promote=bootstrap",),
+            cli_args=("--promote=bootstrap", "--surface=trending_now"),
         )
     )
 
