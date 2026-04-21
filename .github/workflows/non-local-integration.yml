@@ -31,6 +31,13 @@ on:
         description: Force re-ingest (PIPELINE_FORCE=1) bypassing parquet cache
         type: boolean
         default: false
+      pipeline_stages:
+        description: >-
+          Comma-separated subset of stages to run (ingest,resolve,load,features,index).
+          Empty = run all stages. Use e.g. "load,features,index" to reuse cached
+          parquets from a prior run instead of re-ingesting.
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -150,13 +157,23 @@ jobs:
           PRESET="${{ inputs.corpus_profile }}"
 
           FORCE="${{ inputs.pipeline_force }}"
+          STAGES_CSV="${{ inputs.pipeline_stages }}"
+
+          # Build optional overrides JSON when a stage filter is set.
+          OVERRIDES=""
+          if [ -n "${STAGES_CSV}" ]; then
+            STAGES_JSON=$(python3 -c "import json,sys; print(json.dumps([s.strip() for s in sys.argv[1].split(',') if s.strip()]))" "${STAGES_CSV}")
+            OVERRIDES=",\"overrides\":{\"stages\":${STAGES_JSON}}"
+            echo "[pipeline] stage filter active: ${STAGES_JSON}"
+          fi
+
           echo "[pipeline] triggering preset=${PRESET} force=${FORCE} via admin-service at ${ADMIN_URL}"
           # Retry up to 12 × 5s = 60s to handle brief NodePort routing gaps after rollout
           TRIGGER_RESP=""
           for i in $(seq 1 12); do
             TRIGGER_RESP=$(curl -fsS -X POST \
               -H 'Content-Type: application/json' \
-              -d "{\"preset\":\"${PRESET}\",\"force\":${FORCE},\"notes\":\"CI run - ${{ github.run_id }}\"}" \
+              -d "{\"preset\":\"${PRESET}\",\"force\":${FORCE}${OVERRIDES},\"notes\":\"CI run - ${{ github.run_id }}\"}" \
               "${ADMIN_URL}/pipeline/trigger" 2>/dev/null) && break
             echo "[pipeline] admin-service not ready yet (attempt ${i}/12) — retrying in 5s"
             sleep 5

@@ -1,0 +1,170 @@
+"""Unit tests for prefect_pipeline.py — stage filter + cache mirroring.
+
+No Prefect runtime, no subprocess execution. Tests drive the pure-Python helpers:
+  - _resolve_active_stages
+  - build_pipeline_plan (stage filter)
+  - _mirror_to_cache / _cached_parquet_path
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+import prefect_pipeline as pp
+
+
+@pytest.fixture
+def clean_env(monkeypatch):
+    """Wipe pipeline env vars so each test starts from a known state."""
+    for key in (
+        "PIPELINE_STAGES",
+        "PIPELINE_RUN_SPEC_JSON",
+        "PIPELINE_FORCE",
+        "PIPELINE_MAX_PARQUET_AGE_HOURS",
+        "TECHPULSE_CORPUS_PROFILE",
+        "PIPELINE_SKIP_GH_ARCHIVE",
+        "PIPELINE_SKIP_HF",
+        "PIPELINE_WIKIDATA_LIMIT",
+        "PIPELINE_GH_ARCHIVE_MAX_EVENTS",
+        "PIPELINE_GITHUB_MAX_ROWS",
+        "PIPELINE_HN_MAX_ROWS",
+        "HF_TOKEN",
+        "DATABASE_URL",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    yield
+
+
+class TestResolveActiveStages:
+    def test_empty_returns_all(self, clean_env):
+        assert pp._resolve_active_stages() == set(pp.KNOWN_STAGES)
+
+    def test_csv_subset(self, clean_env, monkeypatch):
+        monkeypatch.setenv("PIPELINE_STAGES", "load,features,index")
+        assert pp._resolve_active_stages() == {"load", "features", "index"}
+
+    def test_whitespace_tolerated(self, clean_env, monkeypatch):
+        monkeypatch.setenv("PIPELINE_STAGES", " load , features ")
+        assert pp._resolve_active_stages() == {"load", "features"}
+
+    def test_single_stage(self, clean_env, monkeypatch):
+        monkeypatch.setenv("PIPELINE_STAGES", "index")
+        assert pp._resolve_active_stages() == {"index"}
+
+    def test_unknown_stage_raises(self, clean_env, monkeypatch):
+        monkeypatch.setenv("PIPELINE_STAGES", "load,fake_stage")
+        with pytest.raises(ValueError, match="fake_stage"):
+            pp._resolve_active_stages()
+
+
+class TestBuildPipelinePlanStageFilter:
+    """Verify that stage filtering drops the right steps and keeps ordering."""
+
+    def test_default_runs_all_stages(self, clean_env, monkeypatch):
+        # Skip HF / GH archive so the plan doesn't depend on HF_TOKEN in CI
+        monkeypatch.setenv("PIPELINE_SKIP_HF", "1")
+        monkeypatch.setenv("PIPELINE_SKIP_GH_ARCHIVE", "1")
+        monkeypatch.setenv("PIPELINE_FORCE", "1")  # bypass parquet-age skip
+        steps, _ = pp.build_pipeline_plan()
+        stages_present = {s.stage for s in steps}
+        # All KNOWN_STAGES except 'ingest' (GH+HF are skipped but wikidata/so/deps remain)
+        # and 'resolve' edge extraction all run.
+        assert "ingest" in stages_present
+        assert "resolve" in stages_present
+        assert "load" in stages_present
+        assert "features" in stages_present
+        assert "index" in stages_present
+
+    def test_load_features_index_only(self, clean_env, monkeypatch):
+        monkeypatch.setenv("PIPELINE_SKIP_HF", "1")
+        monkeypatch.setenv("PIPELINE_SKIP_GH_ARCHIVE", "1")
+        monkeypatch.setenv("PIPELINE_FORCE", "1")
+        monkeypatch.setenv("PIPELINE_STAGES", "load,features,index")
+        steps, skip_messages = pp.build_pipeline_plan()
+        stages_present = {s.stage for s in steps}
+        assert stages_present == {"load", "features", "index"}
+        # Ingest + resolve step names appear in skip messages
+        joined = "\n".join(skip_messages)
+        assert "Ingest Wikidata" in joined
+        assert "Resolve Canonical Entities" in joined
+
+    def test_index_only(self, clean_env, monkeypatch):
+        monkeypatch.setenv("PIPELINE_SKIP_HF", "1")
+        monkeypatch.setenv("PIPELINE_SKIP_GH_ARCHIVE", "1")
+        monkeypatch.setenv("PIPELINE_FORCE", "1")
+        monkeypatch.setenv("PIPELINE_STAGES", "index")
+        steps, _ = pp.build_pipeline_plan()
+        assert [s.name for s in steps] == ["Build Search Index"]
+
+    def test_stages_json_from_run_spec(self, clean_env, monkeypatch):
+        spec = {
+            "runType": "batch-etl",
+            "stages": ["load", "features"],
+            "sources": {},
+            "force": True,
+        }
+        monkeypatch.setenv("PIPELINE_SKIP_HF", "1")
+        monkeypatch.setenv("PIPELINE_SKIP_GH_ARCHIVE", "1")
+        monkeypatch.setenv("PIPELINE_RUN_SPEC_JSON", json.dumps(spec))
+        steps, _ = pp.build_pipeline_plan()
+        stages_present = {s.stage for s in steps}
+        assert stages_present == {"load", "features"}
+
+
+class TestCacheMirror:
+    def test_mirror_copies_to_cache(self, clean_env, monkeypatch, tmp_path):
+        # Redirect ROOT_DIR and TECHPULSE_CACHE_ROOT into tmp_path
+        workspace = tmp_path / "workspace"
+        cache = tmp_path / "cache"
+        (workspace / "data").mkdir(parents=True)
+        monkeypatch.setattr(pp, "ROOT_DIR", workspace)
+        monkeypatch.setenv("TECHPULSE_CACHE_ROOT", str(cache))
+
+        src = workspace / "data" / "sample.parquet"
+        src.write_bytes(b"\x00\x01\x02parquet-bytes")
+
+        dest = pp._mirror_to_cache("data/sample.parquet")
+        assert dest is not None
+        assert dest == cache / "parquet" / "sample.parquet"
+        assert dest.read_bytes() == b"\x00\x01\x02parquet-bytes"
+
+    def test_mirror_returns_none_without_cache(self, clean_env, monkeypatch, tmp_path):
+        workspace = tmp_path / "workspace"
+        (workspace / "data").mkdir(parents=True)
+        (workspace / "data" / "sample.parquet").write_bytes(b"x")
+        monkeypatch.setattr(pp, "ROOT_DIR", workspace)
+        monkeypatch.delenv("TECHPULSE_CACHE_ROOT", raising=False)
+        assert pp._mirror_to_cache("data/sample.parquet") is None
+
+    def test_mirror_returns_none_when_source_missing(self, clean_env, monkeypatch, tmp_path):
+        monkeypatch.setattr(pp, "ROOT_DIR", tmp_path)
+        monkeypatch.setenv("TECHPULSE_CACHE_ROOT", str(tmp_path / "cache"))
+        assert pp._mirror_to_cache("data/does-not-exist.parquet") is None
+
+    def test_round_trip_via_parquet_is_current(self, clean_env, monkeypatch, tmp_path):
+        """Write to workspace → mirror to cache → wipe workspace → verify restore."""
+        workspace = tmp_path / "workspace"
+        cache = tmp_path / "cache"
+        (workspace / "data").mkdir(parents=True)
+        monkeypatch.setattr(pp, "ROOT_DIR", workspace)
+        monkeypatch.setenv("TECHPULSE_CACHE_ROOT", str(cache))
+
+        src = workspace / "data" / "sample.parquet"
+        src.write_bytes(b"payload")
+        pp._mirror_to_cache("data/sample.parquet")
+
+        # Simulate runner cleanup — delete the workspace copy
+        src.unlink()
+        assert not src.exists()
+
+        # _parquet_is_current should find the cached copy and restore it
+        assert pp._parquet_is_current("data/sample.parquet", max_age_hours=24)
+        assert src.exists()
+        assert src.read_bytes() == b"payload"

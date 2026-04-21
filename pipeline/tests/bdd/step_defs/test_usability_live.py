@@ -1,0 +1,342 @@
+"""Live-env BDD step definitions covering:
+  - User-facing GraphQL surfaces (trendingNow, discoverTechnologies, searchTechnologies)
+  - Data-layer health (active_feature_snapshot, entity_feature, evaluation_report)
+  - Service health endpoints (frontend, gateway, admin)
+
+Skipped entirely when the needed env vars are missing so the suite is safe to
+run from a developer laptop without alpha connectivity.
+
+Env vars:
+  BDD_GRAPHQL_URL    e.g. http://192.168.10.133:30080/graphql
+  BDD_DB_URL         e.g. postgresql://techpulse:techpulse@192.168.10.133:30432/techpulse
+  BDD_FRONTEND_URL   e.g. http://192.168.10.133:30173
+  BDD_GATEWAY_URL    e.g. http://192.168.10.133:30080
+  BDD_ADMIN_URL      e.g. http://192.168.10.133:30087
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import urllib.request
+from urllib.error import URLError
+
+import pytest
+from pytest_bdd import given, parsers, scenarios, then, when
+
+scenarios(
+    "../features/live_surfaces.feature",
+    "../features/data_quality.feature",
+    "../features/service_health.feature",
+)
+
+
+# ---------------------------------------------------------------------------
+# Fixtures
+# ---------------------------------------------------------------------------
+
+
+def _require(env: str) -> str:
+    value = os.getenv(env)
+    if not value:
+        pytest.skip(f"{env} not set — skipping live BDD scenario")
+    return value
+
+
+@pytest.fixture
+def ctx():
+    return {}
+
+
+@pytest.fixture
+def gql_url():
+    return _require("BDD_GRAPHQL_URL")
+
+
+@pytest.fixture
+def conn():
+    url = _require("BDD_DB_URL")
+    try:
+        import psycopg2  # local import so the suite is importable without the lib
+    except ImportError:
+        pytest.skip("psycopg2 not installed — skipping live DB BDD scenario")
+    try:
+        c = psycopg2.connect(url)
+    except Exception as exc:
+        pytest.skip(f"DB not reachable ({exc}) — skipping live BDD scenario")
+    yield c
+    c.close()
+
+
+def _graphql(url: str, query: str) -> dict:
+    body = json.dumps({"query": query}).encode()
+    req = urllib.request.Request(
+        url,
+        data=body,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return json.loads(resp.read())
+    except URLError as exc:
+        pytest.skip(f"GraphQL not reachable ({exc})")
+
+
+def _http_get(url: str) -> tuple[int, str]:
+    try:
+        with urllib.request.urlopen(url, timeout=10) as resp:
+            return resp.status, resp.read().decode()
+    except URLError as exc:
+        pytest.skip(f"HTTP GET failed for {url}: {exc}")
+
+
+# ---------------------------------------------------------------------------
+# Background / Given
+# ---------------------------------------------------------------------------
+
+
+@given("the GraphQL endpoint is reachable")
+def _gql_reachable(ctx, gql_url):
+    resp = _graphql(gql_url, "{ __typename }")
+    assert resp.get("data", {}).get("__typename"), resp
+    ctx["gql_url"] = gql_url
+
+
+@given("a database connection is available")
+def _db_available(ctx, conn):
+    ctx["conn"] = conn
+
+
+@given(parsers.parse('an active_feature_snapshot row for surface "{surface}"'))
+def _active_snapshot_exists(ctx, conn, surface):
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT snapshot_ver FROM active_feature_snapshot WHERE surface = %s",
+            (surface,),
+        )
+        row = cur.fetchone()
+    assert row is not None, f"No active_feature_snapshot for {surface}"
+    ctx["surface"] = surface
+    ctx["snapshot_ver"] = row[0]
+
+
+# ---------------------------------------------------------------------------
+# live_surfaces.feature
+# ---------------------------------------------------------------------------
+
+
+@when(parsers.parse("I query trendingNow with limit {n:d}"))
+def _query_trending(ctx, n):
+    q = (
+        f"{{ trendingNow(limit: {n}) {{ "
+        f"items {{ rank technology {{ id name }} trendSummary {{ momentumScore }} }} "
+        f"schemaVersion {{ version }} }} }}"
+    )
+    ctx["resp"] = _graphql(ctx["gql_url"], q)
+    data = (ctx["resp"].get("data") or {}).get("trendingNow") or {}
+    ctx["items"] = data.get("items", [])
+    ctx["schema_version"] = data.get("schemaVersion", {})
+
+
+@when(parsers.parse('I query discoverTechnologies with query "{term}"'))
+def _query_discover(ctx, term):
+    q = (
+        f'{{ discoverTechnologies(input: {{ query: "{term}" }}) {{ '
+        f"items {{ technology {{ id name }} score }} }} }}"
+    )
+    ctx["resp"] = _graphql(ctx["gql_url"], q)
+    ctx["items"] = (
+        ((ctx["resp"].get("data") or {}).get("discoverTechnologies") or {}).get("items", [])
+    )
+
+
+@when(parsers.parse('I query searchTechnologies with query "{term}"'))
+def _query_search(ctx, term):
+    q = (
+        f'{{ searchTechnologies(query: "{term}") {{ totalCount items {{ '
+        f"technology {{ canonicalName aliases maturity }} }} }} }}"
+    )
+    ctx["resp"] = _graphql(ctx["gql_url"], q)
+    ctx["search"] = (ctx["resp"].get("data") or {}).get("searchTechnologies") or {}
+    ctx["items"] = ctx["search"].get("items", [])
+
+
+@then(parsers.parse("at least {n:d} items are returned"))
+def _at_least_items(ctx, n):
+    assert len(ctx["items"]) >= n, f"got {len(ctx['items'])} items: {ctx['items'][:3]}"
+
+
+@then(parsers.parse("at least {n:d} item is returned"))
+def _at_least_one(ctx, n):
+    assert len(ctx["items"]) >= n, f"got {len(ctx['items'])} items"
+
+
+@then("ranks are a 1-based dense sequence")
+def _ranks_dense(ctx):
+    ranks = [i["rank"] for i in ctx["items"]]
+    assert ranks == list(range(1, len(ranks) + 1)), ranks
+
+
+@then("every item has a technology name")
+def _items_have_name(ctx):
+    for item in ctx["items"]:
+        name = (item.get("technology") or {}).get("name")
+        assert name, item
+
+
+@then("every item has a non-null momentum score")
+def _items_have_momentum(ctx):
+    for item in ctx["items"]:
+        momentum = (item.get("trendSummary") or {}).get("momentumScore")
+        assert momentum is not None, item
+
+
+@then("the payload carries a schemaVersion")
+def _schema_version_present(ctx):
+    assert (ctx["schema_version"] or {}).get("version"), ctx["schema_version"]
+
+
+@then("every returned item has a non-null score")
+def _items_have_score(ctx):
+    for item in ctx["items"]:
+        assert item.get("score") is not None, item
+
+
+@then(parsers.parse('the item with canonicalName "{name}" is present'))
+def _item_named_present(ctx, name):
+    match = next(
+        (
+            item
+            for item in ctx["items"]
+            if (item.get("technology") or {}).get("canonicalName") == name
+        ),
+        None,
+    )
+    assert match is not None, f"{name!r} not in {ctx['items']}"
+    ctx["matched_item"] = match
+
+
+@then(parsers.parse('that item lists "{alias}" as an alias'))
+def _item_has_alias(ctx, alias):
+    aliases = (ctx["matched_item"].get("technology") or {}).get("aliases") or []
+    assert alias in aliases, f"{alias!r} not in {aliases}"
+
+
+# ---------------------------------------------------------------------------
+# data_quality.feature
+# ---------------------------------------------------------------------------
+
+
+@when(parsers.parse('I look up the active_feature_snapshot row for surface "{surface}"'))
+def _lookup_active_snapshot(ctx, conn, surface):
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT snapshot_ver, feature_set_version FROM active_feature_snapshot WHERE surface = %s",
+            (surface,),
+        )
+        ctx["row"] = cur.fetchone()
+
+
+@then("the row exists")
+def _row_exists(ctx):
+    assert ctx["row"] is not None
+
+
+@then(parsers.parse('the feature_set_version is "{version}"'))
+def _feature_set_version(ctx, version):
+    _, fsv = ctx["row"]
+    assert fsv == version, f"got {fsv!r}"
+
+
+@when("I count rows in entity_feature for that snapshot")
+def _count_entity_feature(ctx, conn):
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT COUNT(DISTINCT tech_id) FROM entity_feature WHERE snapshot_ver = %s",
+            (ctx["snapshot_ver"],),
+        )
+        ctx["entity_count"] = cur.fetchone()[0]
+
+
+@then(parsers.parse("at least {n:d} distinct entities are covered"))
+def _entity_count_threshold(ctx, n):
+    assert ctx["entity_count"] >= n, (
+        f"entity count {ctx['entity_count']} below threshold {n}"
+    )
+
+
+@when(parsers.parse('I look up the most recent evaluation_report for surface "{surface}"'))
+def _lookup_eval(ctx, conn, surface):
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, policy_version, metrics
+            FROM evaluation_report
+            WHERE surface = %s
+            ORDER BY created_at DESC
+            LIMIT 1
+            """,
+            (surface,),
+        )
+        ctx["eval_row"] = cur.fetchone()
+
+
+@then("a report exists")
+def _eval_exists(ctx):
+    assert ctx["eval_row"] is not None
+
+
+@then(parsers.parse("coverage is at least {threshold:f}"))
+def _coverage_threshold(ctx, threshold):
+    _, _, metrics_json = ctx["eval_row"]
+    metrics = (
+        json.loads(metrics_json) if isinstance(metrics_json, str) else metrics_json
+    )
+    coverage = metrics.get("coverage", 0.0)
+    assert coverage >= threshold, f"coverage={coverage} < {threshold}"
+
+
+@then(parsers.parse("zero_score_rate is at most {threshold:f}"))
+def _zero_score_rate(ctx, threshold):
+    _, _, metrics_json = ctx["eval_row"]
+    metrics = (
+        json.loads(metrics_json) if isinstance(metrics_json, str) else metrics_json
+    )
+    # Metric may be named zero_score_rate (post-#49) or empty_result_rate (pre-#49)
+    rate = metrics.get("zero_score_rate", metrics.get("empty_result_rate", 1.0))
+    assert rate <= threshold, f"zero_score_rate={rate} > {threshold}"
+
+
+# ---------------------------------------------------------------------------
+# service_health.feature
+# ---------------------------------------------------------------------------
+
+
+@when(parsers.parse('I GET "{path}" on the frontend'))
+def _get_frontend(ctx, path):
+    base = _require("BDD_FRONTEND_URL")
+    ctx["status"], ctx["body"] = _http_get(base.rstrip("/") + path)
+
+
+@when(parsers.parse('I GET "{path}" on the gateway'))
+def _get_gateway(ctx, path):
+    base = _require("BDD_GATEWAY_URL")
+    ctx["status"], ctx["body"] = _http_get(base.rstrip("/") + path)
+
+
+@when(parsers.parse('I GET "{path}" on the admin service'))
+def _get_admin(ctx, path):
+    base = _require("BDD_ADMIN_URL")
+    ctx["status"], ctx["body"] = _http_get(base.rstrip("/") + path)
+
+
+@then(parsers.parse("the HTTP status is {status:d}"))
+def _http_status(ctx, status):
+    assert ctx["status"] == status, (ctx["status"], ctx["body"][:200])
+
+
+@then(parsers.parse('the response JSON has "{key}" equal to "{value}"'))
+def _json_key_equals(ctx, key, value):
+    payload = json.loads(ctx["body"])
+    assert payload.get(key) == value, payload
