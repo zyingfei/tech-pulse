@@ -72,6 +72,8 @@ def normalize_entries(entries: list[dict]) -> list[dict]:
                 "description": (entry.get("description") or "").strip(),
                 "type": (entry.get("type") or "").strip(),
                 "aliases": "|".join(str(a).strip() for a in aliases if str(a).strip()),
+                "homepage_url": (entry.get("homepage_url") or "").strip(),
+                "repository_url": (entry.get("repository_url") or "").strip(),
             }
         )
     return rows
@@ -91,6 +93,8 @@ def main() -> int:
                 "description": pl.String,
                 "type": pl.String,
                 "aliases": pl.String,
+                "homepage_url": pl.String,
+                "repository_url": pl.String,
             }
         )
         OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)

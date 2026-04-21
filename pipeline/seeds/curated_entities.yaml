@@ -18,30 +18,40 @@
 #   description:     short description (optional)
 #   type:            category tag: infrastructure | spec | foundation | other
 #   aliases:         list of search aliases
+#   homepage_url:    project homepage URL (optional)
+#   repository_url:  source-code repo URL (optional)
 
 - canonical_name: open-container-initiative
   display_name: Open Container Initiative
   description: Open industry standards around container formats and runtimes (image, runtime, distribution).
   type: spec
   aliases: [OCI, OCI Runtime Spec, OCI Image Spec, OCI Distribution Spec]
+  homepage_url: https://opencontainers.org/
+  repository_url: https://github.com/opencontainers
 
 - canonical_name: cloud-native-computing-foundation
   display_name: Cloud Native Computing Foundation
   description: Linux Foundation project hosting Kubernetes and a range of cloud-native projects.
   type: foundation
   aliases: [CNCF]
+  homepage_url: https://www.cncf.io/
+  repository_url: https://github.com/cncf
 
 - canonical_name: webassembly
   display_name: WebAssembly
   description: Portable binary instruction format for a stack-based virtual machine.
   type: spec
   aliases: [Wasm, wasm, WASM]
+  homepage_url: https://webassembly.org/
+  repository_url: https://github.com/WebAssembly
 
 - canonical_name: opentelemetry
   display_name: OpenTelemetry
   description: CNCF observability framework — traces, metrics, logs across languages and platforms.
   type: infrastructure
   aliases: [OTel, OTLP]
+  homepage_url: https://opentelemetry.io/
+  repository_url: https://github.com/open-telemetry
 
 - canonical_name: service-mesh
   display_name: Service Mesh
@@ -53,61 +63,81 @@
   display_name: Istio
   description: Open-source service mesh providing traffic management, security, and observability on Kubernetes.
   type: infrastructure
-  aliases: [istio-service-mesh]
+  aliases: [istio-service-mesh, Istio Service Mesh]
+  homepage_url: https://istio.io/
+  repository_url: https://github.com/istio/istio
 
 - canonical_name: envoy-proxy
   display_name: Envoy Proxy
   description: High-performance C++ service proxy designed for cloud-native applications.
   type: infrastructure
   aliases: [Envoy, envoyproxy]
+  homepage_url: https://www.envoyproxy.io/
+  repository_url: https://github.com/envoyproxy/envoy
 
 - canonical_name: grpc
   display_name: gRPC
   description: High-performance RPC framework using Protocol Buffers and HTTP/2.
   type: spec
   aliases: [grpc-framework, grpc-protocol]
+  homepage_url: https://grpc.io/
+  repository_url: https://github.com/grpc/grpc
 
 - canonical_name: graphql
   display_name: GraphQL
   description: Query language and runtime for APIs.
   type: spec
   aliases: [graphql-spec, graph-ql]
+  homepage_url: https://graphql.org/
+  repository_url: https://github.com/graphql
 
 - canonical_name: openapi
   display_name: OpenAPI
   description: Specification for defining HTTP API contracts, formerly Swagger.
   type: spec
   aliases: [OpenAPI Spec, Swagger, OAS]
+  homepage_url: https://www.openapis.org/
+  repository_url: https://github.com/OAI/OpenAPI-Specification
 
 - canonical_name: prometheus-monitoring
   display_name: Prometheus
   description: Open-source systems monitoring and alerting toolkit; CNCF graduated project.
   type: monitoring
   aliases: [prom, prometheus.io]
+  homepage_url: https://prometheus.io/
+  repository_url: https://github.com/prometheus/prometheus
 
 - canonical_name: helm-package-manager
   display_name: Helm
   description: The package manager for Kubernetes.
   type: devops
-  aliases: [helm-charts]
+  aliases: [helm-charts, Helm Charts]
+  homepage_url: https://helm.sh/
+  repository_url: https://github.com/helm/helm
 
 - canonical_name: argocd
   display_name: Argo CD
   description: Declarative GitOps continuous delivery tool for Kubernetes.
   type: devops
-  aliases: [argo-cd, argocd]
+  aliases: [argo-cd, argocd, Argocd, ArgoCD, Argo]
+  homepage_url: https://argoproj.github.io/cd/
+  repository_url: https://github.com/argoproj/argo-cd
 
 - canonical_name: terraform-iac
   display_name: Terraform
   description: Infrastructure-as-code tool for provisioning cloud resources.
   type: devops
   aliases: [hashicorp-terraform]
+  homepage_url: https://www.terraform.io/
+  repository_url: https://github.com/hashicorp/terraform
 
 - canonical_name: opa
   display_name: Open Policy Agent
   description: General-purpose policy engine for cloud-native environments.
   type: infrastructure
   aliases: [Open Policy Agent, open-policy-agent]
+  homepage_url: https://www.openpolicyagent.org/
+  repository_url: https://github.com/open-policy-agent/opa
 
 # Core infrastructure / runtimes that Wikidata's P31/P279* closure misses
 # under the current CATEGORIES list but are essential to every search.
@@ -116,52 +146,70 @@
   display_name: Kubernetes
   description: Open-source container orchestration system for deployment, scaling, and management.
   type: infrastructure
-  aliases: [k8s, kube]
+  aliases: [k8s, kube, K8s]
+  homepage_url: https://kubernetes.io/
+  repository_url: https://github.com/kubernetes/kubernetes
 
 - canonical_name: docker
   display_name: Docker
   description: Platform for developing, shipping, and running applications in containers.
   type: infrastructure
   aliases: [docker-engine, Docker Engine]
+  homepage_url: https://www.docker.com/
+  repository_url: https://github.com/moby/moby
 
 - canonical_name: linux
   display_name: Linux
   description: Family of open-source Unix-like operating systems based on the Linux kernel.
   type: infrastructure
   aliases: [GNU/Linux, linux-kernel]
+  homepage_url: https://www.kernel.org/
+  repository_url: https://github.com/torvalds/linux
 
 - canonical_name: postgresql
   display_name: PostgreSQL
   description: Open-source relational database management system emphasizing extensibility and standards compliance.
   type: database
   aliases: [postgres, psql, pg]
+  homepage_url: https://www.postgresql.org/
+  repository_url: https://github.com/postgres/postgres
 
 - canonical_name: mysql
   display_name: MySQL
   description: Open-source relational database management system.
   type: database
   aliases: [mysql-db, MySQL Database]
+  homepage_url: https://www.mysql.com/
+  repository_url: https://github.com/mysql/mysql-server
 
 - canonical_name: redis
   display_name: Redis
   description: In-memory data structure store used as a database, cache, and message broker.
   type: database
   aliases: [redis-db, Redis Cache]
+  homepage_url: https://redis.io/
+  repository_url: https://github.com/redis/redis
 
 - canonical_name: containerd
   display_name: containerd
   description: Industry-standard container runtime used by Docker and Kubernetes.
   type: infrastructure
   aliases: [containerd-runtime]
+  homepage_url: https://containerd.io/
+  repository_url: https://github.com/containerd/containerd
 
 - canonical_name: nginx
   display_name: Nginx
   description: High-performance HTTP server, reverse proxy, and load balancer.
   type: infrastructure
   aliases: [nginx-web-server, NGINX]
+  homepage_url: https://nginx.org/
+  repository_url: https://github.com/nginx/nginx
 
 - canonical_name: apache-http-server
   display_name: Apache HTTP Server
   description: Open-source cross-platform web server.
   type: infrastructure
   aliases: [Apache, httpd, apache-httpd]
+  homepage_url: https://httpd.apache.org/
+  repository_url: https://github.com/apache/httpd

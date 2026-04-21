@@ -4,13 +4,13 @@ import com.netflix.graphql.dgs.DgsComponent;
 import com.netflix.graphql.dgs.DgsData;
 import com.netflix.graphql.dgs.InputArgument;
 import com.techpulse.gateway.generated.DgsConstants;
+import com.techpulse.gateway.generated.types.GraphSummary;
 import com.techpulse.gateway.generated.types.SchemaVersion;
 import com.techpulse.gateway.generated.types.Technology;
 import com.techpulse.gateway.generated.types.TrendSummary;
 import com.techpulse.gateway.generated.types.TrendingNowResult;
 import com.techpulse.gateway.generated.types.TrendingTech;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
-import com.techpulse.gateway.generated.types.GraphSummary;
 import com.techpulse.proto.catalog.CatalogServiceGrpc;
 import com.techpulse.proto.catalog.Entity;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
@@ -201,7 +201,8 @@ public class TrendingNowDatafetcher {
                         graphById.put(s.getEntityId(), s);
                     }
                 } catch (Exception ignore) {
-                    // Graph service unavailable — leave graphSummary null rather than break trending.
+                    // Graph service unavailable — leave graphSummary null rather than break
+                    // trending.
                 }
             }
         }
@@ -281,6 +282,8 @@ public class TrendingNowDatafetcher {
                         : entity.getMaturityRef().getKey());
         tech.setQualityScore((double) entity.getQualityScore());
         tech.setDescription(entity.getDescription());
+        tech.setHomepageUrl(entity.getHomepageUrl());
+        tech.setRepositoryUrl(entity.getRepositoryUrl());
         return tech;
     }
 

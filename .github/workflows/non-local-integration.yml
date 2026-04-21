@@ -160,7 +160,22 @@ jobs:
           echo "[restart] all deployments patched — waiting for rollouts"
           for dep in $SERVICES; do
             echo "[wait] deployment/${dep}"
-            kubectl -n techpulse rollout status deployment/${dep} --timeout=300s
+            if ! kubectl -n techpulse rollout status deployment/${dep} --timeout=300s; then
+              echo "::group::diagnostic: deployment/${dep} failed to roll out"
+              echo "--- describe deployment ---"
+              kubectl -n techpulse describe deployment/${dep} | tail -40 || true
+              echo "--- pod list ---"
+              kubectl -n techpulse get pods -l app.kubernetes.io/component=${dep} -o wide || true
+              echo "--- pod logs (all new pods, last 150 lines) ---"
+              for pod in $(kubectl -n techpulse get pods -l app.kubernetes.io/component=${dep} -o name); do
+                echo "### ${pod}"
+                kubectl -n techpulse logs "${pod}" --tail=150 || true
+                echo "### ${pod} (previous, if crashed)"
+                kubectl -n techpulse logs "${pod}" --previous --tail=150 2>/dev/null || true
+              done
+              echo "::endgroup::"
+              exit 1
+            fi
           done
 
       # Inject HF token on every deploy so CLI pipeline triggers always work.

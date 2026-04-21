@@ -89,7 +89,8 @@ public class GetTrendSeriesDatafetcher {
         return result;
     }
 
-    // DateTimeScalar returns Instant; fall back to OffsetDateTime (extended scalars) or String (tests).
+    // DateTimeScalar returns Instant; fall back to OffsetDateTime (extended scalars) or String
+    // (tests).
     private static Instant toInstant(Object value) {
         if (value instanceof Instant instant) return instant;
         if (value instanceof OffsetDateTime odt) return odt.toInstant();

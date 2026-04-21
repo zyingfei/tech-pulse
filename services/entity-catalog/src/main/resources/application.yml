@@ -15,6 +15,12 @@ spring:
   flyway:
     enabled: true
     baseline-on-migrate: true
+    # Default is true — catches accidental checksum drift in future migrations.
+    # Set FLYWAY_VALIDATE_ON_MIGRATE=false only on environments with stale
+    # history that need one-time reconciliation (alpha post-rebase: V10 was
+    # renamed to V11 and the V12 backfill covers the schema gap). Remove the
+    # alpha override once its history is repaired (tracked in beads).
+    validate-on-migrate: ${FLYWAY_VALIDATE_ON_MIGRATE:true}
     user: ${POSTGRES_FLYWAY_USER:postgres}
     password: ${POSTGRES_FLYWAY_PASSWORD:}
 

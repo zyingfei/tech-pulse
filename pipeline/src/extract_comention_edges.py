@@ -43,6 +43,32 @@ CASE_SENSITIVE_NAMES = {
 _WORD_RE = re.compile(r"^\w+$")
 
 
+def _name_variants(name: str) -> set[str]:
+    """Punctuation-tolerant variants so "Argo CD" / "argo-cd" / "argocd" unify.
+
+    Mirrors extract_cooccurrence_edges._name_variants; kept local to avoid
+    a cross-module import inside the pipeline Prefect task sandbox.
+    """
+    if not name:
+        return set()
+    lower = name.strip().lower()
+    out = {lower}
+    if "-" in lower:
+        out.add(lower.replace("-", " "))
+    if "_" in lower:
+        out.add(lower.replace("_", " "))
+    stripped_spaces = "".join(lower.split())
+    if stripped_spaces != lower:
+        out.add(stripped_spaces)
+    no_punct = "".join(c for c in lower if c.isalnum() or c == " ")
+    if no_punct != lower:
+        out.add(no_punct)
+    no_space_no_punct = "".join(c for c in lower if c.isalnum())
+    if no_space_no_punct:
+        out.add(no_space_no_punct)
+    return {v for v in out if v}
+
+
 def _build_lookup(snapshot_path: Path):
     """Partition entity names into three lookup structures.
 
@@ -51,6 +77,12 @@ def _build_lookup(snapshot_path: Path):
         cs_word_df:    DataFrame(token, entity_id)
         phrase_pat:    str | None
         phrase_eid_df: DataFrame(name_lower, entity_id)
+
+    Variant expansion: each entity contributes multiple lookup keys
+    derived from canonical_name + display_name + aliases via
+    _name_variants (hyphen-removed, space-removed, etc.).  Without this,
+    curated entries like argo-cd / argocd never match the "Argo CD" that
+    HN titles typically use.
     """
     df = pl.read_parquet(snapshot_path)
     name_to_eid: dict[str, str] = {}
@@ -61,15 +93,26 @@ def _build_lookup(snapshot_path: Path):
         # typically appear across multiple ingestion sources (Wikidata, deps.dev,
         # GitHub, HN) while low-quality entities (common English words that happen
         # to be npm package names, obscure stubs) usually appear in only one.
-        if (row.get("source_count") or 0) < MIN_SOURCE_COUNT:
+        #
+        # Curated entries (source="curated") are always included regardless of
+        # source_count, because they represent human-maintained essentials that
+        # may not appear in other sources by name but are known to be real.
+        sources = row.get("sources") or []
+        is_curated = "curated" in sources
+        if not is_curated and (row.get("source_count") or 0) < MIN_SOURCE_COUNT:
             continue
         eid = row["entity_id"]
-        for name in [row.get("display_name", ""), row.get("canonical_name", "")]:
-            if name and len(name) >= MIN_NAME_LENGTH:
-                name_to_eid.setdefault(name.lower(), eid)
+        bases: list[str] = []
+        for name in (row.get("display_name", ""), row.get("canonical_name", "")):
+            if name:
+                bases.append(name)
         for alias in (row.get("aliases") or []):
-            if alias and len(alias) >= MIN_NAME_LENGTH:
-                name_to_eid.setdefault(alias.lower(), eid)
+            if alias:
+                bases.append(alias)
+        for base in bases:
+            for variant in _name_variants(base):
+                if len(variant) >= MIN_NAME_LENGTH:
+                    name_to_eid.setdefault(variant, eid)
 
     cs_words: dict[str, str] = {}
     ci_words: dict[str, str] = {}

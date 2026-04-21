@@ -99,7 +99,8 @@ class GetTrendSeriesDatafetcherTest {
                                     @Override
                                     public void getTrendSeries(
                                             GetTrendSeriesRequest request,
-                                            StreamObserver<GetTrendSeriesResponse> responseObserver) {
+                                            StreamObserver<GetTrendSeriesResponse>
+                                                    responseObserver) {
                                         captured.set(request);
                                         responseObserver.onNext(
                                                 GetTrendSeriesResponse.newBuilder().build());

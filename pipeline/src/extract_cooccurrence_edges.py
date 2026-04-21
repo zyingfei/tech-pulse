@@ -35,17 +35,53 @@ TECH_COLUMNS = [
 MIN_COOCCURRENCE = 3
 
 
+def _name_variants(name: str) -> set[str]:
+    """Return all lookup keys that should map to this name.
+
+    Extends the raw lowercased form with punctuation-tolerant variants so
+    that "Argo CD" (with space), "argo-cd", and "ArgoCD" all match the
+    same entity.  Without these variants curated entries with hyphenated
+    canonical names never match HN / survey free-text.
+    """
+    if not name:
+        return set()
+    lower = name.strip().lower()
+    out = {lower}
+    # Replace hyphens with spaces → "argo-cd" → "argo cd"
+    if "-" in lower:
+        out.add(lower.replace("-", " "))
+    # Replace underscores
+    if "_" in lower:
+        out.add(lower.replace("_", " "))
+    # Collapse internal whitespace and also emit the whitespace-stripped form
+    stripped_spaces = "".join(lower.split())
+    if stripped_spaces != lower:
+        out.add(stripped_spaces)
+    # Also strip hyphens entirely for prose text (e.g. "Argo CD" → "argocd")
+    no_punct = "".join(c for c in lower if c.isalnum() or c == " ")
+    if no_punct != lower:
+        out.add(no_punct)
+    no_space_no_punct = "".join(c for c in lower if c.isalnum())
+    if no_space_no_punct:
+        out.add(no_space_no_punct)
+    return {v for v in out if v}
+
+
 def _build_entity_lookup(snapshot_path: Path) -> dict[str, str]:
-    """Build a lowercase name → entity_id lookup from entity snapshot."""
+    """Build a punctuation-tolerant name → entity_id lookup from entity snapshot.
+
+    Each entity contributes multiple variants (lowercased display, canonical,
+    aliases, plus hyphen-stripped and space-stripped equivalents).  When two
+    entities claim the same variant the earlier-scanned one wins; this is
+    OK because entity_snapshot is ordered by popularity via resolve_entities.
+    """
     lookup: dict[str, str] = {}
     df = pl.read_parquet(snapshot_path)
     for row in df.iter_rows(named=True):
         eid = row["entity_id"]
-        lookup[row["canonical_name"].lower()] = eid
-        lookup[row["display_name"].lower()] = eid
-        aliases = row.get("aliases") or []
-        for alias in aliases:
-            lookup[alias.lower()] = eid
+        for base in (row["canonical_name"], row["display_name"], *(row.get("aliases") or [])):
+            for variant in _name_variants(base):
+                lookup.setdefault(variant, eid)
     return lookup
 
 
@@ -100,48 +136,53 @@ def main() -> int:
         if i % 10000 == 0 and i > 0:
             print(f"  [{i}/{n_respondents}] processed...")
 
-        # Collect all technologies this respondent uses
-        techs: set[str] = set()
+        # Collect all technology *entity_ids* this respondent uses.  Generate
+        # variants per survey value so "Argo CD" (space) matches the
+        # "argocd" / "argo-cd" aliased entity.
+        eids: set[str] = set()
         for col in available_cols:
             val = row.get(col)
-            if val and isinstance(val, str):
-                for tech in val.split(";"):
-                    tech = tech.strip()
-                    if tech:
-                        techs.add(tech.lower())
+            if not (val and isinstance(val, str)):
+                continue
+            for tech in val.split(";"):
+                tech = tech.strip()
+                if not tech:
+                    continue
+                for variant in _name_variants(tech):
+                    eid = lookup.get(variant)
+                    if eid:
+                        eids.add(eid)
+                        break  # one variant is enough per raw value
 
         # Count all pairs (sorted to avoid duplicates)
-        for a, b in combinations(sorted(techs), 2):
+        for a, b in combinations(sorted(eids), 2):
             pair_counts[(a, b)] += 1
 
     print(f"[cooc] {len(pair_counts)} unique technology pairs found")
 
-    # Filter by minimum count and resolve to entity IDs
+    # Pairs are already entity-id keyed; filter and emit edges.
     max_count = max(pair_counts.values()) if pair_counts else 1
     edges: list[dict] = []
 
-    for (a, b), count in pair_counts.items():
-        if count < MIN_COOCCURRENCE:
+    for (eid_a, eid_b), count in pair_counts.items():
+        if count < MIN_COOCCURRENCE or eid_a == eid_b:
             continue
-        eid_a = lookup.get(a)
-        eid_b = lookup.get(b)
-        if eid_a and eid_b and eid_a != eid_b:
-            weight = count / max_count  # Normalize to [0, 1]
-            # Emit both directions for undirected relationship
-            edges.append({
-                "from_entity_id": eid_a,
-                "to_entity_id": eid_b,
-                "relation_type": "used_with",
-                "weight": round(weight, 4),
-                "source": "so_survey",
-            })
-            edges.append({
-                "from_entity_id": eid_b,
-                "to_entity_id": eid_a,
-                "relation_type": "used_with",
-                "weight": round(weight, 4),
-                "source": "so_survey",
-            })
+        weight = count / max_count  # Normalize to [0, 1]
+        # Emit both directions for undirected relationship
+        edges.append({
+            "from_entity_id": eid_a,
+            "to_entity_id": eid_b,
+            "relation_type": "used_with",
+            "weight": round(weight, 4),
+            "source": "so_survey",
+        })
+        edges.append({
+            "from_entity_id": eid_b,
+            "to_entity_id": eid_a,
+            "relation_type": "used_with",
+            "weight": round(weight, 4),
+            "source": "so_survey",
+        })
 
     if not edges:
         print("[cooc] no co-occurrence edges found after filtering")

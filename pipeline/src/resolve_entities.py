@@ -443,6 +443,8 @@ def build_record(
     entity_type: str | None = None,
     first_seen: date | None = None,
     popularity_score: float = 0.0,
+    homepage_url: str | None = None,
+    repository_url: str | None = None,
 ) -> dict[str, object] | None:
     """Normalize one source row into the common record schema."""
     raw_name = clean_label(raw_name)
@@ -494,6 +496,8 @@ def build_record(
         "first_seen": first_seen,
         "popularity_score": float(popularity_score),
         "source_priority": source_rank(source),
+        "homepage_url": (homepage_url or "").strip(),
+        "repository_url": (repository_url or "").strip(),
     }
 
 
@@ -522,6 +526,8 @@ def normalize_curated(frame: pl.DataFrame) -> tuple[list[dict[str, object]], int
             description=row.get("description"),
             entity_type=row.get("type"),
             popularity_score=100.0,
+            homepage_url=row.get("homepage_url"),
+            repository_url=row.get("repository_url"),
         )
         if record is None:
             skipped += 1
@@ -545,6 +551,8 @@ def normalize_wikidata(frame: pl.DataFrame) -> tuple[list[dict[str, object]], in
             description=row.get("description"),
             entity_type=row.get("type"),
             popularity_score=1.0,
+            homepage_url=row.get("homepage_url"),
+            repository_url=row.get("repository_url"),
         )
         if record is None:
             skipped += 1
@@ -837,6 +845,17 @@ def build_cluster_payloads(
         description = choose_cluster_description(cluster_records)
         first_seen = choose_cluster_first_seen(cluster_records)
         popularity_score = sum(float(record.get("popularity_score") or 0.0) for record in cluster_records)
+        # URLs: prefer curated source, then wikidata, then any non-empty value.
+        # Preference follows SOURCE_PRIORITY ordering (curated=0, wikidata=1, ...).
+        homepage_url = ""
+        repository_url = ""
+        for record in sorted(cluster_records, key=lambda r: int(r.get("source_priority") or 999)):
+            if not homepage_url and record.get("homepage_url"):
+                homepage_url = str(record["homepage_url"])
+            if not repository_url and record.get("repository_url"):
+                repository_url = str(record["repository_url"])
+            if homepage_url and repository_url:
+                break
         entity_id = stable_entity_id(snapshot_version, source_records, canonical_name)
         match_support_count = sum(
             1
@@ -871,6 +890,8 @@ def build_cluster_payloads(
                 "match_support_count": match_support_count,
                 "resolution_score": merged_score,
                 "popularity_score": popularity_score,
+                "homepage_url": homepage_url,
+                "repository_url": repository_url,
             }
         )
 
