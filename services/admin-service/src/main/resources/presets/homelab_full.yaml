@@ -18,7 +18,12 @@ sources:
     maxEvents: 200000
   github_hf:
     enabled: true
-    maxRows: 1000000
+    # Matches prefect_pipeline.CORPUS_PROFILES.homelab_full.PIPELINE_GITHUB_MAX_ROWS.
+    # The two sources must stay in sync: admin-service preset is what CI uses
+    # (via PIPELINE_RUN_SPEC_JSON); the Python CORPUS_PROFILES is fallback for
+    # manual CLI invocations without a spec.  A drift between them caused a
+    # silent 2M → 1M GitHub cap on homelab_full CI runs.
+    maxRows: 2000000
   hn_hf:
     enabled: true
     maxRows: 1000000

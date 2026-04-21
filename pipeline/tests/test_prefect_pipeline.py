@@ -42,6 +42,49 @@ def clean_env(monkeypatch):
     yield
 
 
+class TestCorpusProfileParity:
+    """The python CORPUS_PROFILES dict and the admin-service preset YAML
+    files must carry identical source-limit values.  A drift (python says
+    2M GitHub rows, YAML says 1M) silently caps homelab_full CI runs at the
+    YAML value because admin-service ships PIPELINE_RUN_SPEC_JSON which
+    wins over the python-default fallback.
+
+    This test parses both files and asserts they match for every source
+    limit the pipeline respects.
+    """
+
+    def _load_yaml(self, name: str) -> dict:
+        import yaml
+        repo_root = Path(__file__).resolve().parents[2]
+        path = (
+            repo_root
+            / "services"
+            / "admin-service"
+            / "src"
+            / "main"
+            / "resources"
+            / "presets"
+            / f"{name}.yaml"
+        )
+        with open(path) as f:
+            return yaml.safe_load(f)
+
+    def _assert_parity(self, profile_name: str):
+        yaml_spec = self._load_yaml(profile_name)["sources"]
+        py_env = pp.CORPUS_PROFILES[profile_name]
+
+        assert int(py_env["PIPELINE_WIKIDATA_LIMIT"]) == yaml_spec["wikidata"]["maxRows"]
+        assert int(py_env["PIPELINE_GH_ARCHIVE_MAX_EVENTS"]) == yaml_spec["gh_archive"]["maxEvents"]
+        assert int(py_env["PIPELINE_GITHUB_MAX_ROWS"]) == yaml_spec["github_hf"]["maxRows"]
+        assert int(py_env["PIPELINE_HN_MAX_ROWS"]) == yaml_spec["hn_hf"]["maxRows"]
+
+    def test_homelab_small_parity(self):
+        self._assert_parity("homelab_small")
+
+    def test_homelab_full_parity(self):
+        self._assert_parity("homelab_full")
+
+
 class TestResolveActiveStages:
     def test_empty_returns_all(self, clean_env):
         assert pp._resolve_active_stages() == set(pp.KNOWN_STAGES)
