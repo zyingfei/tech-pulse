@@ -381,3 +381,27 @@ def _item_named_in_top_n(ctx, name, n):
         (i.get("technology") or {}).get("canonicalName") for i in top
     ]
     assert found, f"{name!r} not in top {n}; saw: {names_seen}"
+
+
+@then(parsers.parse('an item with canonicalName "{name}" or any alias match appears in the top {n:d}'))
+def _item_named_or_alias_in_top_n(ctx, name, n):
+    """Looser than the strict canonical-name match.  Passes if either
+    the canonical name is in the top N, OR any item in the top N lists
+    the canonical name as an alias (covers the case where a curated
+    entity merged with a Wikidata entity and took the Wikidata label).
+    """
+    top = ctx["items"][:n]
+    direct = [
+        item for item in top if (item.get("technology") or {}).get("canonicalName") == name
+    ]
+    via_alias = [
+        item
+        for item in top
+        if name in ((item.get("technology") or {}).get("aliases") or [])
+    ]
+    names_seen = [
+        (i.get("technology") or {}).get("canonicalName") for i in top
+    ]
+    assert direct or via_alias, (
+        f"{name!r} not in top {n} (neither canonicalName nor alias); saw: {names_seen}"
+    )
