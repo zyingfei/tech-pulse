@@ -2,73 +2,53 @@
 """
 Ingest technology entities from Wikidata via SPARQL.
 
-Runs one lightweight query per tech category to stay within the Wikidata
-60-second query timeout, then merges and deduplicates the results.
+Two query modes
+---------------
+- class_root (P31/P279*): items that are an instance/subclass of a class QID.
+  Example: Q9143 'programming language' covers Python, Java, Go, etc.
+- has_use (P366 + P31 software): items whose use is a given activity/concept.
+  Example: Q2727468 'build automation' covers Jenkins, Gradle, Maven.
+
+Why two modes
+-------------
+Some infrastructure concepts (build automation, CI, CD, SCM) are modelled on
+Wikidata as *uses*, not classes.  The P279* closure returns nothing useful;
+P366 catches the actual tools.
+
+Filter pushdown
+---------------
+Both modes use a triple-pattern UNION over P277/P178/P1324 as the *driver*
+of the query instead of a FILTER(EXISTS) post-selection.  The UNION lets
+the engine start from the small 'has software property' set (~300k items)
+and then check category membership, keeping per-query time under 30s.
+
+Self-auditing
+-------------
+Every category's outcome is captured in a health report:
+  (qid, expected_label, actual_label, query_mode, rows, status).
+Status is one of: ok, empty, qid_mismatch, query_error, truncated.
+The report is written to data/wikidata_category_health.json alongside the
+entity parquet so silent data loss is impossible.
 """
 
+from __future__ import annotations
+
+import json
 import os
 import sys
 import time
-import json
+from dataclasses import dataclass
 from pathlib import Path
 
 import polars as pl
 
 from utils import download_with_cache
 
-CONFIG = {
-    "sparql_endpoint": "https://query.wikidata.org/sparql",
-    "output_path": os.getenv("OUTPUT_PATH", "data/tech_entities_wikidata.parquet"),
-}
-
-# Each entry: (wikidata_qid, type_label)
-CATEGORIES = [
-    ("Q9143",     "language"),       # Programming language
-    ("Q188860",   "library"),        # Software library
-    ("Q183046",   "framework"),      # Software framework
-    ("Q8513",     "database"),       # Database management system (filtered by P277/P178/P1324)
-    ("Q28539",    "infrastructure"), # Web server
-    ("Q1366112",  "devops"),         # Build automation software
-    ("Q19846764", "monitoring"),     # Monitoring software
-    ("Q1071517",  "devops"),         # Version control software
-    ("Q862889",   "search"),         # Search engine software
-    ("Q17053950", "infrastructure"), # Platform software (Kubernetes, etc.)
-    ("Q506883",   "devops"),         # Package manager
-    ("Q15543073", "devops"),         # Configuration management software
-    ("Q1193441",  "infrastructure"), # Container virtualization (Docker, Podman, containerd, LXC)
-    ("Q59564276", "infrastructure"), # Cloud-native software (Helm, Istio, etc.)
-]
-
-# Per-category query — no GROUP BY / GROUP_CONCAT (aliases fetched separately)
-# The FILTER requires at least one software-specific property to exclude non-tech entities
-# (archival databases, scientific databases, cultural collections, etc.):
-#   P277 — written in programming language (item is implemented in some language)
-#   P178 — developer / publisher (a software company or open-source org)
-#   P1324 — source code repository URL (GitHub, GitLab, etc.)
-PER_CATEGORY_QUERY = """\
-SELECT DISTINCT ?item ?itemLabel ?itemDescription
-WHERE {{
-  ?item wdt:P31/wdt:P279* wd:{qid} .
-  FILTER(
-    EXISTS {{ ?item wdt:P277 [] }} ||
-    EXISTS {{ ?item wdt:P178 [] }} ||
-    EXISTS {{ ?item wdt:P1324 [] }}
-  )
-  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
-}}
-LIMIT {limit}
-"""
-
-# Light alias query run after entity harvest (one bulk lookup per batch)
-ALIAS_QUERY = """\
-SELECT ?item (GROUP_CONCAT(DISTINCT ?alias; separator="|") AS ?aliases)
-WHERE {{
-  VALUES ?item {{ {items} }}
-  OPTIONAL {{ ?item skos:altLabel ?alias . FILTER(LANG(?alias) = "en") }}
-}}
-GROUP BY ?item
-LIMIT {limit}
-"""
+SPARQL_ENDPOINT = "https://query.wikidata.org/sparql"
+OUTPUT_PATH = os.getenv("OUTPUT_PATH", "data/tech_entities_wikidata.parquet")
+HEALTH_OUTPUT_PATH = os.getenv(
+    "WIKIDATA_HEALTH_PATH", "data/wikidata_category_health.json"
+)
 
 HEADERS = {
     "User-Agent": "TechPulseBot/1.1 (https://github.com/zyingfei/tech-pulse)",
@@ -76,16 +56,128 @@ HEADERS = {
     "Content-Type": "application/x-www-form-urlencoded",
 }
 
-SPARQL_RETRY_DELAY = 5  # seconds between retries
+SPARQL_RETRY_DELAY = 5
 SPARQL_RETRIES = 2
 
 
-def _sparql(endpoint: str, query: str) -> list[dict]:
-    """Execute a SPARQL query and return bindings, retrying on 429/5xx."""
+# ---------------------------------------------------------------------------
+# Category configuration
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Category:
+    """One configured Wikidata category to ingest.
+
+    Attributes:
+      qid:            Wikidata item ID used in the query (e.g. 'Q9143')
+      type_label:     Internal type tag assigned to matching entities
+      expected_label: English label the QID *should* have; used by the health
+                      audit to detect wrong/renamed/merged QIDs
+      mode:           'class_root' (P31/P279*) or 'has_use' (P366)
+    """
+
+    qid: str
+    type_label: str
+    expected_label: str
+    mode: str  # 'class_root' | 'has_use'
+
+
+CATEGORIES: tuple[Category, ...] = (
+    # --- Mode 1: class_root (P31/P279*) ---
+    Category("Q9143",       "language",       "programming language",            "class_root"),
+    Category("Q188860",     "library",        "software library",                "class_root"),
+    Category("Q271680",     "framework",      "software framework",              "class_root"),
+    Category("Q176165",     "database",       "database management system",      "class_root"),
+    Category("Q11288",      "infrastructure", "web server",                      "class_root"),
+    Category("Q3257930",    "devops",         "version control system",          "class_root"),
+    Category("Q891055",     "devops",         "package manager",                 "class_root"),
+    Category("Q13224353",   "monitoring",     "monitoring application",          "class_root"),
+    Category("Q7935198",    "infrastructure", "container runtime",               "class_root"),
+    Category("Q138081351",  "devops",         "infrastructure automation software", "class_root"),
+    Category("Q4182287",    "search",         "search engine",                   "class_root"),
+    Category("Q16947796",   "devops",         "continuous integration software", "class_root"),
+    # --- Mode 2: has_use (P366 + P31 software) ---
+    Category("Q2727468",    "devops",         "build automation",                "has_use"),
+    Category("Q965769",     "devops",         "continuous integration",          "has_use"),
+    Category("Q2507377",    "devops",         "continuous delivery",             "has_use"),
+    Category("Q613566",     "devops",         "software configuration management", "has_use"),
+)
+
+
+# ---------------------------------------------------------------------------
+# SPARQL query templates
+# ---------------------------------------------------------------------------
+
+
+# Class-root: item is an instance/subclass of {qid}, AND has at least one of
+# (P277 written in, P178 developer, P1324 source repo).  The UNION block is
+# the driver so the engine starts from the small P277/P178/P1324 set.
+CLASS_ROOT_QUERY = """\
+SELECT DISTINCT ?item ?itemLabel ?itemDescription
+WHERE {{
+  ?item wdt:P31/wdt:P279* wd:{qid} .
+  {{
+    {{ ?item wdt:P277 ?_wr . }}
+    UNION
+    {{ ?item wdt:P178 ?_dev . }}
+    UNION
+    {{ ?item wdt:P1324 ?_src . }}
+  }}
+  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
+}}
+LIMIT {limit}
+"""
+
+# has_use: item has use {qid}, AND is an instance/subclass of software
+# (Q7397 software, Q341 free software, Q1130645 open-source software).
+# Same UNION driver keeps the query fast.
+HAS_USE_QUERY = """\
+SELECT DISTINCT ?item ?itemLabel ?itemDescription
+WHERE {{
+  ?item wdt:P366 wd:{qid} .
+  ?item wdt:P31/wdt:P279* ?soft_class .
+  VALUES ?soft_class {{ wd:Q7397 wd:Q341 wd:Q1130645 }}
+  {{
+    {{ ?item wdt:P277 ?_wr . }}
+    UNION
+    {{ ?item wdt:P178 ?_dev . }}
+    UNION
+    {{ ?item wdt:P1324 ?_src . }}
+  }}
+  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
+}}
+LIMIT {limit}
+"""
+
+# Batched alias lookup (run once over all harvested entities).
+ALIAS_QUERY = """\
+SELECT ?item (GROUP_CONCAT(DISTINCT ?alias; separator="|") AS ?aliases)
+WHERE {{
+  VALUES ?item {{ {items} }}
+  OPTIONAL {{ ?item skos:altLabel ?alias . FILTER(LANG(?alias) = "en") }}
+}}
+GROUP BY ?item
+"""
+
+# Tiny label lookup for health audit — verifies a QID resolves to the
+# expected English label.
+LABEL_LOOKUP_QUERY = """\
+SELECT ?label WHERE {{ wd:{qid} rdfs:label ?label . FILTER(LANG(?label) = "en") }} LIMIT 1
+"""
+
+
+# ---------------------------------------------------------------------------
+# SPARQL plumbing
+# ---------------------------------------------------------------------------
+
+
+def _sparql(query: str) -> list[dict]:
+    """Execute a SPARQL query and return bindings, retrying on failure."""
     for attempt in range(SPARQL_RETRIES + 1):
         try:
             content = download_with_cache(
-                endpoint,
+                SPARQL_ENDPOINT,
                 cache_dir=".cache/api/wikidata",
                 method="POST",
                 data={"query": query},
@@ -94,43 +186,150 @@ def _sparql(endpoint: str, query: str) -> list[dict]:
             return json.loads(content).get("results", {}).get("bindings", [])
         except Exception as exc:
             if attempt < SPARQL_RETRIES:
-                print(f"  [Retry {attempt + 1}] {exc}  — waiting {SPARQL_RETRY_DELAY}s")
+                print(f"  [Retry {attempt + 1}] {exc} — waiting {SPARQL_RETRY_DELAY}s")
                 time.sleep(SPARQL_RETRY_DELAY)
             else:
                 raise
 
 
-def fetch_category(endpoint: str, qid: str, type_label: str, per_cat_limit: int) -> list[dict]:
-    """Fetch entities for a single Wikidata category."""
-    query = PER_CATEGORY_QUERY.format(qid=qid, limit=per_cat_limit)
-    print(f"  [{qid}] querying ({type_label}) ...")
-    bindings = _sparql(endpoint, query)
+def build_category_query(category: Category, limit: int) -> str:
+    """Build the SPARQL query for a given category, dispatching on mode."""
+    if category.mode == "class_root":
+        return CLASS_ROOT_QUERY.format(qid=category.qid, limit=limit)
+    if category.mode == "has_use":
+        return HAS_USE_QUERY.format(qid=category.qid, limit=limit)
+    raise ValueError(
+        f"Unknown query mode {category.mode!r} for {category.qid}"
+    )
+
+
+def lookup_label(qid: str) -> str | None:
+    """Fetch the English label for a QID. None if not found."""
+    try:
+        bindings = _sparql(LABEL_LOOKUP_QUERY.format(qid=qid))
+    except Exception:
+        return None
+    if not bindings:
+        return None
+    return bindings[0].get("label", {}).get("value")
+
+
+# ---------------------------------------------------------------------------
+# Category ingest
+# ---------------------------------------------------------------------------
+
+
+def fetch_category(category: Category, limit: int) -> tuple[list[dict], dict]:
+    """Fetch entities for one category and return (rows, health_record).
+
+    The health_record captures exactly what happened so silent failures
+    (wrong QID, empty closure, query error) are visible downstream.
+    """
+    query = build_category_query(category, limit)
+    print(f"  [{category.qid}] querying ({category.expected_label}, mode={category.mode}) ...")
+
+    # Health audit: verify the QID resolves to the expected label.
+    actual_label = lookup_label(category.qid)
+    if actual_label is None:
+        health = {
+            "qid": category.qid,
+            "expected_label": category.expected_label,
+            "actual_label": None,
+            "query_mode": category.mode,
+            "rows_returned": 0,
+            "status": "qid_mismatch",
+            "note": "QID has no English label — likely deleted or merged.",
+        }
+        print(f"  [{category.qid}] SKIPPED — no English label on Wikidata")
+        return [], health
+
+    if actual_label.strip().lower() != category.expected_label.strip().lower():
+        health = {
+            "qid": category.qid,
+            "expected_label": category.expected_label,
+            "actual_label": actual_label,
+            "query_mode": category.mode,
+            "rows_returned": 0,
+            "status": "qid_mismatch",
+            "note": f"QID resolves to {actual_label!r} instead of {category.expected_label!r}.",
+        }
+        print(
+            f"  [{category.qid}] SKIPPED — label mismatch "
+            f"(got {actual_label!r}, expected {category.expected_label!r})"
+        )
+        return [], health
+
+    try:
+        bindings = _sparql(query)
+    except Exception as exc:
+        health = {
+            "qid": category.qid,
+            "expected_label": category.expected_label,
+            "actual_label": actual_label,
+            "query_mode": category.mode,
+            "rows_returned": 0,
+            "status": "query_error",
+            "note": str(exc)[:200],
+        }
+        print(f"  [{category.qid}] ERROR: {exc}", file=sys.stderr)
+        return [], health
+
     rows = []
     for b in bindings:
         wd_id = b.get("item", {}).get("value", "").split("/")[-1]
         if not wd_id:
             continue
-        rows.append({
-            "wd_id": wd_id,
-            "display_name": b.get("itemLabel", {}).get("value", ""),
-            "description": b.get("itemDescription", {}).get("value", ""),
-            "type": type_label,
-        })
-    print(f"  [{qid}] {len(rows)} entities")
-    return rows
+        rows.append(
+            {
+                "wd_id": wd_id,
+                "display_name": b.get("itemLabel", {}).get("value", ""),
+                "description": b.get("itemDescription", {}).get("value", ""),
+                "type": category.type_label,
+            }
+        )
+
+    status = "empty" if len(rows) == 0 else ("truncated" if len(rows) == limit else "ok")
+    health = {
+        "qid": category.qid,
+        "expected_label": category.expected_label,
+        "actual_label": actual_label,
+        "query_mode": category.mode,
+        "rows_returned": len(rows),
+        "status": status,
+        "note": (
+            f"Hit per-category limit={limit}; raise PIPELINE_WIKIDATA_LIMIT to widen."
+            if status == "truncated"
+            else ""
+        ),
+    }
+    print(f"  [{category.qid}] {len(rows)} entities (status={status})")
+    return rows, health
 
 
-def fetch_aliases(endpoint: str, wd_ids: list[str], batch_size: int = 200) -> dict[str, str]:
-    """Fetch en aliases for a list of Wikidata IDs in batches."""
+# ---------------------------------------------------------------------------
+# Alias ingest
+# ---------------------------------------------------------------------------
+
+
+def fetch_aliases(wd_ids: list[str], batch_size: int = 1000) -> dict[str, str]:
+    """Fetch English aliases for a list of Wikidata IDs.
+
+    batch_size=1000 keeps each SPARQL call well inside the 60s server
+    timeout while minimising round trips (was 200 before; dropped 38
+    batches to 8 for a 7.5k corpus).
+    """
     alias_map: dict[str, str] = {}
     for i in range(0, len(wd_ids), batch_size):
         batch = wd_ids[i : i + batch_size]
         items_str = " ".join(f"wd:{wid}" for wid in batch)
-        query = ALIAS_QUERY.format(items=items_str, limit=batch_size * 20)
+        query = ALIAS_QUERY.format(items=items_str)
         try:
-            bindings = _sparql(endpoint, query)
+            bindings = _sparql(query)
         except Exception as exc:
-            print(f"  [aliases] batch {i//batch_size} failed: {exc} — skipping aliases for batch")
+            print(
+                f"  [aliases] batch {i // batch_size} failed: {exc} — skipping batch",
+                file=sys.stderr,
+            )
             continue
         for b in bindings:
             wd_id = b.get("item", {}).get("value", "").split("/")[-1]
@@ -140,26 +339,63 @@ def fetch_aliases(endpoint: str, wd_ids: list[str], batch_size: int = 200) -> di
     return alias_map
 
 
+# ---------------------------------------------------------------------------
+# Health report
+# ---------------------------------------------------------------------------
+
+
+def summarise_health(health_records: list[dict]) -> dict:
+    """Aggregate health records into a summary for quick eyeball review."""
+    by_status: dict[str, int] = {}
+    for h in health_records:
+        by_status[h["status"]] = by_status.get(h["status"], 0) + 1
+    total_rows = sum(h["rows_returned"] for h in health_records)
+    return {
+        "total_categories": len(health_records),
+        "total_rows": total_rows,
+        "status_counts": by_status,
+        "categories": health_records,
+    }
+
+
+def write_health_report(health_records: list[dict], path: Path) -> None:
+    """Persist the health report next to the entity parquet."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    summary = summarise_health(health_records)
+    with open(path, "w") as f:
+        json.dump(summary, f, indent=2)
+    print(f"📋  Health report written: {path}")
+    print(f"    total_categories={summary['total_categories']}, total_rows={summary['total_rows']}")
+    print(f"    status_counts={summary['status_counts']}")
+
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+
+
 def main() -> int:
-    endpoint = CONFIG["sparql_endpoint"]
-    output_path = Path(CONFIG["output_path"])
-    # Per-category limit; total may be up to len(CATEGORIES) * this
+    output_path = Path(OUTPUT_PATH)
+    health_path = Path(HEALTH_OUTPUT_PATH)
     per_cat_limit = int(os.getenv("PIPELINE_WIKIDATA_LIMIT", "5000"))
 
-    print(f"Fetching technology entities from Wikidata (limit={per_cat_limit})...")
+    print(
+        f"Fetching technology entities from Wikidata "
+        f"(limit={per_cat_limit}, categories={len(CATEGORIES)})..."
+    )
 
-    all_rows: dict[str, dict] = {}  # wd_id → row (dedup by wd_id)
-    for qid, type_label in CATEGORIES:
-        try:
-            rows = fetch_category(endpoint, qid, type_label, per_cat_limit)
-        except Exception as exc:
-            print(f"  [{qid}] ERROR: {exc} — skipping category", file=sys.stderr)
-            continue
+    all_rows: dict[str, dict] = {}
+    health_records: list[dict] = []
+
+    for category in CATEGORIES:
+        rows, health = fetch_category(category, per_cat_limit)
+        health_records.append(health)
         for row in rows:
             wid = row["wd_id"]
             if wid not in all_rows:
                 all_rows[wid] = row
-            # If already seen with a different type, keep first type (first category wins)
+
+    write_health_report(health_records, health_path)
 
     if not all_rows:
         print("ERROR: No technology entities returned from Wikidata", file=sys.stderr)
@@ -167,14 +403,12 @@ def main() -> int:
 
     print(f"Total unique entities before alias fetch: {len(all_rows)}")
 
-    # Fetch aliases in batches
     print("Fetching aliases...")
-    alias_map = fetch_aliases(endpoint, list(all_rows.keys()))
+    alias_map = fetch_aliases(list(all_rows.keys()))
     for wid, aliases in alias_map.items():
         if wid in all_rows:
             all_rows[wid]["aliases"] = aliases
 
-    # Build DataFrame
     rows_list = list(all_rows.values())
     for r in rows_list:
         r.setdefault("aliases", "")

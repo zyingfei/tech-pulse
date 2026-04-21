@@ -58,6 +58,11 @@ jobs:
       TEST_ENV_HOST: ${{ vars.TEST_ENV_HOST || 'localhost' }}
       FRONTEND_PORT: "30173"
       GATEWAY_PORT: "30080"
+      # Shared durable cache on the alpha host — runner jobs hitting /var/cache
+      # reuse downloads made by K8s pipeline pods (hostPath-mounted) and vice
+      # versa.  One env var, one physical location, zero duplicate downloads.
+      TECHPULSE_CACHE_ROOT: /var/cache/techpulse
+      HF_HOME: /var/cache/techpulse/huggingface
     steps:
       - name: Harden runner workspace
         working-directory: .
