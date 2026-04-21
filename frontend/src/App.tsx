@@ -54,8 +54,9 @@ export function App() {
   const [showDebug, setShowDebug] = useState(false);
   const [selectedDiscoverItem, setSelectedDiscoverItem] = useState<DiscoveredTech | null>(null);
 
-  // Trending Now
+  // Trending Now + selected trending id for detail panel hydration
   const [trendingResult, setTrendingResult] = useState<TrendingNowResult | null>(null);
+  const [selectedTrendingId, setSelectedTrendingId] = useState<string | null>(null);
 
   // Compare: track IDs selected for comparison (max 3)
   const [compareIds, setCompareIds] = useState<string[]>([]);
@@ -79,9 +80,11 @@ export function App() {
     [items, selectedTechnologyId]
   );
 
-  // Derive the entity ID that is "active" in the detail panel
+  // Derive the entity ID that is "active" in the detail panel. Priority per
+  // mode so the detail panel follows wherever the user last clicked.
   const detailEntityId: string | null = (() => {
     if (mode === 'discover' && selectedDiscoverItem) return selectedDiscoverItem.technology.id;
+    if (mode === 'trending' && selectedTrendingId) return selectedTrendingId;
     if (selectedHit) return selectedHit.technology.id;
     return null;
   })();
@@ -115,21 +118,47 @@ export function App() {
     const visitorId = ensureVisitorId();
     const sessionId = touchSessionId();
 
-    void discoverTechnologies(activeQuery, sessionId, visitorId, 10, showDebug)
+    // Seed the candidate pool with the user's currently-selected entity (from
+    // search or trending) so discover actually reflects the context. Without
+    // a seed the backend falls back to top-by-quality and every query looks
+    // identical.
+    const seedIds = detailEntityId ? [detailEntityId] : [];
+    void discoverTechnologies(activeQuery, sessionId, visitorId, 10, showDebug, seedIds)
       .then((res) => setDiscoverResult(res))
       .catch((err) => console.warn('[tp discover]', err));
-  }, [activeQuery, mode, showDebug]);
+  }, [activeQuery, mode, showDebug, detailEntityId]);
 
-  // Fetch trending when in trending mode
+  // Fetch trending when in trending mode; also reset the per-entity selector
+  // so the detail panel doesn't stick on a trending entity from a prior view.
   useEffect(() => {
     if (mode !== 'trending') return;
-    fetchTrendingNow(undefined, 12).then(setTrendingResult).catch(() => {});
+    setSelectedTrendingId(null);
+    fetchTrendingNow(undefined, 12)
+      .then((r) => {
+        setTrendingResult(r);
+        // Auto-select rank #1 so the detail panel hydrates immediately.
+        if (r && r.items.length > 0) setSelectedTrendingId(r.items[0].technology.id);
+      })
+      .catch(() => {});
   }, [mode]);
 
-  // Fetch compare when in compare mode with enough IDs
+  // Fetch compare when in compare mode with enough IDs; when the user enters
+  // compare with a selection elsewhere and no pills yet, seed the first pill
+  // from the current detail entity (previously users had to re-type the id).
   useEffect(() => {
-    if (mode !== 'compare' || compareIds.length < 2) { setCompareResult(null); return; }
+    if (mode === 'compare' && compareIds.length === 0 && detailEntityId) {
+      setCompareIds([detailEntityId]);
+      return;
+    }
+    if (mode !== 'compare' || compareIds.length < 2) {
+      setCompareResult(null);
+      return;
+    }
     fetchCompareTechnologies(compareIds).then(setCompareResult).catch(() => {});
+    // detailEntityId intentionally omitted from deps so pill list is owned by
+    // compareIds after initial seeding — otherwise selecting elsewhere resets
+    // the compare pills.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, compareIds]);
 
   // Fetch related tech; fetch the entity's full trend history once per entity
@@ -379,8 +408,22 @@ export function App() {
             <>
               <div className="section-heading">
                 <div>
-                  <p className="eyebrow">Discover</p>
+                  <p className="eyebrow">
+                    Discover
+                    {discoverResult?.metadata?.rankingPolicyVersion && (
+                      <span style={{ marginLeft: 8, color: 'var(--text-muted)', fontSize: 11 }}>
+                        · policy {discoverResult.metadata.rankingPolicyVersion}
+                        {discoverResult.metadata.featureSetVersion &&
+                          ` · features ${discoverResult.metadata.featureSetVersion}`}
+                      </span>
+                    )}
+                  </p>
                   <h2>{activeQuery}</h2>
+                  {detailEntityId && (
+                    <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '4px 0 0' }}>
+                      Ranked relative to <strong>{detailEntityId}</strong> (your current selection)
+                    </p>
+                  )}
                 </div>
                 <p className="section-heading__meta">
                   {discoverResult ? `${discoverResult.items.length} ranked results` : 'No discover data yet'}
@@ -421,7 +464,12 @@ export function App() {
               {trendingResult && trendingResult.items.length > 0 ? (
                 <div className="result-list" role="list">
                   {trendingResult.items.map((item) => (
-                    <TrendingCard key={item.technology.id} item={item} />
+                    <TrendingCard
+                      key={item.technology.id}
+                      item={item}
+                      selected={item.technology.id === selectedTrendingId}
+                      onSelect={() => setSelectedTrendingId(item.technology.id)}
+                    />
                   ))}
                 </div>
               ) : (

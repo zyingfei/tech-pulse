@@ -82,12 +82,23 @@ export async function discoverTechnologies(
   visitorId: string,
   limit: number = 10,
   debug: boolean = false,
+  seedEntityIds: string[] = [],
 ): Promise<DiscoverResult> {
   const client = new GraphQLClient(endpoint());
   // includeExplanation=true unlocks `items[*].explanation` so the UI can render
   // reason bullets; without it the resolver returns null for the whole object.
+  // entityIds seeds the candidate pool — without it the backend falls back to
+  // top-by-quality and discovery looks identical regardless of query text.
   const data = await client.request(DiscoverTechnologiesDocument, {
-    input: { query, sessionId, visitorId, limit, debug, includeExplanation: true },
+    input: {
+      query,
+      entityIds: seedEntityIds.length > 0 ? seedEntityIds : undefined,
+      sessionId,
+      visitorId,
+      limit,
+      debug,
+      includeExplanation: true,
+    },
   });
   return data.discoverTechnologies!;
 }
