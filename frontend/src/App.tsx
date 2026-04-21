@@ -127,11 +127,16 @@ export function App() {
     fetchCompareTechnologies(compareIds).then(setCompareResult).catch(() => {});
   }, [mode, compareIds]);
 
-  // Fetch related tech and trend series for the active entity
+  // Fetch related tech and trend series for the active entity.
+  // Window is intentionally wide (3 years) because our HN dataset and GH
+  // Archive ingest run on a cadence that often lags real-time by 6-12
+  // months; a 30-day rolling window against "now" frequently shows zero
+  // points even when the tech has rich historical mentions.  The chart
+  // takes care of rendering density.
   useEffect(() => {
     if (!detailEntityId) { setRelatedTech(null); setTrendSeries(null); return; }
     const to = new Date().toISOString();
-    const from = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const from = new Date(Date.now() - 3 * 365 * 24 * 60 * 60 * 1000).toISOString();
     fetchRelatedTechnologies(detailEntityId).then(setRelatedTech).catch(() => {});
     fetchTrendSeries(detailEntityId, from, to).then(setTrendSeries).catch(() => {});
   }, [detailEntityId]);
@@ -592,7 +597,7 @@ export function App() {
 
             <section className="stub-panel">
               <p className="eyebrow">Trend summary</p>
-              <h3>Catalog scores + 30-day series</h3>
+              <h3>Catalog scores + mention history</h3>
               <div className="stub-metrics">
                 <div>
                   <span className="metric-label">Breakout</span>
@@ -617,7 +622,7 @@ export function App() {
                 </div>
               ) : trendSeries && trendSeries.points.length === 0 ? (
                 <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 8 }}>
-                  No trend series data — this technology has no mention history in the current HN / GitHub Archive window.
+                  No mention history yet — this technology hasn't been picked up by HN / GitHub Archive signals. Curated seeds and rarely-discussed tools often land here.
                 </p>
               ) : (
                 <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 8 }}>

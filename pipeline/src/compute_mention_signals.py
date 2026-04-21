@@ -47,6 +47,32 @@ CASE_SENSITIVE_NAMES = {
 _WORD_RE = re.compile(r"^\w+$")
 
 
+def _name_variants(name: str) -> set[str]:
+    """Punctuation-tolerant variants so "Argo CD" / "argo-cd" / "argocd" unify.
+
+    Mirrors extract_comention_edges._name_variants to keep the mention-signal
+    lookup consistent with edge extraction.
+    """
+    if not name:
+        return set()
+    lower = name.strip().lower()
+    out = {lower}
+    if "-" in lower:
+        out.add(lower.replace("-", " "))
+    if "_" in lower:
+        out.add(lower.replace("_", " "))
+    stripped_spaces = "".join(lower.split())
+    if stripped_spaces != lower:
+        out.add(stripped_spaces)
+    no_punct = "".join(c for c in lower if c.isalnum() or c == " ")
+    if no_punct != lower:
+        out.add(no_punct)
+    no_space_no_punct = "".join(c for c in lower if c.isalnum())
+    if no_space_no_punct:
+        out.add(no_space_no_punct)
+    return {v for v in out if v}
+
+
 def _build_lookup(snapshot_path: Path):
     """Partition entity names into three lookup structures.
 
@@ -55,19 +81,39 @@ def _build_lookup(snapshot_path: Path):
         cs_word_df:    DataFrame(token, entity_id)
         phrase_pat:    str | None
         phrase_eid_df: DataFrame(name_lower, entity_id)
+
+    Curated entries AND entities with hand-seeded IDs (SEEDED_ENTITY_IDS in
+    resolve_entities) bypass the MIN_SOURCE_COUNT gate — they are known-real
+    essentials that the public UI will probably display and therefore need
+    time-series data even if they only appear in one ingestion source.
     """
+    from resolve_entities import SEEDED_ENTITY_IDS
+    seeded_entity_ids = set(SEEDED_ENTITY_IDS.values())
+
     df = pl.read_parquet(snapshot_path)
     name_to_eid: dict[str, str] = {}
     for row in df.iter_rows(named=True):
-        if (row.get("source_count") or 0) < MIN_SOURCE_COUNT:
+        sources = row.get("sources") or []
+        is_curated = "curated" in sources
+        is_seeded = row.get("entity_id") in seeded_entity_ids
+        if (
+            not is_curated
+            and not is_seeded
+            and (row.get("source_count") or 0) < MIN_SOURCE_COUNT
+        ):
             continue
         eid = row["entity_id"]
-        for name in [row.get("display_name", ""), row.get("canonical_name", "")]:
-            if name and len(name) >= MIN_NAME_LENGTH:
-                name_to_eid.setdefault(name.lower(), eid)
+        bases: list[str] = []
+        for name in (row.get("display_name", ""), row.get("canonical_name", "")):
+            if name:
+                bases.append(name)
         for alias in (row.get("aliases") or []):
-            if alias and len(alias) >= MIN_NAME_LENGTH:
-                name_to_eid.setdefault(alias.lower(), eid)
+            if alias:
+                bases.append(alias)
+        for base in bases:
+            for variant in _name_variants(base):
+                if len(variant) >= MIN_NAME_LENGTH:
+                    name_to_eid.setdefault(variant, eid)
 
     cs_words: dict[str, str] = {}
     ci_words: dict[str, str] = {}
