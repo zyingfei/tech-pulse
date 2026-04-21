@@ -209,16 +209,19 @@ def cleanup_stale_entities(conn, current_ids: set[str]) -> int:
 
 
 def load_entities_and_aliases(
-    conn, snapshot_path: Path, alias_path: Path, cleanup_stale: bool = False
+    conn, snapshot_path: Path, alias_path: Path, cleanup_stale: bool = True
 ) -> None:
     """Upsert canonical entities and their aliases into Postgres.
 
-    cleanup_stale=False is the safe default.  Enabling it deletes any
-    technology row whose id is not in the current snapshot — useful for
-    re-ingesting cleanly, but destructive if the current snapshot doesn't
-    cover core entities (e.g. a too-narrow Wikidata QID list would drop
-    Kubernetes).  Operators turn it on via `--cleanup-stale` after they
-    verify coverage on their corpus.
+    cleanup_stale=True removes any technology row whose id is not in the
+    current snapshot.  Required when V9 UNIQUE(LOWER(name)) is in place
+    because a fresh entity resolution can assign new entity_ids to the
+    same canonical entity — without cleanup, the new row can't INSERT
+    (would collide on LOWER(name) with the pre-existing row).
+
+    Essentials that shouldn't disappear if a future Wikidata ingest
+    misses them must be listed in data/seeds/curated_entities.yaml so
+    they're always present in the snapshot.
     """
     print(f"[load] reading entities from {snapshot_path}")
     df_tech = pl.read_parquet(snapshot_path)
@@ -347,15 +350,14 @@ def main(argv: list[str] | None = None) -> int:
         help="Reload even if entity counts already match",
     )
     parser.add_argument(
-        "--cleanup-stale",
+        "--no-cleanup-stale",
         dest="cleanup_stale",
-        action="store_true",
-        default=False,
+        action="store_false",
+        default=True,
         help=(
-            "Delete technology rows whose id is not in the current snapshot. "
-            "Off by default — turn on only when the current snapshot covers the "
-            "full essential entity set, otherwise pre-existing rows (e.g. Kubernetes "
-            "from a prior, broader ingest) will be removed."
+            "Do NOT delete technology rows whose id is not in the current snapshot. "
+            "Use only when V9 unique constraint has been dropped, otherwise fresh "
+            "resolution collisions will fail INSERT."
         ),
     )
     args = parser.parse_args(argv)
