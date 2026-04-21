@@ -13,7 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from evaluate_ranking import compute_metrics, score_entity
+from evaluate_ranking import compute_metrics, load_canonical_names, score_entity
 
 
 class TestScoreEntity:
@@ -184,3 +184,26 @@ class TestComputeMetrics:
         weights = {"growth_30d": 1.0}
         metrics, _ = compute_metrics(features, weights, {}, canonical_names=canonical_names)
         assert metrics["duplicate_rate"] == pytest.approx(0.0)
+
+
+class TestLoadCanonicalNames:
+    def test_uses_name_column_not_canonical_name(self):
+        """load_canonical_names must query 'name', not the non-existent 'canonical_name' column."""
+        from unittest.mock import MagicMock
+
+        row_a = ("tech-a", "python")
+        row_b = ("tech-b", "rust")
+        cursor = MagicMock()
+        cursor.fetchall.return_value = [row_a, row_b]
+        conn = MagicMock()
+        conn.cursor.return_value.__enter__ = lambda s: cursor
+        conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
+
+        result = load_canonical_names(conn)
+
+        sql_called = cursor.execute.call_args[0][0]
+        assert "canonical_name" not in sql_called, (
+            f"Query must not reference 'canonical_name' (column does not exist): {sql_called}"
+        )
+        assert "name" in sql_called
+        assert result == {"tech-a": "python", "tech-b": "rust"}
