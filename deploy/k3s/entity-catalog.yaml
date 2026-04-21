@@ -44,6 +44,14 @@ spec:
               value: techpulse
             - name: POSTGRES_FLYWAY_PASSWORD
               value: techpulse
+            # One-time override: alpha's flyway_schema_history still has the
+            # pre-rebase V10__Technology_Urls row (checksum doesn't match
+            # main's V10__Model_Training_Support). V12 backfills the missing
+            # columns. Remove this env var once the history is reconciled —
+            # tracked in beads (tech-pulse follow-up). Fresh installs MUST NOT
+            # set this to false; default in application.yml is true.
+            - name: FLYWAY_VALIDATE_ON_MIGRATE
+              value: "false"
           ports:
             - name: http
               containerPort: 8081
