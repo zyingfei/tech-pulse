@@ -202,6 +202,7 @@ def register_model(
                 "shadow",
                 snapshot_ver,
                 training_run_id,
+                None,  # alias — distillation models have no alias
             ),
         )
     conn.commit()

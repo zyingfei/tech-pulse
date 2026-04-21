@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,6 +23,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class RankingOrchestrator {
+
+    private static final Logger log = LoggerFactory.getLogger(RankingOrchestrator.class);
 
     private final RankingPolicyQueryService policyQueryService;
     private final TechFeatureQueryService featureQueryService;
@@ -61,8 +65,14 @@ public class RankingOrchestrator {
                 featureQueryService.loadFeaturesWithConfidence(entityIds, sessionId, surface);
 
         Scorer scorer = scorerFactory.resolveScorer(policy.modelRef());
-        List<Scorer.ScoredCandidate> scored =
-                scorer.score(entityIds, featuresByEntity, policy.weights());
+        List<Scorer.ScoredCandidate> scored;
+        try {
+            scored = scorer.score(entityIds, featuresByEntity, policy.weights());
+        } catch (OnnxScorer.OnnxInferenceException e) {
+            log.warn("ONNX inference failed, falling back to LinearScorer", e);
+            scored = scorerFactory.resolveScorer(null)
+                    .score(entityIds, featuresByEntity, policy.weights());
+        }
 
         scored.sort(Comparator.comparingDouble(Scorer.ScoredCandidate::score).reversed());
 
