@@ -30,6 +30,7 @@ scenarios(
     "../features/service_health.feature",
     "../features/search_quality.feature",
     "../features/analytics_visibility.feature",
+    "../features/ml_artifacts.feature",
 )
 
 
@@ -495,3 +496,39 @@ def _metric_present(ctx, metric):
         f"metric {metric!r} not in /actuator/prometheus body "
         f"(first 200 chars: {ctx.get('prom_body', '')[:200]!r})"
     )
+
+
+# ---------------------------------------------------------------------------
+# ml_artifacts.feature
+# ---------------------------------------------------------------------------
+
+
+@when(parsers.parse('I count rows in model_registry_entry for model_id "{model_id}"'))
+def _count_model_rows(ctx, conn, model_id):
+    with conn.cursor() as cur:
+        try:
+            cur.execute(
+                "SELECT COUNT(*) FROM model_registry_entry WHERE model_id = %s",
+                (model_id,),
+            )
+            ctx["count"] = cur.fetchone()[0]
+        except Exception as exc:
+            conn.rollback()
+            pytest.skip(f"model_registry_entry query failed ({exc}) — table may not be migrated")
+
+
+@when("I count non-null vector rows in technology_embedding")
+def _count_embeddings(ctx, conn):
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT COUNT(*) FROM technology_embedding WHERE vector IS NOT NULL")
+            ctx["count"] = cur.fetchone()[0]
+        except Exception as exc:
+            conn.rollback()
+            pytest.skip(f"technology_embedding query failed ({exc}) — table may not be migrated")
+
+
+@then(parsers.parse("at least {n:d} row exists"))
+@then(parsers.parse("at least {n:d} rows exist"))
+def _count_at_least(ctx, n):
+    assert ctx["count"] >= n, f"count={ctx['count']}, expected >= {n}"

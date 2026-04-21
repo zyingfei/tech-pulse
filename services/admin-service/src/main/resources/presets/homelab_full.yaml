@@ -5,6 +5,11 @@ stages:
   - load
   - features
   - index
+  # Stage 6 builds training labels and trains the engagement ranker /
+  # item embeddings when admin-service translates this into
+  # PIPELINE_TRAIN=1. Scoped to homelab_full for now — smoke and
+  # homelab_small keep the tighter ETL-only loop.
+  - train
 # homelab_full is tuned for "consume as much of each source as the runner can
 # reasonably handle".  On alpha (96 GB RAM, ~40 GB free disk):
 #   - 40 M GitHub rows stream in ~15 min and compress to ~6 GB parquet
