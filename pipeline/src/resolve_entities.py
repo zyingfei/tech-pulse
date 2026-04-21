@@ -28,10 +28,14 @@ DEFAULT_ALIAS_PATH = Path(os.getenv("ENTITY_ALIAS_PATH", DATA_DIR / "entity_alia
 DEFAULT_AUDIT_PATH = Path(os.getenv("ENTITY_AUDIT_PATH", DATA_DIR / "entity_resolution_pairs.parquet"))
 
 SOURCE_PRIORITY = {
-    "wikidata": 0,
-    "github": 1,
-    "depsdev": 2,
-    "survey": 3,
+    # Curated seeds rank above Wikidata so their display_name / aliases win
+    # on tie-breaks during clustering.  Essential entities missing from
+    # Wikidata (specs, standards) enter the catalog through here.
+    "curated": 0,
+    "wikidata": 1,
+    "github": 2,
+    "depsdev": 3,
+    "survey": 4,
 }
 
 SPECIAL_DISPLAY_OVERRIDES = {
@@ -493,6 +497,39 @@ def build_record(
     }
 
 
+def normalize_curated(frame: pl.DataFrame) -> tuple[list[dict[str, object]], int]:
+    """Normalize the curated essentials snapshot.
+
+    Curated seeds live in data/seeds/curated_entities.yaml and are lifted
+    into data/curated_entities.parquet by ingest_curated.py.  They carry
+    the same minimum columns Wikidata produces so build_record can lift
+    them into the common resolution record shape.
+
+    Curated rows get a high popularity_score so their display_name and
+    aliases win the choose_cluster_display_label tie-break when the same
+    entity also comes from Wikidata.
+    """
+    records: list[dict[str, object]] = []
+    skipped = 0
+    for row in frame.iter_rows(named=True):
+        aliases = parse_aliases(row.get("aliases"))
+        record = build_record(
+            source="curated",
+            source_entity_id=str(row.get("canonical_name") or ""),
+            raw_name=row.get("display_name"),
+            display_name=row.get("display_name"),
+            aliases=aliases,
+            description=row.get("description"),
+            entity_type=row.get("type"),
+            popularity_score=100.0,
+        )
+        if record is None:
+            skipped += 1
+            continue
+        records.append(record)
+    return records, skipped
+
+
 def normalize_wikidata(frame: pl.DataFrame) -> tuple[list[dict[str, object]], int]:
     """Normalize the Wikidata snapshot."""
     records: list[dict[str, object]] = []
@@ -616,6 +653,7 @@ def load_optional_parquet(path: Path) -> pl.DataFrame | None:
 def collect_source_frames() -> list[SourceFrame]:
     """Discover all source parquets that are present on disk."""
     candidates = [
+        SourceFrame("curated", DATA_DIR / "curated_entities.parquet", None),
         SourceFrame("wikidata", DATA_DIR / "tech_entities_wikidata.parquet", None),
         SourceFrame("github", DATA_DIR / "technologies.parquet", None),
         SourceFrame("depsdev", DATA_DIR / "package_metadata.parquet", None),
@@ -708,15 +746,37 @@ def should_merge_pair(pair: dict[str, object]) -> tuple[bool, str, float]:
     """Decide whether two records should be merged."""
     left_norm = clean_label(pair.get("normalized_name_l"))
     right_norm = clean_label(pair.get("normalized_name_r"))
+    probability = float(pair.get("match_probability") or 0.0)
+    left_variants = [
+        clean_label(value)
+        for value in (pair.get("name_variants_l") or [])
+        if clean_label(value)
+    ]
+    right_variants = [
+        clean_label(value)
+        for value in (pair.get("name_variants_r") or [])
+        if clean_label(value)
+    ]
+    rapidfuzz_score, _, _ = best_variant_similarity(left_variants, right_variants)
+
+    # Short-name guard fires BEFORE the exact-normalized-match shortcut.
+    # Two low-signal rows whose names normalize to "rx" (e.g. "GNU rx" vs an
+    # alias "rx" of ReactiveX) were auto-merging on the exact-match gate,
+    # inheriting each other's aliases.  For ≤3-char normalized names, require
+    # strong evidence on BOTH probability and rapidfuzz similarity before
+    # declaring a merge on name alone.
+    short_name_thresh_prob = float(
+        os.getenv("ENTITY_RESOLUTION_SHORT_NAME_PROBABILITY", "0.95")
+    )
+    short_name_thresh_score = float(
+        os.getenv("ENTITY_RESOLUTION_SHORT_NAME_SCORE", "95")
+    )
+    if left_norm and right_norm and min(len(left_norm), len(right_norm)) <= 3:
+        if probability < short_name_thresh_prob or rapidfuzz_score < short_name_thresh_score:
+            return False, "short_name_guard", rapidfuzz_score
+
     if left_norm and left_norm == right_norm:
         return True, "normalized_match", 100.0
-    if left_norm and right_norm and min(len(left_norm), len(right_norm)) <= 3:
-        return False, "short_name_guard", 0.0
-
-    probability = float(pair.get("match_probability") or 0.0)
-    left_variants = [clean_label(value) for value in (pair.get("name_variants_l") or []) if clean_label(value)]
-    right_variants = [clean_label(value) for value in (pair.get("name_variants_r") or []) if clean_label(value)]
-    rapidfuzz_score, _, _ = best_variant_similarity(left_variants, right_variants)
 
     strong_probability = float(os.getenv("ENTITY_RESOLUTION_STRONG_PROBABILITY", "0.85"))
     fuzzy_probability = float(os.getenv("ENTITY_RESOLUTION_FUZZY_PROBABILITY", "0.58"))
@@ -1082,7 +1142,9 @@ def main() -> int:
     normalized_records: list[dict[str, object]] = []
 
     for source_frame in source_frames:
-        if source_frame.name == "wikidata":
+        if source_frame.name == "curated":
+            records, skipped = normalize_curated(source_frame.frame)
+        elif source_frame.name == "wikidata":
             records, skipped = normalize_wikidata(source_frame.frame)
         elif source_frame.name == "github":
             records, skipped = normalize_github(source_frame.frame)

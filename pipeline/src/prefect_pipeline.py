@@ -350,6 +350,19 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
         )
     )
 
+    # Curated essentials: specs / foundations / CNCF-adjacent tools Wikidata
+    # filters out.  Tiny deterministic YAML→parquet lift; uses the normal
+    # parquet-age gate so it skips when its output is fresh.
+    _maybe_add(
+        PipelineStep(
+            name="Ingest Curated Entities",
+            script="pipeline/src/ingest_curated.py",
+            stage="ingest",
+            env_overrides={"OUTPUT_PATH": "data/curated_entities.parquet"},
+            output_parquet="data/curated_entities.parquet",
+        )
+    )
+
     if os.getenv("PIPELINE_SKIP_GH_ARCHIVE", "0") == "1":
         skip_messages.append("PIPELINE_SKIP_GH_ARCHIVE=1 — skipping GH Archive ingest.")
     else:

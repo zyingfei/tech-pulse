@@ -1,0 +1,110 @@
+# Curated essentials for technology categories Wikidata does not cover well.
+#
+# Why curated: the Wikidata ingest filters on P277 (written-in language), P178
+# (developer), or P1324 (source-code repo) to exclude contamination.  That
+# filter correctly keeps out archival databases and plant species, but it also
+# drops legitimate specifications and standards bodies that have no "source
+# code" because they are not software themselves.
+#
+# Add entries here for essential technology surfaces that should always be
+# searchable even when Wikidata's software-property filter would exclude them.
+# Entries participate in entity resolution alongside Wikidata — if Wikidata
+# also has the entity, Splink will merge them and the curated display_name /
+# aliases win on tie-breaks (curated source priority == wikidata).
+#
+# Schema (per entry):
+#   canonical_name:  slug used as source_entity_id (required, lowercase)
+#   display_name:    human-facing name shown in UI (required)
+#   description:     short description (optional)
+#   type:            category tag: infrastructure | spec | foundation | other
+#   aliases:         list of search aliases
+
+- canonical_name: open-container-initiative
+  display_name: Open Container Initiative
+  description: Open industry standards around container formats and runtimes (image, runtime, distribution).
+  type: spec
+  aliases: [OCI, OCI Runtime Spec, OCI Image Spec, OCI Distribution Spec]
+
+- canonical_name: cloud-native-computing-foundation
+  display_name: Cloud Native Computing Foundation
+  description: Linux Foundation project hosting Kubernetes and a range of cloud-native projects.
+  type: foundation
+  aliases: [CNCF]
+
+- canonical_name: webassembly
+  display_name: WebAssembly
+  description: Portable binary instruction format for a stack-based virtual machine.
+  type: spec
+  aliases: [Wasm, wasm, WASM]
+
+- canonical_name: opentelemetry
+  display_name: OpenTelemetry
+  description: CNCF observability framework — traces, metrics, logs across languages and platforms.
+  type: infrastructure
+  aliases: [OTel, OTLP]
+
+- canonical_name: service-mesh
+  display_name: Service Mesh
+  description: Infrastructure layer for service-to-service communication in microservices.
+  type: infrastructure
+  aliases: [service-mesh-pattern]
+
+- canonical_name: istio
+  display_name: Istio
+  description: Open-source service mesh providing traffic management, security, and observability on Kubernetes.
+  type: infrastructure
+  aliases: [istio-service-mesh]
+
+- canonical_name: envoy-proxy
+  display_name: Envoy Proxy
+  description: High-performance C++ service proxy designed for cloud-native applications.
+  type: infrastructure
+  aliases: [Envoy, envoyproxy]
+
+- canonical_name: grpc
+  display_name: gRPC
+  description: High-performance RPC framework using Protocol Buffers and HTTP/2.
+  type: spec
+  aliases: [grpc-framework, grpc-protocol]
+
+- canonical_name: graphql
+  display_name: GraphQL
+  description: Query language and runtime for APIs.
+  type: spec
+  aliases: [graphql-spec, graph-ql]
+
+- canonical_name: openapi
+  display_name: OpenAPI
+  description: Specification for defining HTTP API contracts, formerly Swagger.
+  type: spec
+  aliases: [OpenAPI Spec, Swagger, OAS]
+
+- canonical_name: prometheus-monitoring
+  display_name: Prometheus
+  description: Open-source systems monitoring and alerting toolkit; CNCF graduated project.
+  type: monitoring
+  aliases: [prom, prometheus.io]
+
+- canonical_name: helm-package-manager
+  display_name: Helm
+  description: The package manager for Kubernetes.
+  type: devops
+  aliases: [helm-charts]
+
+- canonical_name: argocd
+  display_name: Argo CD
+  description: Declarative GitOps continuous delivery tool for Kubernetes.
+  type: devops
+  aliases: [argo-cd, argocd]
+
+- canonical_name: terraform-iac
+  display_name: Terraform
+  description: Infrastructure-as-code tool for provisioning cloud resources.
+  type: devops
+  aliases: [hashicorp-terraform]
+
+- canonical_name: opa
+  display_name: Open Policy Agent
+  description: General-purpose policy engine for cloud-native environments.
+  type: infrastructure
+  aliases: [Open Policy Agent, open-policy-agent]

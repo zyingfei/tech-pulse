@@ -175,7 +175,42 @@ def load_edges(conn, edges_dir: Path, force: bool = False) -> None:
     print(f"[load] ✅ edges loaded into tech_adjacency")
 
 
-def load_entities_and_aliases(conn, snapshot_path: Path, alias_path: Path) -> None:
+def cleanup_stale_entities(conn, current_ids: set[str]) -> int:
+    """Delete technology rows whose id is not in the current snapshot.
+
+    Prevents stale entity_ids from prior pipeline runs polluting search /
+    trending results.  FK cascade from technology_alias + tech_adjacency
+    cleans up their orphaned rows automatically (see V1 schema).
+
+    Returns the number of rows deleted.  Caller owns commit.
+    """
+    with conn.cursor() as cur:
+        cur.execute("SELECT id FROM technology")
+        existing = {row[0] for row in cur.fetchall()}
+    stale = existing - current_ids
+    if not stale:
+        print(f"[load] no stale entities to clean (have {len(existing)})")
+        return 0
+    print(
+        f"[load] cleaning {len(stale)} stale entity_ids "
+        f"(keeping {len(current_ids)} from current snapshot)"
+    )
+    # Chunk the delete so the parameter list doesn't exceed Postgres limits.
+    CHUNK = 5000
+    stale_list = list(stale)
+    deleted = 0
+    with conn.cursor() as cur:
+        for i in range(0, len(stale_list), CHUNK):
+            batch = stale_list[i : i + CHUNK]
+            cur.execute("DELETE FROM technology WHERE id = ANY(%s)", (batch,))
+            deleted += cur.rowcount or 0
+    print(f"[load] ✅ deleted {deleted} stale technology rows")
+    return deleted
+
+
+def load_entities_and_aliases(
+    conn, snapshot_path: Path, alias_path: Path, cleanup_stale: bool = True
+) -> None:
     """Upsert canonical entities and their aliases into Postgres."""
     print(f"[load] reading entities from {snapshot_path}")
     df_tech = pl.read_parquet(snapshot_path)
@@ -264,7 +299,12 @@ def load_entities_and_aliases(conn, snapshot_path: Path, alias_path: Path) -> No
             "INSERT INTO technology_alias (tech_id, alias) VALUES %s ON CONFLICT DO NOTHING",
             [(r["tech_id"], r["alias"]) for r in alias_records],
         )
-        conn.commit()
+
+    if cleanup_stale:
+        current_ids = {r["id"] for r in tech_records}
+        cleanup_stale_entities(conn, current_ids)
+
+    conn.commit()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -280,6 +320,13 @@ def main(argv: list[str] | None = None) -> int:
         "--force",
         action="store_true",
         help="Reload even if entity counts already match",
+    )
+    parser.add_argument(
+        "--no-cleanup-stale",
+        dest="cleanup_stale",
+        action="store_false",
+        default=True,
+        help="Do not delete technology rows whose id is not in the current snapshot",
     )
     args = parser.parse_args(argv)
 
@@ -299,7 +346,9 @@ def main(argv: list[str] | None = None) -> int:
 
         # Entities + aliases: skip if count matches (unless --force).
         if args.force or not is_current(conn, snapshot_path):
-            load_entities_and_aliases(conn, snapshot_path, alias_path)
+            load_entities_and_aliases(
+                conn, snapshot_path, alias_path, cleanup_stale=args.cleanup_stale
+            )
 
         # Edges: ALWAYS upsert — edge parquets change independently of entity count.
         load_edges(conn, DATA_DIR / "edges", force=args.force)
