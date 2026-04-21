@@ -764,6 +764,17 @@ def _execute_plan_parallel(
                     completed.append(f.result())
             return
 
+        # 'load' steps have a hard dependency: Compute Mention Signals
+        # looks up technology.id rows that Load Postgres writes, so the
+        # signals step FK-fails if run in parallel. Serialize within stage.
+        if stage_name == "load":
+            head = [s for s in stage_steps if "Load Postgres" in s.name]
+            tail = [s for s in stage_steps if "Load Postgres" not in s.name]
+            for s in head + tail:
+                logger.info("▶ stage=%s  %s", stage_name, s.name)
+                completed.append(run_batch_step(s))
+            return
+
         if len(stage_steps) == 1:
             s = stage_steps[0]
             logger.info("▶ stage=%s  %s", stage_name, s.name)
