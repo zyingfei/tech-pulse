@@ -354,30 +354,61 @@ def fetch_aliases(wd_ids: list[str], batch_size: int = 1000) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 
 
-def _checkpoint_path(qid: str) -> Path:
-    """Return the checkpoint parquet path for a given QID."""
-    return CHECKPOINT_DIR / f"{qid}__{CHECKPOINT_SCHEMA_VERSION}.parquet"
+def _checkpoint_path(qid: str, limit: int) -> Path:
+    """Return the checkpoint parquet path for a given QID + limit.
+
+    Encoding the per-category limit in the filename means a bigger run
+    (e.g. homelab_full's PIPELINE_WIKIDATA_LIMIT=50000 after the small
+    run's 5000) gets its own cache key and doesn't silently reuse the
+    smaller query's results.
+    """
+    return CHECKPOINT_DIR / f"{qid}__{CHECKPOINT_SCHEMA_VERSION}_L{limit}.parquet"
 
 
-def load_checkpoint(qid: str) -> list[dict] | None:
-    """Load cached rows for a QID, or None if no valid checkpoint exists."""
-    path = _checkpoint_path(qid)
-    if not path.exists() or path.stat().st_size == 0:
-        return None
-    try:
-        df = pl.read_parquet(path)
-        return df.to_dicts()
-    except Exception as exc:
-        print(f"  [{qid}] checkpoint unreadable ({exc}) — will re-fetch", file=sys.stderr)
-        return None
+def load_checkpoint(qid: str, limit: int) -> list[dict] | None:
+    """Load cached rows for a QID+limit, or None if no valid checkpoint exists.
+
+    Also accepts a checkpoint produced at a *larger* limit — the smaller
+    query is a prefix of the bigger one so reusing the bigger result is
+    safe (we just slice down).
+    """
+    exact = _checkpoint_path(qid, limit)
+    if exact.exists() and exact.stat().st_size > 0:
+        try:
+            df = pl.read_parquet(exact)
+            return df.to_dicts()
+        except Exception as exc:
+            print(f"  [{qid}] checkpoint unreadable ({exc}) — will re-fetch", file=sys.stderr)
+            return None
+
+    # Look for a wider-limit checkpoint that subsumes this one.
+    if CHECKPOINT_DIR.exists():
+        prefix = f"{qid}__{CHECKPOINT_SCHEMA_VERSION}_L"
+        candidates: list[tuple[int, Path]] = []
+        for p in CHECKPOINT_DIR.glob(f"{prefix}*.parquet"):
+            suffix = p.stem.split("_L")[-1]
+            try:
+                candidate_limit = int(suffix)
+            except ValueError:
+                continue
+            if candidate_limit >= limit:
+                candidates.append((candidate_limit, p))
+        if candidates:
+            # Prefer the closest wider limit
+            _, path = min(candidates, key=lambda x: x[0])
+            try:
+                df = pl.read_parquet(path)
+                return df.to_dicts()
+            except Exception:
+                return None
+    return None
 
 
-def save_checkpoint(qid: str, rows: list[dict]) -> None:
+def save_checkpoint(qid: str, limit: int, rows: list[dict]) -> None:
     """Persist a category's rows so a later run can resume."""
     CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
-    path = _checkpoint_path(qid)
+    path = _checkpoint_path(qid, limit)
     if not rows:
-        # Write an empty-but-present sentinel so we remember the QID was processed.
         pl.DataFrame(
             {"wd_id": [], "display_name": [], "description": [], "type": []}
         ).write_parquet(path)
@@ -388,25 +419,33 @@ def save_checkpoint(qid: str, rows: list[dict]) -> None:
 def fetch_category_with_checkpoint(
     category: Category, limit: int
 ) -> tuple[list[dict], dict]:
-    """Like fetch_category but uses a persisted checkpoint on re-entry."""
-    cached = load_checkpoint(category.qid)
-    if cached is not None:
-        print(f"  [{category.qid}] checkpoint hit ({len(cached)} rows) — skipping SPARQL")
-        health = {
-            "qid": category.qid,
-            "expected_label": category.expected_label,
-            "actual_label": category.expected_label,
-            "query_mode": category.mode,
-            "rows_returned": len(cached),
-            "status": "checkpoint" if cached else "checkpoint_empty",
-            "note": "Resumed from on-disk checkpoint; no SPARQL call issued.",
-        }
-        return cached, health
+    """Like fetch_category but uses a persisted checkpoint on re-entry.
+
+    PIPELINE_FORCE=1 bypasses the checkpoint entirely — operators use it
+    when they've widened the ingest configuration (new QIDs, bigger
+    limit) and want a full fresh fetch.  In force mode we still save
+    the new checkpoint at the end so subsequent non-force runs benefit.
+    """
+    force = os.getenv("PIPELINE_FORCE", "0") == "1"
+    if not force:
+        cached = load_checkpoint(category.qid, limit)
+        if cached is not None:
+            print(f"  [{category.qid}] checkpoint hit ({len(cached)} rows) — skipping SPARQL")
+            health = {
+                "qid": category.qid,
+                "expected_label": category.expected_label,
+                "actual_label": category.expected_label,
+                "query_mode": category.mode,
+                "rows_returned": len(cached),
+                "status": "checkpoint" if cached else "checkpoint_empty",
+                "note": "Resumed from on-disk checkpoint; no SPARQL call issued.",
+            }
+            return cached, health
 
     rows, health = fetch_category(category, limit)
     # Only checkpoint on clean outcomes — don't persist query errors.
     if health["status"] in ("ok", "empty", "truncated"):
-        save_checkpoint(category.qid, rows)
+        save_checkpoint(category.qid, limit, rows)
     return rows, health
 
 

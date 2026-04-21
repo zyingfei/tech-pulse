@@ -197,35 +197,60 @@ class TestCheckpointing:
             {"wd_id": "Q1", "display_name": "A", "description": "", "type": "language"},
             {"wd_id": "Q2", "display_name": "B", "description": "", "type": "language"},
         ]
-        iw.save_checkpoint("Q9143", rows)
-        loaded = iw.load_checkpoint("Q9143")
+        iw.save_checkpoint("Q9143", 5000, rows)
+        loaded = iw.load_checkpoint("Q9143", 5000)
         assert loaded is not None
         assert {r["wd_id"] for r in loaded} == {"Q1", "Q2"}
 
     def test_load_returns_none_when_missing(self, tmp_path, monkeypatch):
         monkeypatch.setattr(iw, "CHECKPOINT_DIR", tmp_path)
-        assert iw.load_checkpoint("Q9143") is None
+        assert iw.load_checkpoint("Q9143", 5000) is None
 
     def test_empty_checkpoint_remembered_as_empty(self, tmp_path, monkeypatch):
-        """An empty-result category should still be checkpointed so we don't re-fetch."""
         monkeypatch.setattr(iw, "CHECKPOINT_DIR", tmp_path)
-        iw.save_checkpoint("Q9143", [])
-        loaded = iw.load_checkpoint("Q9143")
+        iw.save_checkpoint("Q9143", 5000, [])
+        loaded = iw.load_checkpoint("Q9143", 5000)
         assert loaded == []
 
-    def test_schema_version_in_filename(self, tmp_path, monkeypatch):
-        """Checkpoint files embed a schema version so stale files are ignored on template change."""
+    def test_limit_and_schema_version_in_filename(self, tmp_path, monkeypatch):
         monkeypatch.setattr(iw, "CHECKPOINT_DIR", tmp_path)
         monkeypatch.setattr(iw, "CHECKPOINT_SCHEMA_VERSION", "v2")
-        iw.save_checkpoint("Q9143", [{"wd_id": "Q1", "display_name": "x", "description": "", "type": "t"}])
-        assert (tmp_path / "Q9143__v2.parquet").exists()
+        iw.save_checkpoint(
+            "Q9143",
+            5000,
+            [{"wd_id": "Q1", "display_name": "x", "description": "", "type": "t"}],
+        )
+        assert (tmp_path / "Q9143__v2_L5000.parquet").exists()
+
+    def test_smaller_limit_reuses_wider_checkpoint(self, tmp_path, monkeypatch):
+        """If a 50000-row checkpoint exists, a 5000-row request can reuse it."""
+        monkeypatch.setattr(iw, "CHECKPOINT_DIR", tmp_path)
+        rows = [
+            {"wd_id": f"Q{i}", "display_name": f"x{i}", "description": "", "type": "t"}
+            for i in range(10)
+        ]
+        iw.save_checkpoint("Q9143", 50000, rows)
+        loaded = iw.load_checkpoint("Q9143", 5000)
+        assert loaded is not None
+        assert len(loaded) == 10
+
+    def test_wider_limit_does_NOT_reuse_narrow_checkpoint(self, tmp_path, monkeypatch):
+        """A small-limit checkpoint must not mask a larger ask."""
+        monkeypatch.setattr(iw, "CHECKPOINT_DIR", tmp_path)
+        iw.save_checkpoint(
+            "Q9143",
+            5000,
+            [{"wd_id": "Q1", "display_name": "x", "description": "", "type": "t"}],
+        )
+        assert iw.load_checkpoint("Q9143", 50000) is None
 
     def test_fetch_with_checkpoint_short_circuits(self, tmp_path, monkeypatch):
-        """A second call for a checkpointed QID issues no SPARQL."""
         monkeypatch.setattr(iw, "CHECKPOINT_DIR", tmp_path)
+        monkeypatch.delenv("PIPELINE_FORCE", raising=False)
         category = iw.Category("Q9143", "language", "programming language", "class_root")
         iw.save_checkpoint(
             "Q9143",
+            100,
             [{"wd_id": "Q1", "display_name": "A", "description": "", "type": "language"}],
         )
 
@@ -237,6 +262,35 @@ class TestCheckpointing:
         assert len(rows) == 1
         assert health["status"] == "checkpoint"
         assert called == [], "SPARQL should not be called when checkpoint exists"
+
+    def test_pipeline_force_bypasses_checkpoint(self, tmp_path, monkeypatch):
+        """PIPELINE_FORCE=1 must ignore any existing checkpoint and re-fetch."""
+        monkeypatch.setattr(iw, "CHECKPOINT_DIR", tmp_path)
+        monkeypatch.setenv("PIPELINE_FORCE", "1")
+        category = iw.Category("Q9143", "language", "programming language", "class_root")
+        iw.save_checkpoint(
+            "Q9143",
+            100,
+            [{"wd_id": "QOLD", "display_name": "old", "description": "", "type": "language"}],
+        )
+
+        # Pretend SPARQL returns a fresh row
+        monkeypatch.setattr(iw, "lookup_label", lambda q: "programming language")
+        monkeypatch.setattr(
+            iw,
+            "_sparql",
+            lambda q: [
+                {
+                    "item": {"value": "http://www.wikidata.org/entity/QNEW"},
+                    "itemLabel": {"value": "new"},
+                }
+            ],
+        )
+
+        rows, health = iw.fetch_category_with_checkpoint(category, limit=100)
+        assert len(rows) == 1
+        assert rows[0]["wd_id"] == "QNEW"
+        assert health["status"] == "ok"
 
 
 class TestFetchAliases:
