@@ -66,10 +66,12 @@ export function App() {
   const [relatedTech, setRelatedTech] = useState<RelatedTechResult | null>(null);
 
   // Trend series for selected entity + user-selectable lookback window.
-  // Default 365d: HN dataset + GH Archive lag 6-12mo, so a year is wide
-  // enough to show history for most techs without being noisy.
+  // Default 730d (2y): HN dataset + GH Archive ingest lag real-time by
+  // 12-18mo on alpha; a 1y window frequently starts *after* the last
+  // available data point and shows empty.  2y is the narrowest window
+  // that consistently catches the tail of the data for active techs.
   const [trendSeries, setTrendSeries] = useState<TrendSeriesResult | null>(null);
-  const [trendWindowDays, setTrendWindowDays] = useState<number>(365);
+  const [trendWindowDays, setTrendWindowDays] = useState<number>(730);
 
   const items = result?.items ?? [];
   const selectedHit = useMemo(
@@ -610,6 +612,7 @@ export function App() {
                   { label: '90d', days: 90 },
                   { label: '6m', days: 180 },
                   { label: '1y', days: 365 },
+                  { label: '2y', days: 730 },
                   { label: 'All', days: 3650 },
                 ].map(opt => (
                   <button
