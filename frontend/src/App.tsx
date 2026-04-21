@@ -581,8 +581,10 @@ export function App() {
                     </li>
                   ))}
                 </ul>
+              ) : relatedTech && relatedTech.items.length === 0 ? (
+                <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>No graph neighbors yet for this technology — curated seeds and rarely-mentioned entities often land here until more edge data accumulates.</p>
               ) : detailEntityId ? (
-                <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>Loading… (resolver may not be deployed yet)</p>
+                <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>Loading…</p>
               ) : (
                 <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>Select a technology</p>
               )}
@@ -613,9 +615,13 @@ export function App() {
                 <div style={{ marginTop: 10 }}>
                   <Sparkline points={trendSeries.points.map(p => ({ ts: String(p.ts), value: p.value }))} />
                 </div>
+              ) : trendSeries && trendSeries.points.length === 0 ? (
+                <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 8 }}>
+                  No trend series data — this technology has no mention history in the current HN / GitHub Archive window.
+                </p>
               ) : (
                 <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 8 }}>
-                  {detailEntityId ? 'No trend series data (resolver may not be deployed yet)' : 'Select a technology'}
+                  {detailEntityId ? 'Loading…' : 'Select a technology'}
                 </p>
               )}
             </section>
