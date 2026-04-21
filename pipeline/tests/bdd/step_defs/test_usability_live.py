@@ -28,6 +28,7 @@ scenarios(
     "../features/live_surfaces.feature",
     "../features/data_quality.feature",
     "../features/service_health.feature",
+    "../features/search_quality.feature",
 )
 
 
@@ -340,3 +341,67 @@ def _http_status(ctx, status):
 def _json_key_equals(ctx, key, value):
     payload = json.loads(ctx["body"])
     assert payload.get(key) == value, payload
+
+
+# ---------------------------------------------------------------------------
+# search_quality.feature
+# ---------------------------------------------------------------------------
+
+
+@then(parsers.parse("no two items in the top {n:d} share the same canonicalName"))
+def _no_duplicate_canonical(ctx, n):
+    top = ctx["items"][:n]
+    names = [
+        (item.get("technology") or {}).get("canonicalName") for item in top
+    ]
+    seen: set[str] = set()
+    dupes: list[str] = []
+    for name in names:
+        if name in seen:
+            dupes.append(name)
+        seen.add(name)
+    assert not dupes, f"duplicate canonical names in top {n}: {dupes}"
+
+
+@then(parsers.parse('no returned item lists both "{alias_a}" and "{alias_b}" as aliases'))
+def _no_false_merge_aliases(ctx, alias_a, alias_b):
+    for item in ctx["items"]:
+        aliases = (item.get("technology") or {}).get("aliases") or []
+        if alias_a in aliases and alias_b in aliases:
+            raise AssertionError(
+                f"False-merge detected: entity {item!r} lists both {alias_a!r} and {alias_b!r}"
+            )
+
+
+@then(parsers.parse('an item with canonicalName "{name}" appears in the top {n:d}'))
+def _item_named_in_top_n(ctx, name, n):
+    top = ctx["items"][:n]
+    found = [item for item in top if (item.get("technology") or {}).get("canonicalName") == name]
+    names_seen = [
+        (i.get("technology") or {}).get("canonicalName") for i in top
+    ]
+    assert found, f"{name!r} not in top {n}; saw: {names_seen}"
+
+
+@then(parsers.parse('an item with canonicalName "{name}" or any alias match appears in the top {n:d}'))
+def _item_named_or_alias_in_top_n(ctx, name, n):
+    """Looser than the strict canonical-name match.  Passes if either
+    the canonical name is in the top N, OR any item in the top N lists
+    the canonical name as an alias (covers the case where a curated
+    entity merged with a Wikidata entity and took the Wikidata label).
+    """
+    top = ctx["items"][:n]
+    direct = [
+        item for item in top if (item.get("technology") or {}).get("canonicalName") == name
+    ]
+    via_alias = [
+        item
+        for item in top
+        if name in ((item.get("technology") or {}).get("aliases") or [])
+    ]
+    names_seen = [
+        (i.get("technology") or {}).get("canonicalName") for i in top
+    ]
+    assert direct or via_alias, (
+        f"{name!r} not in top {n} (neither canonicalName nor alias); saw: {names_seen}"
+    )

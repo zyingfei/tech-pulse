@@ -91,7 +91,14 @@ _Add a brief overview of your project architecture_
 
 ## Conventions & Patterns
 
-_Add your project-specific conventions here_
+### Cache discipline
+
+Pipeline downloads (Wikidata SPARQL, HuggingFace datasets, GH Archive, deps.dev, SO Survey) happen *strictly once per source* across all execution contexts. See `docs/operations/shared-cache.md` for the full contract.
+
+- Host path: `/var/cache/techpulse/`
+- Single env var: `TECHPULSE_CACHE_ROOT` (plus `HF_HOME` pointing into it)
+- Three contexts — manual SSH runs, GitHub runner jobs, K8s pipeline pods — all share the same tree
+- Never hardcode `~/.cache/techpulse` or similar; read the env var
 
 ## External Imports (`imports/`)
 

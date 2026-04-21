@@ -104,6 +104,9 @@ class PipelineStep:
     # Relative path (from ROOT_DIR) to expected output parquet.
     # When set, the step is skipped if the file is fresh and PIPELINE_FORCE is off.
     output_parquet: Optional[str] = None
+    # Extra CLI args passed to the script after the interpreter invocation.
+    # Used when a step needs flags beyond env vars.
+    cli_args: tuple[str, ...] = ()
 
 
 # ---------------------------------------------------------------------------
@@ -218,12 +221,31 @@ def _resolve_active_stages() -> set[str]:
     return requested
 
 
+def _active_profile() -> str:
+    """Resolve the corpus profile name used to scope the parquet cache.
+
+    Falls back to 'default' when no profile is set so the cache is always
+    scoped — a legacy cache that lived at `parquet/foo.parquet` would be a
+    stale cross-profile hit once profiles are enabled.
+    """
+    return os.getenv("TECHPULSE_CORPUS_PROFILE", "default")
+
+
 def _cached_parquet_path(relative_path: str) -> Optional[Path]:
-    """Return the durable cache path for a workspace-relative parquet, or None if cache is off."""
+    """Return the durable cache path for a workspace-relative parquet, or None if cache is off.
+
+    Cache is scoped by corpus profile so small/full/smoke runs never read
+    each other's output: /var/cache/techpulse/parquet/<profile>/<basename>.parquet.
+    """
     cache_root = os.getenv("TECHPULSE_CACHE_ROOT", "")
     if not cache_root:
         return None
-    return Path(cache_root) / "parquet" / Path(relative_path).name
+    return (
+        Path(cache_root)
+        / "parquet"
+        / _active_profile()
+        / Path(relative_path).name
+    )
 
 
 def _parquet_is_current(relative_path: str, max_age_hours: float) -> bool:
@@ -328,6 +350,19 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
             stage="ingest",
             env_overrides={"OUTPUT_PATH": "data/package_metadata.parquet"},
             output_parquet="data/package_metadata.parquet",
+        )
+    )
+
+    # Curated essentials: specs / foundations / CNCF-adjacent tools Wikidata
+    # filters out.  Tiny deterministic YAML→parquet lift; uses the normal
+    # parquet-age gate so it skips when its output is fresh.
+    _maybe_add(
+        PipelineStep(
+            name="Ingest Curated Entities",
+            script="pipeline/src/ingest_curated.py",
+            stage="ingest",
+            env_overrides={"OUTPUT_PATH": "data/curated_entities.parquet"},
+            output_parquet="data/curated_entities.parquet",
         )
     )
 
@@ -478,6 +513,9 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
 
     # Stage 4: offline feature computation.
     # run_feature_jobs.py skips when the snapshot version already exists.
+    # --promote=bootstrap makes the fresh snapshot the new active one without
+    # gating on evaluation thresholds; without it, active_feature_snapshot stays
+    # pinned to whatever was first promoted and subsequent runs are ignored.
     # Use a large window (10 years) so historical HN/GH Archive data is included
     # in trend score computation rather than being cut off at the 90-day default.
     _maybe_add(
@@ -486,6 +524,7 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
             script="pipeline/src/run_feature_jobs.py",
             stage="features",
             env_overrides={"DATABASE_URL": db_url, "PIPELINE_TREND_WINDOW_DAYS": "3650"},
+            cli_args=("--promote=bootstrap", "--surface=trending_now"),
         )
     )
 
@@ -624,6 +663,10 @@ def run_batch_step(step: PipelineStep) -> StepMetrics:
     else:
         command = [sys.executable, "-u", str(ROOT_DIR / step.script)]
 
+    # Append any step-specific CLI args (e.g. --promote=bootstrap for run_feature_jobs).
+    if step.cli_args:
+        command.extend(step.cli_args)
+
     logger.info("▶ [%s] starting", step.name)
     logger.info("  command: %s", shlex.join(command))
 
@@ -682,6 +725,91 @@ def run_batch_step(step: PipelineStep) -> StepMetrics:
     return metrics
 
 
+# ---------------------------------------------------------------------------
+# Parallel DAG execution
+# ---------------------------------------------------------------------------
+#
+# Stage dependencies (coarse):
+#   ingest*  → resolve → load → mention_signals → features
+#                                              ↘ index (parallel with features)
+#
+# Within 'ingest' all steps are independent and run in parallel.  Within
+# 'resolve' the edge-extraction steps are independent of each other (they all
+# depend on 'Resolve Canonical Entities') so they also run in parallel.
+#
+# We use Prefect's task.submit() + wait_for so step-level logs stay grouped
+# per stage and failures surface naturally as raised exceptions.
+
+
+def _execute_plan_parallel(
+    steps: list[PipelineStep], logger
+) -> list[StepMetrics]:
+    """Run steps respecting stage-level dependencies with in-stage parallelism."""
+    by_stage: dict[str, list[PipelineStep]] = {}
+    for s in steps:
+        by_stage.setdefault(s.stage, []).append(s)
+
+    completed: list[StepMetrics] = []
+
+    def _run_stage(stage_name: str) -> None:
+        stage_steps = by_stage.get(stage_name, [])
+        if not stage_steps:
+            return
+
+        # For 'resolve' the edge-extraction jobs depend on the entity snapshot,
+        # so run 'Resolve Canonical Entities' first and the extractors after.
+        if stage_name == "resolve":
+            head = [s for s in stage_steps if "Resolve" in s.name]
+            tail = [s for s in stage_steps if "Resolve" not in s.name]
+            for s in head:
+                logger.info("▶ stage=%s  %s", stage_name, s.name)
+                completed.append(run_batch_step(s))
+            if tail:
+                logger.info(
+                    "▶ stage=%s  parallel: %s",
+                    stage_name,
+                    ", ".join(s.name for s in tail),
+                )
+                futures = [run_batch_step.submit(s) for s in tail]
+                for f in futures:
+                    completed.append(f.result())
+            return
+
+        # 'load' steps have a hard dependency: Compute Mention Signals
+        # looks up technology.id rows that Load Postgres writes, so the
+        # signals step FK-fails if run in parallel. Serialize within stage.
+        if stage_name == "load":
+            head = [s for s in stage_steps if "Load Postgres" in s.name]
+            tail = [s for s in stage_steps if "Load Postgres" not in s.name]
+            for s in head + tail:
+                logger.info("▶ stage=%s  %s", stage_name, s.name)
+                completed.append(run_batch_step(s))
+            return
+
+        if len(stage_steps) == 1:
+            s = stage_steps[0]
+            logger.info("▶ stage=%s  %s", stage_name, s.name)
+            completed.append(run_batch_step(s))
+            return
+
+        logger.info(
+            "▶ stage=%s  parallel: %s",
+            stage_name,
+            ", ".join(s.name for s in stage_steps),
+        )
+        futures = [run_batch_step.submit(s) for s in stage_steps]
+        for f in futures:
+            completed.append(f.result())
+
+    # Sequential stage order; parallelism happens within each stage.
+    # (features and index could theoretically run in parallel but both write
+    # to Postgres and would fight for the same connection pool — keep serial.)
+    for stage_name in KNOWN_STAGES:
+        _run_stage(stage_name)
+
+    return completed
+
+
 @flow(name="techpulse-batch-pipeline")
 def techpulse_batch_pipeline() -> None:
     """Run the full TechPulse pipeline end-to-end with Prefect-managed retries.
@@ -716,11 +844,7 @@ def techpulse_batch_pipeline() -> None:
 
     logger.info("─" * 50)
 
-    all_metrics: list[StepMetrics] = []
-    for i, step in enumerate(steps, 1):
-        logger.info("Step %d/%d: %s", i, len(steps), step.name)
-        m = run_batch_step(step)
-        all_metrics.append(m)
+    all_metrics = _execute_plan_parallel(steps, logger)
 
     pipeline_duration = time.time() - pipeline_start
 

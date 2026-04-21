@@ -23,6 +23,14 @@ public class KubernetesJobBackend implements PipelineBackend {
     private static final Logger log = LoggerFactory.getLogger(KubernetesJobBackend.class);
     private static final String NAMESPACE = "techpulse";
     private static final String PIPELINE_IMAGE = "techpulse/pipeline:test-env";
+    // Shared durable cache on the K3s host — survives pod lifecycle and is readable
+    // from runner-host contexts.  The pipeline checks TECHPULSE_CACHE_ROOT first for
+    // HTTP / parquet caches; HF_HOME uses the same tree for dataset + hub caches.
+    private static final String CACHE_HOST_PATH = "/var/cache/techpulse";
+    private static final String CACHE_MOUNT_PATH = "/app/cache";
+    // tp-worker GID on the alpha host — lets the pod (running as root) write
+    // files group-owned by tp-worker so runner-side reads work.
+    private static final long TP_WORKER_GID = 1000L;
 
     private final KubernetesClient kubernetesClient;
 
@@ -40,10 +48,18 @@ public class KubernetesJobBackend implements PipelineBackend {
         // Delete any existing job with the same name
         kubernetesClient.batch().v1().jobs().inNamespace(NAMESPACE).withName(jobName).delete();
 
+        Job job = buildJob(jobName, run, spec);
+
+        kubernetesClient.batch().v1().jobs().inNamespace(NAMESPACE).resource(job).create();
+        log.info("Created pipeline Job: {}", jobName);
+        return jobName;
+    }
+
+    /** Visible for testing — builds the Job spec without touching Kubernetes. */
+    Job buildJob(String jobName, SourceRun run, PipelineRunSpec spec) {
         List<EnvVar> envVars = buildEnvVars(run, spec);
 
-        Job job =
-                new JobBuilder()
+        return new JobBuilder()
                         .withNewMetadata()
                         .withName(jobName)
                         .withNamespace(NAMESPACE)
@@ -62,6 +78,9 @@ public class KubernetesJobBackend implements PipelineBackend {
                         .endMetadata()
                         .withNewSpec()
                         .withRestartPolicy("Never")
+                        .withNewSecurityContext()
+                        .withFsGroup(TP_WORKER_GID)
+                        .endSecurityContext()
                         .addNewContainer()
                         .withName("pipeline")
                         .withImage(pipelineImage)
@@ -70,6 +89,10 @@ public class KubernetesJobBackend implements PipelineBackend {
                         .addNewVolumeMount()
                         .withName("data")
                         .withMountPath("/app/data")
+                        .endVolumeMount()
+                        .addNewVolumeMount()
+                        .withName("cache")
+                        .withMountPath(CACHE_MOUNT_PATH)
                         .endVolumeMount()
                         .withNewResources()
                         .addToRequests("memory", new Quantity("2Gi"))
@@ -83,14 +106,17 @@ public class KubernetesJobBackend implements PipelineBackend {
                         .withClaimName("pipeline-data")
                         .endPersistentVolumeClaim()
                         .endVolume()
+                        .addNewVolume()
+                        .withName("cache")
+                        .withNewHostPath()
+                        .withPath(CACHE_HOST_PATH)
+                        .withType("DirectoryOrCreate")
+                        .endHostPath()
+                        .endVolume()
                         .endSpec()
                         .endTemplate()
                         .endSpec()
                         .build();
-
-        kubernetesClient.batch().v1().jobs().inNamespace(NAMESPACE).resource(job).create();
-        log.info("Created pipeline Job: {}", jobName);
-        return jobName;
     }
 
     @Override
@@ -172,6 +198,31 @@ public class KubernetesJobBackend implements PipelineBackend {
                         .withName("MEILI_URL")
                         .withValue("http://meilisearch:7700")
                         .build());
+
+        // Point all caches at the shared host-path mount so downloads (Wikidata
+        // SPARQL, HF datasets, GH Archive, deps.dev) happen strictly once per
+        // source across pod invocations and runner jobs.
+        envVars.add(
+                new EnvVarBuilder()
+                        .withName("TECHPULSE_CACHE_ROOT")
+                        .withValue(CACHE_MOUNT_PATH)
+                        .build());
+        envVars.add(
+                new EnvVarBuilder()
+                        .withName("HF_HOME")
+                        .withValue(CACHE_MOUNT_PATH + "/huggingface")
+                        .build());
+
+        // Forward the preset name so the pipeline's parquet cache can scope
+        // outputs per profile (smoke / homelab_small / homelab_full).  Without
+        // this, a homelab_full run would hit stale homelab_small cached outputs.
+        if (run.getPreset() != null && !run.getPreset().isBlank()) {
+            envVars.add(
+                    new EnvVarBuilder()
+                            .withName("TECHPULSE_CORPUS_PROFILE")
+                            .withValue(run.getPreset())
+                            .build());
+        }
 
         // HF token from secret (optional)
         envVars.add(

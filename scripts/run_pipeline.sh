@@ -13,10 +13,20 @@ fi
 
 mkdir -p data
 
-# Keep runtime and data caches outside the checkout so the self-hosted runner can reuse them.
-: "${TECHPULSE_CACHE_ROOT:=${HOME}/.cache/techpulse}"
+# Cache discipline: use the shared host-level cache when available so that
+# manual SSH runs, runner jobs, and K8s pipeline Jobs all share one tree —
+# downloads happen strictly once per source.  Fall back to $HOME/.cache for
+# developer workstations where /var/cache/techpulse does not exist.
+DEFAULT_SHARED_CACHE="/var/cache/techpulse"
+if [[ -z "${TECHPULSE_CACHE_ROOT:-}" ]]; then
+  if [[ -d "$DEFAULT_SHARED_CACHE" && -w "$DEFAULT_SHARED_CACHE" ]]; then
+    TECHPULSE_CACHE_ROOT="$DEFAULT_SHARED_CACHE"
+  else
+    TECHPULSE_CACHE_ROOT="${HOME}/.cache/techpulse"
+  fi
+fi
 : "${UV_CACHE_DIR:=${HOME}/.cache/uv}"
-: "${HF_HOME:=${HOME}/.cache/huggingface}"
+: "${HF_HOME:=${TECHPULSE_CACHE_ROOT}/huggingface}"
 : "${HF_DATASETS_CACHE:=${HF_HOME}/datasets}"
 : "${HF_HUB_CACHE:=${HF_HOME}/hub}"
 export TECHPULSE_CACHE_ROOT UV_CACHE_DIR HF_HOME HF_DATASETS_CACHE HF_HUB_CACHE
