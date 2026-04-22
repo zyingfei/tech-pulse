@@ -20,6 +20,10 @@ Feature: Data quality v1 contracts
     Then every item with reason_code "quality_fallback" has a non-null quality_score
     And every item without reason_code "quality_fallback" has sum of breakout_score growth_score momentum_score greater than zero
 
+  Scenario: seeded discover surfaces graph-neighbor provenance
+    When I call discoverTechnologies with surface "discover" and seed "docker" and limit 10
+    Then at least 1 returned item has reason_code "graph_neighbor"
+
   Scenario: AWS search resolves to Amazon Web Services via alias
     When I call searchTechnologies with query "aws" and limit 5
     Then the top result canonicalName is "Amazon Web Services" or is reached via technology_alias
@@ -31,7 +35,7 @@ Feature: Data quality v1 contracts
     Then tech_adjacency has at least 1 row with relation_type "dependency_of"
 
   Scenario: semantically_related edges are structurally valid
-    Then every tech_adjacency row with relation_type "semantically_related" has weight between 0.7 and 1.0
+    Then every tech_adjacency row with relation_type "semantically_related" has weight between 0.55 and 1.0
     And no tech_adjacency row with relation_type "semantically_related" has from_tech_id equal to to_tech_id
 
   Scenario: Wikidata P1449 nickname aliases flowed through

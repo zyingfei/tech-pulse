@@ -16,6 +16,7 @@ dependencies = [
     "networkx>=3.3",
     "scipy>=1.13",
     "meilisearch>=0.31",
+    "wordfreq>=3.1",
 ]
 
 [project.optional-dependencies]

@@ -7,6 +7,9 @@ import com.techpulse.proto.recommendation.Recommendation;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
 import javax.sql.DataSource;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -255,5 +258,46 @@ class RankingOrchestratorTest {
         assertThat(result.recommendations().get(0).getEntityId()).isEqualTo("high-conf");
         assertThat(result.recommendations().get(0).getScore())
                 .isGreaterThan(result.recommendations().get(1).getScore());
+    }
+
+    @Test
+    void candidateSourceReasonsAreUnionedWithPrimaryReason() {
+        RankingOrchestrator.RankResult result =
+                ranker.rank(
+                        List.of("entity-x"),
+                        10,
+                        new RankingOrchestrator.RankOptions(
+                                false,
+                                "",
+                                null,
+                                null,
+                                Set.of(),
+                                Map.of(
+                                        "entity-x",
+                                        new LinkedHashSet<>(
+                                                List.of("graph_neighbor", "semantic_match")))));
+
+        Recommendation rec = result.recommendations().get(0);
+        assertThat(rec.getReasonRefsList().stream().map(r -> r.getKey()).toList())
+                .containsExactly("trending", "graph_neighbor", "semantic_match");
+    }
+
+    @Test
+    void qualityFallbackReasonStillAppendsAfterCandidateSourceReasons() {
+        RankingOrchestrator.RankResult result =
+                ranker.rank(
+                        List.of("entity-x"),
+                        10,
+                        new RankingOrchestrator.RankOptions(
+                                false,
+                                "",
+                                null,
+                                null,
+                                Set.of("entity-x"),
+                                Map.of("entity-x", Set.of("graph_neighbor"))));
+
+        Recommendation rec = result.recommendations().get(0);
+        assertThat(rec.getReasonRefsList().stream().map(r -> r.getKey()).toList())
+                .containsExactly("trending", "graph_neighbor", "quality_fallback");
     }
 }

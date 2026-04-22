@@ -46,24 +46,43 @@ class SearchTechnologiesGraphQlTest {
                                             SearchEntitiesRequest request,
                                             StreamObserver<SearchEntitiesResponse>
                                                     responseObserver) {
-                                        Entity kubernetes =
+                                        Entity docker =
                                                 Entity.newBuilder()
-                                                        .setId("kubernetes")
-                                                        .setName("Kubernetes")
-                                                        .setCanonicalName("Kubernetes")
-                                                        .addAliases("k8s")
+                                                        .setId("docker")
+                                                        .setName("Docker")
+                                                        .setCanonicalName("Docker")
+                                                        .addAliases("docker-engine")
                                                         .setCategory("infrastructure")
                                                         .setMaturity("mature")
                                                         .setDescription(
-                                                                "Open-source orchestration platform.")
+                                                                "Container runtime and packaging platform.")
+                                                        .setQualityScore(0.65f)
+                                                        .build();
+                                        Entity dockerfile =
+                                                Entity.newBuilder()
+                                                        .setId("dockerfile")
+                                                        .setName("Dockerfile")
+                                                        .setCanonicalName("Dockerfile")
+                                                        .setCategory("infrastructure")
+                                                        .setMaturity("mature")
+                                                        .setDescription("Docker build recipe format.")
                                                         .setQualityScore(0.95f)
                                                         .build();
                                         responseObserver.onNext(
                                                 SearchEntitiesResponse.newBuilder()
-                                                        .setTotalCount(1)
+                                                        .setTotalCount(2)
                                                         .addResults(
                                                                 SearchHit.newBuilder()
-                                                                        .setEntity(kubernetes)
+                                                                        .setEntity(docker)
+                                                                        .setLexicalScore(1.0f)
+                                                                        .setSemanticScore(1.0f)
+                                                                        .addMatchedAliases("docker-engine")
+                                                                        .build())
+                                                        .addResults(
+                                                                SearchHit.newBuilder()
+                                                                        .setEntity(dockerfile)
+                                                                        .setLexicalScore(0.75f)
+                                                                        .setSemanticScore(0.449f)
                                                                         .build())
                                                         .build());
                                         responseObserver.onCompleted();
@@ -88,19 +107,22 @@ class SearchTechnologiesGraphQlTest {
     }
 
     @Test
-    void searchTechnologiesQueryReturnsKubernetesThroughGateway() {
+    void searchTechnologiesQueryPreservesRankedOrderAndScoresThroughGateway() {
         var executionResult =
                 dgsQueryExecutor.execute(
                         """
             query {
-              searchTechnologies(query: "kubernetes") {
+              searchTechnologies(query: "docker") {
                 totalCount
                 items {
                   technology {
+                    id
                     canonicalName
                     aliases
                     maturity
                   }
+                  lexicalScore
+                  semanticScore
                 }
               }
             }
@@ -112,18 +134,33 @@ class SearchTechnologiesGraphQlTest {
         Map<String, Object> searchTechnologies =
                 (Map<String, Object>)
                         ((Map<String, Object>) executionResult.getData()).get("searchTechnologies");
-        assertThat(searchTechnologies.get("totalCount")).isEqualTo(1);
+        assertThat(searchTechnologies.get("totalCount")).isEqualTo(2);
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> items =
                 (List<Map<String, Object>>) searchTechnologies.get("items");
-        assertThat(items).hasSize(1);
+        assertThat(items).hasSize(2);
 
         @SuppressWarnings("unchecked")
-        Map<String, Object> technology =
+        Map<String, Object> firstTechnology =
                 (Map<String, Object>) ((Map<String, Object>) items.get(0).get("technology"));
-        assertThat(technology.get("canonicalName")).isEqualTo("Kubernetes");
-        assertThat((List<String>) technology.get("aliases")).containsExactly("k8s");
-        assertThat(technology.get("maturity")).isEqualTo("mature");
+        assertThat(firstTechnology.get("id")).isEqualTo("docker");
+        assertThat(firstTechnology.get("canonicalName")).isEqualTo("Docker");
+        assertThat((List<String>) firstTechnology.get("aliases")).containsExactly("docker-engine");
+        assertThat(firstTechnology.get("maturity")).isEqualTo("mature");
+        assertThat(((Number) items.get(0).get("lexicalScore")).doubleValue())
+                .isCloseTo(1.0, org.assertj.core.data.Offset.offset(1e-6));
+        assertThat(((Number) items.get(0).get("semanticScore")).doubleValue())
+                .isCloseTo(1.0, org.assertj.core.data.Offset.offset(1e-6));
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> secondTechnology =
+                (Map<String, Object>) ((Map<String, Object>) items.get(1).get("technology"));
+        assertThat(secondTechnology.get("id")).isEqualTo("dockerfile");
+        assertThat(secondTechnology.get("canonicalName")).isEqualTo("Dockerfile");
+        assertThat(((Number) items.get(1).get("lexicalScore")).doubleValue())
+                .isCloseTo(0.75, org.assertj.core.data.Offset.offset(1e-6));
+        assertThat(((Number) items.get(1).get("semanticScore")).doubleValue())
+                .isCloseTo(0.449, org.assertj.core.data.Offset.offset(1e-6));
     }
 }

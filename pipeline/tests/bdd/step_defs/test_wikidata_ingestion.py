@@ -208,6 +208,7 @@ def _summary_status_count_singular(ctx, n, status):
 @given(parsers.parse("a category {qid} has a persisted checkpoint with {n:d} rows"))
 def _persisted_checkpoint(ctx, qid, n, tmp_path):
     ctx["monkeypatch"].setattr(iw, "CHECKPOINT_DIR", tmp_path)
+    limit = 100
     rows = [
         {
             "wd_id": f"Qtest{i}",
@@ -217,9 +218,10 @@ def _persisted_checkpoint(ctx, qid, n, tmp_path):
         }
         for i in range(n)
     ]
-    iw.save_checkpoint(qid, rows)
+    iw.save_checkpoint(qid, limit, rows)
     ctx["category"] = iw.Category(qid, "test", "programming language", "class_root")
     ctx["checkpoint_rows"] = rows
+    ctx["checkpoint_limit"] = limit
 
 
 @when("ingestion runs for that category with a checkpoint")
@@ -227,7 +229,9 @@ def _ingest_with_checkpoint(ctx):
     sparql_calls = []
     ctx["monkeypatch"].setattr(iw, "_sparql", lambda q: sparql_calls.append(q) or [])
     ctx["monkeypatch"].setattr(iw, "lookup_label", lambda q: "programming language")
-    rows, health = iw.fetch_category_with_checkpoint(ctx["category"], limit=100)
+    rows, health = iw.fetch_category_with_checkpoint(
+        ctx["category"], limit=ctx["checkpoint_limit"]
+    )
     ctx["rows"] = rows
     ctx["health"] = health
     ctx["sparql_calls"] = sparql_calls

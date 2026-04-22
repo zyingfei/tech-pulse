@@ -1,4 +1,4 @@
-"""Unit tests for resolve_entities.should_merge_pair.
+"""Unit tests for resolve_entities.should_merge_pair and build_record.
 
 Focus: the short-name guard. Prior to this PR, two records whose names both
 normalised to "rx" (GNU rx tool + ReactiveX alias) auto-merged via the exact-
@@ -10,9 +10,32 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from resolve_entities import should_merge_pair  # noqa: E402
+from resolve_entities import build_record, should_merge_pair  # noqa: E402
+
+PHANTOM_LABELS = (
+    "Build",
+    "CLI",
+    "Compose",
+    "Control",
+    "File",
+    "From",
+    "Google",
+    "Has",
+    "Make",
+    "Open",
+    "Self",
+    "Time",
+    "WEB",
+    "With",
+)
+
+TRUSTED_SOURCES = ("curated", "wikidata", "depsdev")
+UNTRUSTED_SOURCES = ("github", "survey")
+SAFE_KEEPERS = ("Docker", "Kubernetes", "Python", "PyTorch", "FastAPI")
 
 
 def _pair(
@@ -29,6 +52,15 @@ def _pair(
         "name_variants_l": variants_l or [name_l],
         "name_variants_r": variants_r or [name_r],
     }
+
+
+def _record(label: str, source: str) -> dict[str, object] | None:
+    return build_record(
+        source=source,
+        source_entity_id=f"{source}:{label.lower()}",
+        raw_name=label,
+        display_name=label,
+    )
 
 
 class TestShortNameGuard:
@@ -104,3 +136,26 @@ class TestNormalProbabilityPaths:
         )
         assert merge is False
         assert reason == "skip"
+
+
+class TestSingleTokenCommonWordGate:
+    @pytest.mark.parametrize("label", PHANTOM_LABELS)
+    @pytest.mark.parametrize("source", UNTRUSTED_SOURCES)
+    def test_common_word_phantoms_without_trusted_provenance_are_rejected(self, label: str, source: str):
+        assert _record(label, source) is None
+
+    @pytest.mark.parametrize("label", PHANTOM_LABELS)
+    @pytest.mark.parametrize("source", TRUSTED_SOURCES)
+    def test_common_word_phantoms_with_trusted_provenance_are_kept(self, label: str, source: str):
+        record = _record(label, source)
+        assert record is not None
+        assert record["source"] == source
+
+    @pytest.mark.parametrize("label", SAFE_KEEPERS)
+    @pytest.mark.parametrize("source", UNTRUSTED_SOURCES)
+    def test_non_common_word_technologies_still_build_without_trusted_provenance(
+        self, label: str, source: str
+    ):
+        record = _record(label, source)
+        assert record is not None
+        assert record["source"] == source

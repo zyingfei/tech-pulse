@@ -6,7 +6,10 @@ import com.techpulse.proto.registry.FeatureRef;
 import com.techpulse.proto.registry.PolicyRef;
 import com.techpulse.proto.registry.ReasonRef;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -52,7 +55,10 @@ public class RankingOrchestrator {
      */
     public RankResult rank(
             List<String> entityIds, int limit, boolean debug, String sessionId, String surface) {
-        return rank(entityIds, limit, new RankOptions(debug, sessionId, surface, null, Set.of()));
+        return rank(
+                entityIds,
+                limit,
+                new RankOptions(debug, sessionId, surface, null, Set.of(), Map.of()));
     }
 
     /**
@@ -72,7 +78,7 @@ public class RankingOrchestrator {
         return rank(
                 entityIds,
                 limit,
-                new RankOptions(debug, sessionId, surface, scorerOverride, Set.of()));
+                new RankOptions(debug, sessionId, surface, scorerOverride, Set.of(), Map.of()));
     }
 
     /**
@@ -91,6 +97,8 @@ public class RankingOrchestrator {
         String scorerOverride = opts.scorerOverride();
         Set<String> qualityFallbackIds =
                 opts.qualityFallbackIds() == null ? Set.of() : opts.qualityFallbackIds();
+        Map<String, Set<String>> candidateReasonKeys =
+                opts.candidateReasonKeys() == null ? Map.of() : opts.candidateReasonKeys();
 
         if (entityIds.isEmpty()) {
             return new RankResult(List.of(), "none", "none", "");
@@ -146,7 +154,14 @@ public class RankingOrchestrator {
         for (int i = 0; i < effectiveLimit; i++) {
             Scorer.ScoredCandidate candidate = scored.get(i);
             boolean isQualityFallback = qualityFallbackIds.contains(candidate.entityId());
-            recommendations.add(toProto(candidate, i + 1, policy, debug, isQualityFallback));
+            recommendations.add(
+                    toProto(
+                            candidate,
+                            i + 1,
+                            policy,
+                            debug,
+                            isQualityFallback,
+                            candidateReasonKeys.get(candidate.entityId())));
         }
 
         return new RankResult(
@@ -163,7 +178,8 @@ public class RankingOrchestrator {
             int rank,
             RankingPolicyRecord policy,
             boolean debug,
-            boolean isQualityFallback) {
+            boolean isQualityFallback,
+            Set<String> candidateReasonKeys) {
         Recommendation.Builder builder =
                 Recommendation.newBuilder()
                         .setEntityId(candidate.entityId())
@@ -172,14 +188,8 @@ public class RankingOrchestrator {
                         .setRankingPolicyRef(
                                 PolicyRef.newBuilder()
                                         .setKey(policy.version())
-                                        .setVersionId(policy.version()))
-                        .addReasonRefs(primaryReasonRef(candidate));
-
-        if (isQualityFallback) {
-            // Extra reason ref so clients can tell an eligible-trending entity
-            // apart from a quality-backfilled one on the discover surface.
-            builder.addReasonRefs(ReasonRef.newBuilder().setKey("quality_fallback").build());
-        }
+                                        .setVersionId(policy.version()));
+        builder.addAllReasonRefs(buildReasonRefs(candidate, candidateReasonKeys, isQualityFallback));
 
         if (debug) {
             for (Map.Entry<String, FeatureEntry> featureEntry : candidate.features().entrySet()) {
@@ -199,6 +209,25 @@ public class RankingOrchestrator {
         }
 
         return builder.build();
+    }
+
+    private List<ReasonRef> buildReasonRefs(
+            Scorer.ScoredCandidate candidate,
+            Set<String> candidateReasonKeys,
+            boolean isQualityFallback) {
+        LinkedHashSet<String> reasonKeys = new LinkedHashSet<>();
+        reasonKeys.add(primaryReasonRef(candidate).getKey());
+        if (candidateReasonKeys != null) {
+            reasonKeys.addAll(candidateReasonKeys);
+        }
+        if (isQualityFallback) {
+            // Extra reason ref so clients can tell an eligible-trending entity
+            // apart from a quality-backfilled one on the discover surface.
+            reasonKeys.add("quality_fallback");
+        }
+        return reasonKeys.stream()
+                .map(key -> ReasonRef.newBuilder().setKey(key).build())
+                .toList();
     }
 
     private ReasonRef primaryReasonRef(Scorer.ScoredCandidate candidate) {
@@ -255,16 +284,35 @@ public class RankingOrchestrator {
      * @param qualityFallbackIds entity IDs that the TrendingCandidateProvider surfaced via its
      *     {@code discover} quality-fallback path; those rows receive an extra {@code reason_refs}
      *     entry with key {@code quality_fallback}.
+     * @param candidateReasonKeys entity IDs mapped to candidate-source reason keys such as
+     *     {@code graph_neighbor} and {@code semantic_match}; these are appended to the
+     *     feature-derived primary reason in the ranked protobuf response.
      */
     public record RankOptions(
             boolean debug,
             String sessionId,
             String surface,
             String scorerOverride,
-            Set<String> qualityFallbackIds) {
+            Set<String> qualityFallbackIds,
+            Map<String, Set<String>> candidateReasonKeys) {
         public RankOptions {
             qualityFallbackIds =
                     qualityFallbackIds == null ? Set.of() : Set.copyOf(qualityFallbackIds);
+            candidateReasonKeys =
+                    candidateReasonKeys == null
+                            ? Map.of()
+                            : candidateReasonKeys.entrySet().stream()
+                                    .collect(
+                                            java.util.stream.Collectors.collectingAndThen(
+                                                    java.util.stream.Collectors.toMap(
+                                                            Map.Entry::getKey,
+                                                            entry ->
+                                                                    Collections.unmodifiableSet(
+                                                                            new LinkedHashSet<>(
+                                                                                    entry.getValue())),
+                                                            (left, right) -> left,
+                                                            LinkedHashMap::new),
+                                                    Collections::unmodifiableMap));
         }
     }
 }

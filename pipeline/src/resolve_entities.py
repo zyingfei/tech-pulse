@@ -20,6 +20,7 @@ import polars as pl
 import yaml
 from rapidfuzz import fuzz
 from splink import DuckDBAPI, Linker, SettingsCreator, block_on, comparison_library as cl
+from wordfreq import zipf_frequency
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / "data"
@@ -44,6 +45,13 @@ SOURCE_PRIORITY = {
     "depsdev": 3,
     "survey": 4,
 }
+
+TRUSTED_SINGLE_TOKEN_PROVENANCE_SOURCES = frozenset({"curated", "wikidata", "depsdev"})
+COMMON_ENGLISH_WORD_ZIPF_THRESHOLD = 4.0
+# `wordfreq` misses a couple of the observed Dockerfile/shell leak tokens
+# just below the Zipf cutoff. Keep the dictionary gate as the primary signal,
+# and use this tiny fallback only for those known near-threshold false negatives.
+COMMON_ENGLISH_WORD_FALLBACK_REJECTS = frozenset({"cli", "compose"})
 
 SPECIAL_DISPLAY_OVERRIDES = {
     "react": "React",
@@ -232,6 +240,30 @@ def matches_stop_phrase(label: str | None) -> bool:
         if pattern.search(str(label)):
             return True
     return False
+
+
+def has_high_confidence_provenance(source: str) -> bool:
+    """Return True when a source carries strong identity provenance."""
+    return source in TRUSTED_SINGLE_TOKEN_PROVENANCE_SOURCES
+
+
+@lru_cache(maxsize=50000)
+def english_zipf_frequency(normalized_name: str) -> float:
+    """Return the cached English Zipf frequency for a normalized token."""
+    if not normalized_name or "-" in normalized_name:
+        return 0.0
+    return float(zipf_frequency(normalized_name, "en"))
+
+
+def should_reject_single_token_common_word(*, normalized_name: str, source: str) -> bool:
+    """Reject single-token common English words unless provenance is trusted."""
+    if not normalized_name or "-" in normalized_name:
+        return False
+    if has_high_confidence_provenance(source):
+        return False
+    if normalized_name in COMMON_ENGLISH_WORD_FALLBACK_REJECTS:
+        return True
+    return english_zipf_frequency(normalized_name) >= COMMON_ENGLISH_WORD_ZIPF_THRESHOLD
 
 
 @dataclass(frozen=True)
@@ -539,6 +571,9 @@ def build_record(
     # the human-facing primary_name to catch patterns defined either way
     # in entity_stop_phrases.yaml.
     if matches_stop_phrase(normalized_name) or matches_stop_phrase(primary_name):
+        return None
+
+    if should_reject_single_token_common_word(normalized_name=normalized_name, source=source):
         return None
 
     name_variants = unique_preserve_order(
