@@ -601,6 +601,34 @@ export function App() {
                   <p>Switch to the Discover tab to see ranked technology recommendations.</p>
                 </div>
               )}
+              {/* Degenerate-shadow banner. Happens when the LightGBM model is
+                  in cold-start: trained on a label window with zero engagement
+                  events, so ONNX predicts 0 for every input. The list rows all
+                  show 'score 0.000' which looks like "the model is broken" but
+                  it's actually "the model has no signal yet" — say so. */}
+              {scorerMode === 'shadow'
+                && discoverResult
+                && discoverResult.items.length > 0
+                && discoverResult.items.every((i) => i.score === 0) && (
+                  <div
+                    style={{
+                      margin: '12px 0',
+                      padding: '10px 12px',
+                      background: 'rgba(234, 179, 8, 0.08)',
+                      border: '1px solid rgba(234, 179, 8, 0.3)',
+                      borderRadius: 6,
+                      fontSize: 12,
+                      color: 'var(--text-muted)',
+                    }}
+                  >
+                    <strong>Shadow model predicts 0 for every candidate.</strong> This
+                    means the engagement ranker was trained during a cold-start (no
+                    user_event data yet), so its output carries no signal. The list
+                    order you see is the raw candidate pool sorted by graph weight,
+                    not a real ranking. Will improve once user clicks accumulate and
+                    the trainer reruns.
+                  </div>
+                )}
               {scorerMode === 'compare'
                 && discoverResult
                 && discoverResult.shadowItems
