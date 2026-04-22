@@ -53,7 +53,7 @@ This closes the loop between "what the user actually reads out in the wild" and 
 
 1. **Backend target: alpha K3s (192.168.10.133).** Extension host permissions and `TECHPULSE_BASE` pin to the alpha ingress. Backend changes deploy to alpha before the extension is usable; extension dev can proceed in parallel against mocks.
 2. **NER is server-only, on a dedicated REST channel** (`POST /extract`, not GraphQL). Raw page text goes to the server; no client-side alias trie, no baked alias bundle. Keeping this outside GraphQL avoids schema churn for a text-heavy, read-only call and leaves the door open for streaming responses later. Trade: ~100–300 ms roundtrip before badges render on short pages; ~500–800 ms on long-form articles.
-3. **Seen-before is server-backed from day one** via a new `userHistoryByEntity(visitorId, entityId, limit)` GraphQL query. No client-only fallback — history survives clearing extension state and is ready for cross-device unification in v1.
+3. **Seen-before is server-backed from day one** via a new `userHistoryByEntity(visitorId, entityId, limit)` GraphQL query. History persists across tabs and sessions on the same device for as long as `chrome.storage.local` keeps the same `visitorId`. If the user clears extension storage or reinstalls the extension, a new `visitorId` is generated and prior history is no longer reachable — cross-device / durable-identity unification requires auth, which is a v1 concern.
 4. **Identity is device-level.** `visitorId` / `sessionId` live in `chrome.storage.local`, not cookies. The extension passes them explicitly on every event + discover + history call. Cross-surface identity unification (web UI cookies ↔ extension storage) is a v1 concern.
 5. **No auth layer.** `/graphql` and `/extract` are public. Chrome extensions bypass CORS via MV3 host permissions; the gateway's CORS config is extended to accept `chrome-extension://*` origins for `/extract`.
 
@@ -129,13 +129,27 @@ This closes the loop between "what the user actually reads out in the wild" and 
   type UserHistoryResult { items: [UserHistoryItem!]!, totalCount: Int! }
   userHistoryByEntity(visitorId: String!, entityId: ID!, limit: Int = 5): UserHistoryResult
   ```
-- **Resolver** delegates to a new `streaming-signal` gRPC `GetUserHistoryByEntity`.
-- **`UserEventRepository.findRecentByVisitorEntity`:** `SELECT event_id, payload_json, occurred_at FROM user_event WHERE visitor_id = :v AND entity_id = :e AND event_type IN ('view','click','dwell') ORDER BY occurred_at DESC LIMIT :n`. Extract `url` / `title` from `payload_json`.
-- **New migration `V15__User_Event_History_Index.sql`:** `CREATE INDEX ix_user_event_visitor_entity_ts ON user_event (visitor_id, entity_id, occurred_at DESC)`.
+- **Resolver** delegates to a new `streaming-signal` gRPC `GetUserHistoryByEntity`. It accepts the current page URL from the caller (passed by the extension) and excludes rows whose `payload_json->>'url'` equals it — "seen before" is always other pages, not this one.
+- **`UserEventRepository.findRecentByVisitorEntity`:** returns one row per distinct URL so view→click→dwell on the same visit collapses into a single history entry. Sketch:
+  ```sql
+  SELECT DISTINCT ON (payload_json->>'url')
+         payload_json->>'url'   AS url,
+         payload_json->>'title' AS title,
+         occurred_at
+  FROM user_event
+  WHERE visitor_id = :v
+    AND entity_id  = :e
+    AND event_type IN ('view','click','dwell')
+    AND payload_json->>'url' IS NOT NULL
+    AND payload_json->>'url' <> :current_url
+  ORDER BY payload_json->>'url', occurred_at DESC
+  LIMIT :n;
+  ```
+- **New migration `V17__User_Event_History_Index.sql`** (V15 and V16 are already taken by `Snapshot_Signal_Table` and `Taxonomy_DependencyOf_Semantic`): `CREATE INDEX ix_user_event_visitor_entity_ts ON user_event (visitor_id, entity_id, occurred_at DESC)`.
 
 ### 6.3 Frontend deep-link params
 
-Patch `frontend/src/App.tsx:134` (initial `useEffect`) to read `URLSearchParams`: seed `draftQuery` / `activeQuery` from `q`, `mode` from `mode` (validated against the 4 known values). Default load path (no params) is unchanged.
+Patch `frontend/src/App.tsx:134` (initial `useEffect`) to read `URLSearchParams` on mount and, if `q` is present, (a) seed `draftQuery` / `activeQuery` with its value, (b) set `mode` from the `mode` param when it's in `{search, discover, trending, compare}`, and (c) call `runSearch(q)` in place of the current hardcoded `runSearch(DEFAULT_QUERY)`. Just setting state is not enough — the initial effect runs once and does not re-fire on `activeQuery` changes, so without passing the URL value directly into `runSearch`, a deep link like `/?q=rust&mode=discover` would still load Kubernetes results and seed Discover from them. Default load path (no params) is unchanged: fall back to `DEFAULT_QUERY` and `mode='search'`.
 
 ## 7. File Layout
 
@@ -169,7 +183,7 @@ proto/src/main/proto/techpulse/catalog.proto                         # +ExtractE
 proto/src/main/proto/techpulse/streaming.proto                       # +GetUserHistoryByEntity
 services/entity-catalog/.../CatalogServiceImpl.java                  # +ExtractEntities impl
 services/entity-catalog/.../AliasAutomatonProvider.java              # NEW
-services/entity-catalog/.../db/migration/V15__User_Event_History_Index.sql  # NEW
+services/entity-catalog/.../db/migration/V17__User_Event_History_Index.sql  # NEW
 services/streaming-signal/.../UserEventRepository.java               # +findRecentByVisitorEntity
 services/streaming-signal/.../StreamingSignalServiceImpl.java        # +GetUserHistoryByEntity
 services/gateway/.../rest/ExtractController.java                     # NEW — POST /extract
