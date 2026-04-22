@@ -1,136 +1,222 @@
-# Chrome Extension — Design
+# Browser Companion — Server-Side Integration Design
 
 > **Status:** Draft — Seeking Feedback
 > **Last Updated:** 2026-04-22
-> **Related:** [System Architecture](./system-architecture.md) · [Public GraphQL](../api/public-graphql.md) · [Internal gRPC](../api/internal-grpc.md)
+> **Related:** [System Architecture](./system-architecture.md) · [Public GraphQL](../api/public-graphql.md) · [Internal gRPC](../api/internal-grpc.md) · bd `tech-pulse-d5e` (POC tracking)
+> **Extension repo:** `techpulse-browser-companion` (external; WXT + React + TypeScript side panel; separate tracking in `tech-pulse-d5e`)
+> **Scope:** This document defines the tech-pulse (server-side) integration contract for the Browser Companion. The extension itself lives in its own repo and is designed separately; fields below are the cross-repo contract both sides must honor.
 
 ## 1. Context
 
-A Chrome MV3 extension that annotates tech entities on any webpage and turns every page visit into a first-class signal for the tech-pulse recommendation system. Three things the extension does:
+The Browser Companion is a thin Chrome side-panel extension that, on explicit user action, analyzes the active tab and shows TechPulse insights (alternatives, graph relations, "you've seen this before" history, deep links into the web UI). Every user interaction flows back as an engagement signal into the existing personalized rerank.
 
-- **Reads** the DOM of whatever page the user is on and surfaces inline badges for recognized tech.
-- **Explains** via a side panel: alternatives, a contrastive graph relation, "you've seen this before" history, and a deep link into the existing UI search.
-- **Writes** user engagement back via the existing `recordAnalyticsEvent` mutation, which already feeds (a) Redis session-boost at rerank time (immediate) and (b) the nightly LightGBM retrain via `user_event` (engagement labels landed in f2b55a9 / 7d46f85).
+What the server side owns:
 
-This closes the loop between "what the user actually reads out in the wild" and the personalized rerank — without asking the user to manually bookmark or paste URLs.
+- Three thin-client REST endpoints under `/api/browser/*` that are the **only** contract surface between the extension and tech-pulse.
+- Fan-out internally to existing services (entity-catalog, graph-adjacency, streaming-signal, recommendation) so the extension never speaks GraphQL or gRPC directly.
+- A new `browser_sidepanel` surface scope for Shadow Mode-aware reranking (see `imports/TechPulse_Active_Shadow_Mode_Plan`).
+- One Flyway migration for a history-lookup index and one tiny frontend patch for deep-link params.
+
+What lives in the extension repo (out of scope here, noted for completeness):
+
+- WXT framework, React + TypeScript side panel.
+- Explicit page analysis via `activeTab` + `chrome.scripting.executeScript` (triggered by side-panel open / refresh button — **no auto-scan on every page load**).
+- Fixture-first sidepanel rendering, typed event queue in the service worker, privacy / page blocklist enforcement, per-host on/off.
 
 ## 2. Architecture
 
 ```
-┌─ Chrome Tab (any website) ──────────────────────────────────────┐
-│  content_script                                                 │
-│    • serializes visible text (TreeWalker, skip code/pre)        │
-│    • POST /extract → [{entity_id, char_range, canonical_name}]  │
-│    • splices hits back into DOM as <tp-badge> spans             │
-│    • intersection observer → dwell timer → events               │
-│  side panel (shadow DOM)                                        │
-│    • per-entity card: alternatives, contrastive relation,       │
-│      seen-before list (server-backed), deep-link button         │
-└──────────────┬──────────────────────────────────────────────────┘
-               │
-       ┌───────┴────────┐
-       ▼ REST           ▼ GraphQL
-┌─────────────┐   ┌─────────────────────────────────────────────┐
-│ /extract    │   │ /graphql on tech-pulse gateway              │
-│ {url, text} │   │   getRelatedTechnologies(entityId)          │
-│ → [hits]    │   │   discoverTechnologies(input)               │
-│             │   │   recordAnalyticsEvent(input)               │
-│             │   │   [NEW] userHistoryByEntity(entityId, k)    │
-└─────────────┘   └─────────────────────────────────────────────┘
-        │                           │
-        ▼                           ▼
-┌─────────────────────────────────────────────────────────────────┐
-│ entity-catalog gRPC (NEW: ExtractEntities)                      │
-│ graph-adjacency gRPC (existing, surfaced via GraphQL)           │
-│ streaming-signal gRPC (NEW: GetUserHistoryByEntity)             │
-│ Postgres: technology, technology_alias, tech_adjacency,         │
-│           user_event                                            │
-│ Redis: tp:session:{sessionId} (session-boost, immediate)        │
-└─────────────────────────────────────────────────────────────────┘
+┌─ Browser Companion (separate repo: techpulse-browser-companion) ────┐
+│  WXT side panel                                                     │
+│    • user opens panel OR clicks refresh on a tab                    │
+│    • activeTab + scripting.executeScript grabs visible text + meta  │
+│    • POST /api/browser/annotate-page → rendered insights            │
+│    • user interactions queued → POST /api/browser/events:batch      │
+│    • GET /api/browser/config on boot + periodic refresh             │
+└──────────────┬──────────────────────────────────────────────────────┘
+               │ REST, thin contract
+               ▼
+┌─ tech-pulse gateway — /api/browser/* (new REST controllers) ────────┐
+│  annotate-page  → fans out internally to:                           │
+│     entity-catalog.ExtractEntities (Aho-Corasick over alias tables) │
+│     graph-adjacency.GetRelatedTechnologies (relations + contrastive │
+│                                              selection)             │
+│     streaming-signal.GetUserHistoryByEntity (DISTINCT ON url, with  │
+│                                              current-URL exclusion) │
+│     recommendation.DiscoverTechnologies(surface='browser_sidepanel')│
+│  events:batch   → fan-out to existing recordAnalyticsEvent path     │
+│                   (Kafka user-events → Postgres user_event + Redis  │
+│                    tp:session:{sessionId}) — immediate session      │
+│                    boost on same session's subsequent reranks       │
+│  config         → feature flags, host blocklist, flush interval     │
+└─────────────────────────────────────────────────────────────────────┘
 ```
 
 ## 3. Design Decisions
 
-1. **Backend target: alpha K3s (192.168.10.133).** Extension host permissions and `TECHPULSE_BASE` pin to the alpha ingress. Backend changes deploy to alpha before the extension is usable; extension dev can proceed in parallel against mocks.
-2. **NER is server-only, on a dedicated REST channel** (`POST /extract`, not GraphQL). Raw page text goes to the server; no client-side alias trie, no baked alias bundle. Keeping this outside GraphQL avoids schema churn for a text-heavy, read-only call and leaves the door open for streaming responses later. Trade: ~100–300 ms roundtrip before badges render on short pages; ~500–800 ms on long-form articles.
-3. **Seen-before is server-backed from day one** via a new `userHistoryByEntity(visitorId, entityId, limit)` GraphQL query. History persists across tabs and sessions on the same device for as long as `chrome.storage.local` keeps the same `visitorId`. If the user clears extension storage or reinstalls the extension, a new `visitorId` is generated and prior history is no longer reachable — cross-device / durable-identity unification requires auth, which is a v1 concern.
-4. **Identity is device-level.** `visitorId` / `sessionId` live in `chrome.storage.local`, not cookies. The extension passes them explicitly on every event + discover + history call. Cross-surface identity unification (web UI cookies ↔ extension storage) is a v1 concern.
-5. **No auth layer.** `/graphql` and `/extract` are public. Chrome extensions bypass CORS via MV3 host permissions; the gateway's CORS config is extended to accept `chrome-extension://*` origins for `/extract`.
+1. **Thin contract, three endpoints.** The extension only speaks `/api/browser/*`. No direct GraphQL, no direct gRPC, no client-side taxonomy knowledge. Lets the extension stay simple and lets the server evolve annotation / ranking internally without extension releases. Aligns with the d5e POC scope.
+2. **Explicit page analysis, not auto-scan.** Per d5e: `activeTab` + `scripting.executeScript` on user action. Avoids the privacy + permissions surface of a permanent content script on `<all_urls>`. Quieter on the user's browser too.
+3. **Server-side NER (Aho-Corasick).** Same reasoning as prior draft: no alias bundle baked into the extension, no client-side trie, matching semantics kept consistent with the offline pipeline (`pipeline/src/extract_comention_edges.py:131–324`).
+4. **Identity is device-level.** `visitorId` / `sessionId` live in extension `chrome.storage.local` and are sent on every `/api/browser/*` call. Persistence is scoped to that storage — if the user clears extension state or reinstalls, a new `visitorId` is minted and prior history is no longer reachable. Cross-device / durable identity requires auth; deferred.
+5. **Extension never chooses a scorer.** Per the Active/Shadow plan: the Browser Companion surface uses the *active* scorer only. `scorer` / `includeShadow` in `DiscoverInput` are never set by the extension. Silent shadow and developer compare mode are enabled server-side (sampled traffic + observation log) without any extension contract change.
+6. **New surface scope: `browser_sidepanel`.** Registered in `taxonomy_term` so (surface_scope, model_family, slot) resolution can target the Browser Companion independently of `discover` / `trending_now` / `related` / `search`. Keeps promotion and shadow eval scoped per surface.
+7. **No auth layer for MVP.** `/api/browser/*` is public. CORS accepts `chrome-extension://*` origins. Same posture as the rest of the read surface.
 
 ## 4. Scope
 
-### 4.1 v0 (this design)
+### 4.1 v0 (this design — server side)
 
-| Feature | What ships |
-|---------|-----------|
-| Inline annotation | Server-side match via `POST /extract`; `<tp-badge>` inline spans |
-| (a) Alternatives | Click badge → card shows top 3 `alternative_to` neighbors |
-| (b) Contrastive relation | Card also shows one relation of a different type: highest-weight edge whose `relationType` is NOT already mentioned on the current page. Falls back to highest-strength edge overall when all four relation types are already present on the page |
-| (c) Seen-before | `userHistoryByEntity(entityId, limit=3)` aggregates `user_event` rows for this `visitorId` where `entity_id` matches; card shows last 3 URLs + titles |
-| (d) Deep link | Card button opens `<alpha>/?q=<name>&mode=search` in a new tab |
-| (e) Engagement events | Badge visible → `view`; card open → `click`; panel dwell >15 s → `dwell`. All tagged `source: "extension"` |
+| Feature | What ships on the server |
+|---------|-------------------------|
+| Page annotation | `POST /api/browser/annotate-page` — returns detected entities with char ranges, per-entity alternatives (top 3 `alternative_to`), per-entity contrastive relation, per-entity "seen before" history |
+| Contrastive relation | Picked server-side: among each entity's edges, return the highest-strength edge whose `relationType` is not already present on this page's `R_page` set; fallback to highest strength overall when all four relation types are already present |
+| Seen-before | Dedup by URL, exclude the current URL, cap at 3 per entity — returned inline in annotate-page |
+| Event intake | `POST /api/browser/events:batch` — fans out to existing `recordAnalyticsEvent`/Kafka path so Redis session boost and nightly LightGBM retrain pick up signal unchanged |
+| Config / feature flags | `GET /api/browser/config` — returns host blocklist, event flush interval, API version, feature flags (e.g. `enableRecommendations`) |
+| Shadow-mode readiness | `browser_sidepanel` registered as a `surface_scope` taxonomy term; annotate-page's internal `DiscoverTechnologies` call sends `surface="browser_sidepanel"` |
+| Deep link | Frontend patch on `/?q=<name>&mode=<search|discover|trending|compare>` (unchanged from prior iteration) |
 
 ### 4.2 v1 (explicit non-goals for v0)
 
-- Cross-surface identity unification (mirror web UI cookies into extension storage when the active tab is on the tech-pulse domain).
-- Unify extension popup UI with frontend `TechnologyCard` via a published component package.
-- Streaming / SSE extraction responses for very long pages.
-- Per-site on/off rules, block-list UI.
-- Firefox MV3 + Safari port.
-- LLM-based contextual disambiguation inside `/extract` (alias trie is sufficient for v0; LLM pass is a quality lift).
-- Account-based auth.
+- Silent shadow enabled on browser_sidepanel traffic (add once the `surface_scope` slot assignment is in production).
+- Durable cross-device identity (requires auth).
+- `/api/browser/annotate-page` streaming response (SSE) for long pages.
+- Developer compare mode surfaced through `/api/browser/*` (stays behind server-side dev flag).
+- Per-user preference embeddings computed from extension events.
+- Aggregate admin dashboard for `source='extension'` events.
 
-## 5. Integration Points
+## 5. Endpoint Contracts
 
-### 5.1 REST (new channel, text-heavy)
+### 5.1 `GET /api/browser/config`
 
-| Purpose | Operation |
-|---------|-----------|
-| Extract entities from page text | `POST /extract` — body `{url, text}` → `[{entityId, canonicalName, matchedAlias, charStart, charEnd, confidence}]` |
+**Purpose:** Extension pulls this on boot and then every N minutes (server-controlled interval). Lets the server change behavior without an extension release.
 
-### 5.2 GraphQL (existing + one new query)
-
-| Purpose | Operation | Reference |
-|---------|-----------|-----------|
-| Alternatives + all graph relations | `getRelatedTechnologies(entityId, first)` | `schema.graphqls:38` — returns `relationType` per edge; client filters for (a) and picks contrastive edge for (b) |
-| Rerank boosted by extension events | `discoverTechnologies(input)` | `schema.graphqls:36`; pass `visitorId` + `sessionId` (fields 142–143) |
-| Event emission | `recordAnalyticsEvent(input)` | `schema.graphqls:13`; `eventType` ∈ {`search`, `click`, `view`, `dwell`} |
-| Seen-before per entity | `userHistoryByEntity(visitorId, entityId, limit)` (new) → `[UserHistoryItem!]!` with `{url, title, occurredAt}` | New query + resolver |
-
-### 5.3 Event shape the extension emits
-
+**Response:**
 ```json
 {
-  "visitorId": "<extension-managed UUID>",
-  "sessionId": "<extension-managed UUID, 30-min refresh>",
-  "eventType": "view | click | dwell",
-  "entityId": "postgres",
-  "occurredAt": "2026-04-22T13:00:00Z",
-  "source": "extension",
-  "payloadJson": "{\"url\":\"...\",\"title\":\"...\",\"annotationCount\":7,\"dwellSeconds\":42}"
+  "apiVersion": "v1",
+  "eventFlushIntervalMs": 5000,
+  "maxPageBytes": 200000,
+  "hostBlocklist": ["*.gov", "*.bank"],
+  "featureFlags": {
+    "enableRecommendations": true,
+    "enableSeenBefore": true
+  },
+  "refreshAfterSeconds": 3600
 }
 ```
 
-`UserEventConsumer` already handles `source ∈ {mock, live}`; `extension` is forward-compatible — the field is stored as-is. Session boost in Redis (`tp:session:{sessionId}`) applies the same session events arrive in.
+### 5.2 `POST /api/browser/annotate-page`
+
+**Purpose:** One call per explicit user action. Takes the active tab's URL + title + text, returns everything the side panel needs to render in a single roundtrip.
+
+**Request:**
+```json
+{
+  "url": "https://news.ycombinator.com/item?id=12345",
+  "title": "Ask HN: Which database for ...",
+  "text": "<up to 200 KB of visible page text>",
+  "visitorId": "<UUID, persistent>",
+  "sessionId": "<UUID, 30-min>"
+}
+```
+
+**Response:**
+```json
+{
+  "schemaVersion": "v1",
+  "entities": [
+    {
+      "entityId": "postgres",
+      "canonicalName": "PostgreSQL",
+      "matchedAlias": "Postgres",
+      "charStart": 431,
+      "charEnd": 439,
+      "confidence": 0.93,
+      "alternatives": [
+        {"entityId": "mysql", "canonicalName": "MySQL", "strength": 0.82},
+        {"entityId": "sqlite", "canonicalName": "SQLite", "strength": 0.71},
+        {"entityId": "cockroachdb", "canonicalName": "CockroachDB", "strength": 0.64}
+      ],
+      "contrastiveRelation": {
+        "relationType": "used_with",
+        "target": {"entityId": "prometheus", "canonicalName": "Prometheus"},
+        "strength": 0.77,
+        "rationale": "not already mentioned on this page"
+      },
+      "seenBefore": [
+        {"url": "https://example.com/postgres-article", "title": "...", "occurredAt": "2026-04-20T10:12:00Z"}
+      ]
+    }
+  ],
+  "recommendations": [
+    {"entityId": "timescaledb", "canonicalName": "TimescaleDB", "score": 0.88, "reasonCodes": ["semantic_match"]}
+  ],
+  "metadata": {
+    "requestId": "uuid",
+    "generatedAt": "2026-04-22T13:00:00Z",
+    "scorerSurface": "browser_sidepanel",
+    "modelVersion": "baseline-linear-v1"
+  }
+}
+```
+
+**Server-side fan-out:**
+
+1. `ExtractEntities(text)` — Aho-Corasick over `technology_alias` + `technology` (new gRPC on `entity-catalog`; boot-time automaton build; word-boundary filtered; ranked by alias specificity).
+2. For each matched entity, `GetRelatedTechnologies(entityId, first=20)` — compute `R_page = { relationType : ∃ edge(A,B) where A,B ∈ matched_entities }`; pick top-3 `alternative_to` and one contrastive relation whose type ∉ R_page (fallback: highest strength when R_page covers all types).
+3. For each matched entity, `GetUserHistoryByEntity(visitorId, entityId, currentUrl, limit=3)` — `DISTINCT ON (url)` with `url <> :current_url` so same-page events don't collapse the list.
+4. Optional: `DiscoverTechnologies(entityIds=matched, surface="browser_sidepanel", visitorId, sessionId)` — attaches ranked recommendations; uses active scorer only, no `scorer`/`includeShadow` override.
+5. Assemble response; **200 KB request body limit** (reject 413).
+
+### 5.3 `POST /api/browser/events:batch`
+
+**Purpose:** Extension queues events client-side (typed event queue in service worker) and flushes in batches. One call per flush.
+
+**Request:**
+```json
+{
+  "events": [
+    {
+      "visitorId": "<UUID>",
+      "sessionId": "<UUID>",
+      "eventType": "view | click | dwell",
+      "entityId": "postgres",
+      "occurredAt": "2026-04-22T13:00:00Z",
+      "source": "extension",
+      "payloadJson": "{\"url\":\"...\",\"title\":\"...\",\"annotationCount\":7,\"dwellSeconds\":42}"
+    }
+  ]
+}
+```
+
+**Response:**
+```json
+{
+  "accepted": 12,
+  "rejected": []
+}
+```
+
+**Server-side fan-out:** each event maps 1:1 to the existing `recordAnalyticsEvent` code path. `UserEventConsumer` already handles `source ∈ {mock, live}`; `extension` is forward-compatible — the field is stored as-is. Session boost in Redis (`tp:session:{sessionId}`) applies to the same session's next `discoverTechnologies` request regardless of surface. Nightly LightGBM retrain consumes the rows from `user_event` unchanged.
 
 ## 6. Backend Work
 
-### 6.1 `POST /extract` + `ExtractEntities` gRPC
+### 6.1 `/api/browser/*` REST controllers (new, on gateway)
 
-- **Proto:** add `rpc ExtractEntities(ExtractRequest) returns (ExtractResponse)` to `catalog.proto`. Request `{text, max_hits}`, response `repeated Hit { entity_id, canonical_name, matched_alias, char_start, char_end, confidence }`.
-- **Java impl in `CatalogServiceImpl`:** on boot, load `technology` + `technology_alias` into an Aho-Corasick automaton (`org.ahocorasick:ahocorasick`). On request: normalize, run automaton, filter to word-boundary matches, rank by alias specificity (longer alias → higher confidence), cap at `max_hits`. Mirror matching semantics from `pipeline/src/extract_comention_edges.py:131–324` for consistency with the offline pipeline.
-- **Gateway:** new `ExtractController` at `POST /extract` with a 200 KB body guard (413 on overflow). Delegates to `entity-catalog` gRPC. Extend `ServletCorsConfiguration` to accept `chrome-extension://*` for `/extract`.
+- `GET /api/browser/config` — returns a JSON config DTO; values driven by `application.yml` / feature-flag table (admin-control) so product can tune without gateway redeploy.
+- `POST /api/browser/annotate-page` — body guard: `text.length() <= 200_000` (413 on overflow); orchestrates the four-step fan-out in 5.2; returns composed response.
+- `POST /api/browser/events:batch` — body guard: max 100 events per batch; maps each to the existing `recordAnalyticsEvent` path.
+- CORS: extend `ServletCorsConfiguration` to accept `chrome-extension://*` for `/api/browser/*` (not only `/extract`).
 
-### 6.2 `userHistoryByEntity` GraphQL query
+### 6.2 `ExtractEntities` gRPC on entity-catalog
 
-- **Schema addition:**
-  ```graphql
-  type UserHistoryItem { url: String!, title: String, occurredAt: String! }
-  type UserHistoryResult { items: [UserHistoryItem!]!, totalCount: Int! }
-  userHistoryByEntity(visitorId: String!, entityId: ID!, limit: Int = 5): UserHistoryResult
-  ```
-- **Resolver** delegates to a new `streaming-signal` gRPC `GetUserHistoryByEntity`. It accepts the current page URL from the caller (passed by the extension) and excludes rows whose `payload_json->>'url'` equals it — "seen before" is always other pages, not this one.
-- **`UserEventRepository.findRecentByVisitorEntity`:** returns one row per distinct URL so view→click→dwell on the same visit collapses into a single history entry. Sketch:
+Unchanged from prior design: new RPC, Aho-Corasick over `technology_alias` + `technology`, normalized + word-boundary filtered, ranked by alias specificity, capped at `max_hits`. `AliasAutomatonProvider` builds on boot; rebuild on schema-version change.
+
+### 6.3 `GetUserHistoryByEntity` gRPC on streaming-signal
+
+- Signature: `GetUserHistoryByEntity(visitorId, entityId, currentUrl, limit)` — note `currentUrl` is part of the contract so same-visit events don't pollute the list.
+- `UserEventRepository.findRecentByVisitorEntity`:
   ```sql
   SELECT DISTINCT ON (payload_json->>'url')
          payload_json->>'url'   AS url,
@@ -145,74 +231,75 @@ This closes the loop between "what the user actually reads out in the wild" and 
   ORDER BY payload_json->>'url', occurred_at DESC
   LIMIT :n;
   ```
-- **New migration `V17__User_Event_History_Index.sql`** (V15 and V16 are already taken by `Snapshot_Signal_Table` and `Taxonomy_DependencyOf_Semantic`): `CREATE INDEX ix_user_event_visitor_entity_ts ON user_event (visitor_id, entity_id, occurred_at DESC)`.
+- **New migration `V17__User_Event_History_Index.sql`** (V15/V16 are taken): `CREATE INDEX ix_user_event_visitor_entity_ts ON user_event (visitor_id, entity_id, occurred_at DESC)`.
 
-### 6.3 Frontend deep-link params
+### 6.4 Shadow Mode surface registration
 
-Patch `frontend/src/App.tsx:134` (initial `useEffect`) to read `URLSearchParams` on mount and, if `q` is present, (a) seed `draftQuery` / `activeQuery` with its value, (b) set `mode` from the `mode` param when it's in `{search, discover, trending, compare}`, and (c) call `runSearch(q)` in place of the current hardcoded `runSearch(DEFAULT_QUERY)`. Just setting state is not enough — the initial effect runs once and does not re-fire on `activeQuery` changes, so without passing the URL value directly into `runSearch`, a deep link like `/?q=rust&mode=discover` would still load Kubernetes results and seed Discover from them. Default load path (no params) is unchanged: fall back to `DEFAULT_QUERY` and `mode='search'`.
+- Add a row to `taxonomy_term` with `taxonomy_type='surface_scope'`, `term_key='browser_sidepanel'`.
+- The recommendation service's surface router picks up the new key; initial ranking policy points at the same LinearScorer as `discover`. Once the ML shadow is stable per-surface, a `browser_sidepanel` slot assignment can attach an ONNX model without any change to the Browser Companion.
+- Online shadow observation logging (per Active/Shadow Mode plan) gets `surface='browser_sidepanel'` for free via the new request path.
 
-## 7. File Layout
+### 6.5 Frontend deep-link params
 
-### 7.1 Extension (new)
+Unchanged: `frontend/src/App.tsx:134` reads `URLSearchParams` on mount and, if `q` is present, (a) seeds `draftQuery`/`activeQuery`, (b) sets `mode` from the `mode` param when valid, (c) calls `runSearch(q)` in place of the hardcoded `runSearch(DEFAULT_QUERY)`. Just setting state isn't enough — the initial effect fires once.
 
-```
-extension/
-├── manifest.json
-├── package.json
-├── vite.config.ts
-├── src/
-│   ├── background/service_worker.ts    # identity, network proxy
-│   ├── content/
-│   │   ├── content_script.ts           # orchestrates scan → extract → splice
-│   │   ├── dom_text.ts                 # TreeWalker visible-text serialization
-│   │   ├── badges.ts                   # splice hits back into DOM
-│   │   ├── panel.ts                    # shadow-DOM side panel
-│   │   └── overlay.css
-│   ├── popup/{popup.html, popup.ts}    # on/off toggle, stats, link to UI
-│   └── shared/
-│       ├── api.ts                      # fetch wrappers for /extract and /graphql
-│       ├── identity.ts                 # visitorId/sessionId in chrome.storage
-│       └── events.ts                   # debounced event queue
-└── tests/                              # unit tests for shared + content modules
-```
-
-### 7.2 Backend
+## 7. File Layout (server side only)
 
 ```
-proto/src/main/proto/techpulse/catalog.proto                         # +ExtractEntities
-proto/src/main/proto/techpulse/streaming.proto                       # +GetUserHistoryByEntity
-services/entity-catalog/.../CatalogServiceImpl.java                  # +ExtractEntities impl
-services/entity-catalog/.../AliasAutomatonProvider.java              # NEW
+services/gateway/.../rest/BrowserConfigController.java        # NEW — GET /api/browser/config
+services/gateway/.../rest/BrowserAnnotateController.java      # NEW — POST /api/browser/annotate-page
+services/gateway/.../rest/BrowserEventsController.java        # NEW — POST /api/browser/events:batch
+services/gateway/.../rest/dto/BrowserAnnotatePage{Req,Resp}.java    # NEW — DTOs
+services/gateway/.../rest/dto/BrowserEventsBatch{Req,Resp}.java     # NEW
+services/gateway/.../config/ServletCorsConfiguration.java     # allow chrome-extension:// for /api/browser/*
+
+proto/src/main/proto/techpulse/catalog.proto                  # +ExtractEntities
+proto/src/main/proto/techpulse/streaming.proto                # +GetUserHistoryByEntity (with currentUrl)
+services/entity-catalog/.../CatalogServiceImpl.java           # +ExtractEntities impl
+services/entity-catalog/.../AliasAutomatonProvider.java       # NEW
 services/entity-catalog/.../db/migration/V17__User_Event_History_Index.sql  # NEW
-services/streaming-signal/.../UserEventRepository.java               # +findRecentByVisitorEntity
-services/streaming-signal/.../StreamingSignalServiceImpl.java        # +GetUserHistoryByEntity
-services/gateway/.../rest/ExtractController.java                     # NEW — POST /extract
-services/gateway/.../datafetcher/UserHistoryDataFetcher.java         # NEW
-services/gateway/src/main/resources/schema/schema.graphqls           # +userHistoryByEntity
-services/gateway/.../ServletCorsConfiguration.java                   # allow chrome-extension://
-frontend/src/App.tsx                                                 # URLSearchParams seeding
+services/streaming-signal/.../UserEventRepository.java        # +findRecentByVisitorEntity (DISTINCT ON)
+services/streaming-signal/.../StreamingSignalServiceImpl.java # +GetUserHistoryByEntity RPC
+
+services/recommendation/.../registry/surface_scope seed       # +browser_sidepanel taxonomy term (via V2-style seed or admin API)
+
+frontend/src/App.tsx                                          # URLSearchParams seeding on mount
 ```
+
+Browser extension code (WXT, React, side panel, event queue, fixtures) lives in the external `techpulse-browser-companion` repo per `tech-pulse-d5e`. This doc does not prescribe its internals.
 
 ## 8. Verification
 
 ### 8.1 End-to-end loop on alpha
 
-1. **Backend reachability.** `curl -X POST https://<alpha>/extract -d '{"url":"https://example.com","text":"We use Postgres and Kafka with a React front-end."}'` — expect hits for `postgres`, `kafka`, `react` with correct char ranges.
-2. **Extension loaded.** `chrome://extensions` → Developer mode → Load unpacked → `extension/dist/`.
-3. **Golden path.** Visit any HN thread. Badges render on recognized tech within ~2 s. Click a badge — panel opens with top-3 alternatives, one contrastive relation, empty-first-time "seen before" section. Click **Open in tech-pulse** — new tab lands on `/?q=<name>&mode=search` with results populated.
-4. **Event loop in Postgres.** On alpha, `SELECT event_type, entity_id, source, occurred_at FROM user_event WHERE source='extension' ORDER BY received_at DESC LIMIT 10` — view / click / dwell events land with non-null `entity_id`.
-5. **Rerank influence.** From popup's "Stats", trigger `discoverTechnologies(sessionId=X, debug: true)`. Engaged entities show positive `session_boost` contribution in `debug.featureValues`.
-6. **Seen-before.** Visit a second page mentioning the same entity — "seen before" now lists the first URL.
-7. **Regression.** Web UI at `/` still defaults to `kubernetes`/`search`; `/?q=rust&mode=discover` lands on Discover seeded with `rust`.
+1. **Config reachability.** `curl https://<alpha>/api/browser/config` — returns the DTO.
+2. **Annotate-page golden path.** `curl -X POST https://<alpha>/api/browser/annotate-page -d '{"url":"https://example.com","title":"Demo","text":"We use Postgres and Kafka with React.","visitorId":"v1","sessionId":"s1"}'` — expect hits for `postgres`, `kafka`, `react` with alternatives, contrastive relation (one per entity), empty-first-time `seenBefore`.
+3. **Events batch.** `curl -X POST https://<alpha>/api/browser/events:batch -d '{"events":[{"visitorId":"v1","sessionId":"s1","eventType":"click","entityId":"postgres","occurredAt":"...","source":"extension","payloadJson":"{\"url\":\"https://example.com\",\"title\":\"Demo\"}"}]}'` — returns `{accepted:1}`.
+4. **Event loop in Postgres.** `SELECT event_type, entity_id, source FROM user_event WHERE source='extension' ORDER BY received_at DESC LIMIT 10` — sees the event.
+5. **Rerank influence.** Replay annotate-page against the same `sessionId` — the returned `recommendations` list has engaged entities boosted. Cross-check via `discoverTechnologies(sessionId=s1, debug: true, surface: 'browser_sidepanel')` direct GraphQL — `debug.featureValues` shows positive `session_boost`.
+6. **Seen-before.** Call annotate-page twice with the same `visitorId`/`entityId` but *different* URLs — the second response's `seenBefore` lists the first URL. Same URL twice does *not* duplicate (DISTINCT ON).
+7. **Surface scope.** Verify `taxonomy_term` has `browser_sidepanel`; ranking policy resolution for that surface returns the LinearScorer model version in `metadata.modelVersion`.
+8. **Regression — web UI.** `/?q=rust&mode=discover` still works (deep-link patch unchanged).
 
-### 8.2 Quality gates (before any smoke test)
+### 8.2 Quality gates (before smoke test)
 
-Gradle tests for `entity-catalog` / `streaming-signal` / `gateway`, pipeline pytest quick suite, `frontend` build, `extension` test + build, alpha deploy workflow green.
+- `./gradlew :services:entity-catalog:test :services:streaming-signal:test :services:gateway:test` passes.
+- `cd pipeline && uv run pytest tests/ --ignore=tests/smoke_pipeline.py --ignore=tests/bdd -q` still green.
+- `cd frontend && npm run build` passes.
+- Alpha deploy via `gh workflow run non-local-integration.yml` completes green.
+- Coordinate with `techpulse-browser-companion` repo to pull the new contract; their side has its own test/build gates.
 
 ## 9. Risks
 
-- **Alpha deploy is in-band with the build.** Deploy failures block smoke testing. *Mitigation:* backend and extension scaffolding run in parallel worktrees; extension's identity + UI layers unit-testable without a live backend.
-- **NER latency on long pages.** Long-form articles trigger ~500–800 ms round-trips. *Mitigation:* render progressively (viewport-first), add popup loading indicator. Streaming SSE is v1.
-- **CORS from content scripts.** Content scripts send the *host page's* `Origin`, not `chrome-extension://`. *Mitigation:* proxy all network calls through the background service worker via `chrome.runtime.sendMessage`.
-- **Real rerank data mix.** Extension events flow into nightly LightGBM retrain. *Mitigation:* engagement signal from live browsing is the intended feature; `source='extension'` filter available if the mix ever proves harmful.
-- **Aho-Corasick memory.** ~100k aliases ≈ 20 MB heap in `entity-catalog` — comfortable. *Mitigation:* measure in the RPC unit test; fall back to first-letter bucketed lazy load if over budget.
+- **Contract drift with extension repo.** Two repos, one contract. *Mitigation:* version the request/response under `apiVersion` in both the config endpoint and the annotate-page response; add a contract test in tech-pulse that exercises the endpoints with the extension's golden fixtures (copied into `services/gateway/src/test/resources/browser/`).
+- **Annotate-page latency budget.** One round-trip replaces what could be several gRPC calls — careful orchestration. *Target:* p95 < 500 ms for ≤50 KB pages. *Mitigation:* run the four internal fan-outs concurrently (Java virtual threads or CompletableFuture.allOf), cache Aho-Corasick lookups per text hash for 60 s, bound max entities per response.
+- **Event volume.** Explicit-trigger model caps events naturally (user has to open the panel), but batching still means spikes. *Mitigation:* the events-batch endpoint caps `events.length <= 100`; on burst, reject with 429 and let the extension back off.
+- **Shadow mode misrouting.** If `browser_sidepanel` isn't registered before the endpoint ships, `DiscoverTechnologies` will fall back to `discover`. *Mitigation:* taxonomy term seed is part of the same migration; integration test asserts `metadata.scorerSurface == "browser_sidepanel"` in the annotate-page response.
+- **CORS / origin spoofing.** Any client can claim `chrome-extension://*`. *Mitigation:* acceptable for v0 (read-only + append-only semantics, no PII); if abuse shows up, gate behind a per-extension-id signing header.
+- **Aho-Corasick memory.** ~100k aliases ≈ 20 MB heap in `entity-catalog` — measure in the RPC unit test.
+
+## 10. Cross-References
+
+- **Browser Companion POC:** `tech-pulse-d5e` (bd) — tracks the external extension repo `techpulse-browser-companion`.
+- **Active / Shadow Mode plan:** local import `TechPulse_Active_Shadow_Mode_Plan` — defines the Active/Shadow slot model, `surface_scope` requirement, and the "extension never chooses a scorer" principle.
+- **Flyway version coordination:** existing migrations go through V16; this design claims V17.
