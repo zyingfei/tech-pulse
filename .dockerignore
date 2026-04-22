@@ -4,5 +4,11 @@
 **/.gradle
 **/node_modules
 data
+# data/ is excluded so local dev artifacts (discussion_signals.parquet,
+# gh_archive_events.parquet, etc.) don't bloat the build context. But
+# data/seeds/ holds committed YAMLs (curated_aliases, entity_stop_phrases,
+# popular_packages) that the pipeline image must have at build time.
+!data/seeds
+!data/seeds/**
 tmp
 *.log
