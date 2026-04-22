@@ -16,8 +16,10 @@ import com.techpulse.proto.catalog.SemanticNearestNeighborsRequest;
 import com.techpulse.proto.catalog.SemanticNearestNeighborsResponse;
 import com.techpulse.proto.catalog.SemanticNeighbor;
 import io.grpc.stub.StreamObserver;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import net.devh.boot.grpc.server.service.GrpcService;
 
 @GrpcService
@@ -71,16 +73,57 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
                 catalogRepository.searchEntities(request.getQuery(), limit, offset);
 
         String normalizedQuery = request.getQuery().trim().toLowerCase();
-        List<SearchHit> hits =
-                result.entities().stream()
-                        .map(
-                                e ->
-                                        SearchHit.newBuilder()
-                                                .setEntity(e)
-                                                .setLexicalScore(
-                                                        computeLexicalScore(e, normalizedQuery))
-                                                .build())
-                        .toList();
+
+        // Pass 1: lexical score per entity (same formula as before).
+        List<Entity> entities = result.entities();
+        List<Float> lexicalScores = new ArrayList<>(entities.size());
+        for (Entity e : entities) {
+            lexicalScores.add(computeLexicalScore(e, normalizedQuery));
+        }
+
+        // Pass 2: semanticScore as cosine similarity to the top lexical
+        // hit's embedding. Honest framing — "how close is this result to
+        // the best text match?" — and costs only one pgvector lookup per
+        // search. The top hit itself gets 1.0. Before this, semanticScore
+        // was never populated and the frontend always showed 0.0.
+        int seedIdx = -1;
+        float topLex = -1.0f;
+        for (int i = 0; i < entities.size(); i++) {
+            if (lexicalScores.get(i) > topLex) {
+                topLex = lexicalScores.get(i);
+                seedIdx = i;
+            }
+        }
+        Map<String, Double> semanticMap = Map.of();
+        if (seedIdx >= 0 && !normalizedQuery.isEmpty() && entities.size() > 1) {
+            List<String> candidateIds = new ArrayList<>(entities.size() - 1);
+            for (int i = 0; i < entities.size(); i++) {
+                if (i != seedIdx) {
+                    candidateIds.add(entities.get(i).getId());
+                }
+            }
+            semanticMap =
+                    catalogRepository.similarityFromSeed(
+                            entities.get(seedIdx).getId(), candidateIds);
+        }
+
+        List<SearchHit> hits = new ArrayList<>(entities.size());
+        for (int i = 0; i < entities.size(); i++) {
+            Entity e = entities.get(i);
+            float semantic;
+            if (i == seedIdx) {
+                semantic = normalizedQuery.isEmpty() ? 0.0f : 1.0f;
+            } else {
+                Double sim = semanticMap.get(e.getId());
+                semantic = sim != null ? sim.floatValue() : 0.0f;
+            }
+            hits.add(
+                    SearchHit.newBuilder()
+                            .setEntity(e)
+                            .setLexicalScore(lexicalScores.get(i))
+                            .setSemanticScore(semantic)
+                            .build());
+        }
 
         responseObserver.onNext(
                 SearchEntitiesResponse.newBuilder()
