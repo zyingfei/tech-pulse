@@ -34,3 +34,20 @@ INSERT INTO taxonomy_term (id, taxonomy_type, term_key, label, description) VALU
     ('rel-sim',    'relation', 'semantically_related', 'Semantically Related',
      'Technologies whose embedding vectors are cosine-similar above threshold')
 ON CONFLICT (taxonomy_type, term_key) DO NOTHING;
+
+-- ============================================================
+-- 3. technology_alias: add alias_type column for source attribution
+-- ============================================================
+-- Stream B (Wikidata P1449) distinguishes `altlabel` from `nickname` at the
+-- ingest layer but the alias_type column didn't exist in V1–V15. Add it as
+-- a nullable TEXT column; existing rows default to NULL (unknown provenance).
+-- Stream B's follow-up ingest run will backfill the column for new rows;
+-- existing rows can be backfilled later if/when we care.
+ALTER TABLE technology_alias
+    ADD COLUMN IF NOT EXISTS alias_type TEXT NULL;
+
+-- Index so BDD `WHERE alias_type='nickname'` and future source-attribution
+-- queries stay cheap.
+CREATE INDEX IF NOT EXISTS idx_technology_alias_alias_type
+    ON technology_alias (alias_type)
+    WHERE alias_type IS NOT NULL;
