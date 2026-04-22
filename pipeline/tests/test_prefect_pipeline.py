@@ -31,6 +31,9 @@ def clean_env(monkeypatch):
         "TECHPULSE_CORPUS_PROFILE",
         "PIPELINE_SKIP_GH_ARCHIVE",
         "PIPELINE_SKIP_HF",
+        "PIPELINE_SKIP_HN_LIVE",
+        "HN_LIVE_SOURCE",
+        "HN_LIVE_WINDOW_DAYS",
         "PIPELINE_WIKIDATA_LIMIT",
         "PIPELINE_GH_ARCHIVE_MAX_EVENTS",
         "PIPELINE_GITHUB_MAX_ROWS",
@@ -145,6 +148,34 @@ class TestBuildPipelinePlanStageFilter:
         monkeypatch.setenv("PIPELINE_STAGES", "index")
         steps, _ = pp.build_pipeline_plan()
         assert [s.name for s in steps] == ["Build Search Index"]
+
+    def test_hn_live_included_by_default(self, clean_env, monkeypatch):
+        """Stream B2 wired up: Ingest Hacker News Live is in the default plan,
+        parallel with the HF HN ingest (disjoint output dirs)."""
+        # Don't skip HF so we get the 'Ingest Hacker News Dataset' step too;
+        # both should be present.
+        monkeypatch.setenv("HF_TOKEN", "t")
+        monkeypatch.setenv("PIPELINE_SKIP_GH_ARCHIVE", "1")
+        monkeypatch.setenv("PIPELINE_FORCE", "1")
+        steps, _ = pp.build_pipeline_plan()
+        names = {s.name for s in steps}
+        assert "Ingest Hacker News Live" in names
+        assert "Ingest Hacker News Dataset" in names
+        # Both land in the ingest stage.
+        live = next(s for s in steps if s.name == "Ingest Hacker News Live")
+        assert live.stage == "ingest"
+        assert live.output_parquet == "data/discussion_signals_live.parquet"
+
+    def test_hn_live_skippable_via_env(self, clean_env, monkeypatch):
+        """PIPELINE_SKIP_HN_LIVE=1 drops the live HN step; leaves HF HN alone."""
+        monkeypatch.setenv("HF_TOKEN", "t")
+        monkeypatch.setenv("PIPELINE_SKIP_GH_ARCHIVE", "1")
+        monkeypatch.setenv("PIPELINE_SKIP_HN_LIVE", "1")
+        monkeypatch.setenv("PIPELINE_FORCE", "1")
+        steps, skip_messages = pp.build_pipeline_plan()
+        names = {s.name for s in steps}
+        assert "Ingest Hacker News Live" not in names
+        assert any("PIPELINE_SKIP_HN_LIVE" in m for m in skip_messages)
 
     def test_stages_json_from_run_spec(self, clean_env, monkeypatch):
         spec = {

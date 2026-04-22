@@ -491,6 +491,30 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
     else:
         skip_messages.append("HF_TOKEN not set — skipping HuggingFace-backed ingests.")
 
+    # Live HN ingest (Algolia/Firebase).  Independent of HF_TOKEN — the live
+    # API is public.  Output goes to a SEPARATE directory from the HF ingest
+    # above (discussion_signals_live.parquet vs discussion_signals.parquet)
+    # so the two can run in parallel without partition races.
+    # Skipped only if the operator opts out explicitly via PIPELINE_SKIP_HN_LIVE.
+    if os.getenv("PIPELINE_SKIP_HN_LIVE", "0") == "1":
+        skip_messages.append(
+            "PIPELINE_SKIP_HN_LIVE=1 — skipping live HN Algolia/Firebase ingest."
+        )
+    else:
+        _maybe_add(
+            PipelineStep(
+                name="Ingest Hacker News Live",
+                script="pipeline/src/ingest_hn_live.py",
+                stage="ingest",
+                env_overrides={
+                    "OUTPUT_PATH": "data/discussion_signals_live.parquet",
+                    "HN_LIVE_SOURCE": os.getenv("HN_LIVE_SOURCE", "algolia"),
+                    "HN_LIVE_WINDOW_DAYS": os.getenv("HN_LIVE_WINDOW_DAYS", "30"),
+                },
+                output_parquet="data/discussion_signals_live.parquet",
+            )
+        )
+
     # ---- Stage 2: Entity resolution ----------------------------------------
 
     _maybe_add(
