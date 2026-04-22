@@ -3,6 +3,7 @@ stages:
   - ingest
   - resolve
   - load
+  - enrich
   - features
   - index
 sources:

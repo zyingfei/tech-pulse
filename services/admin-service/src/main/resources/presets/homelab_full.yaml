@@ -3,6 +3,7 @@ stages:
   - ingest
   - resolve
   - load
+  - enrich
   - features
   - index
 # Stage 6 (train) stays out of the default stages list. CI callers that want
