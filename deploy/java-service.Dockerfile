@@ -1,5 +1,14 @@
 FROM eclipse-temurin:21-jdk-jammy AS build
 
+# Proxy awareness — docker auto-injects these build-args from ~/.docker/config.json
+# proxies.default; declaring the ARGs makes them reach apt-get / curl inside RUN.
+# No-op when HTTPS_PROXY is empty.
+ARG HTTP_PROXY
+ARG HTTPS_PROXY
+ARG NO_PROXY
+ENV HTTP_PROXY=$HTTP_PROXY HTTPS_PROXY=$HTTPS_PROXY NO_PROXY=$NO_PROXY
+ENV http_proxy=$HTTP_PROXY https_proxy=$HTTPS_PROXY no_proxy=$NO_PROXY
+
 ARG SERVICE_DIR
 ARG GRADLE_TASK
 
@@ -26,10 +35,27 @@ ENV GRADLE_OPTS="-Xmx768m -Xms256m"
 
 # Layer 4: Build — ~/.gradle is a BuildKit cache volume, persists across builds.
 #   Gradle wrapper zip + resolved jars are cached here, so no re-download.
+#
+#   Java's HttpURLConnection (used by the Gradle wrapper and Maven Central
+#   resolver) ignores HTTPS_PROXY env vars and requires JVM system properties.
+#   When $HTTPS_PROXY is set, parse host/port out of it and inject via
+#   GRADLE_OPTS. No-op for direct-internet builds.
 RUN --mount=type=cache,target=/root/.gradle,sharing=locked \
+    set -eu; \
+    if [ -n "${HTTPS_PROXY:-}" ]; then \
+      PH=$(printf "%s" "$HTTPS_PROXY" | sed -E "s|^https?://||; s|:.*||; s|/.*||"); \
+      PP=$(printf "%s" "$HTTPS_PROXY" | sed -E "s|^https?://||; s|^[^:]*:||; s|/.*||"); \
+      export GRADLE_OPTS="${GRADLE_OPTS:-} -Dhttp.proxyHost=$PH -Dhttp.proxyPort=$PP -Dhttps.proxyHost=$PH -Dhttps.proxyPort=$PP -Dhttp.nonProxyHosts=localhost|127.0.0.1"; \
+    fi; \
     ./gradlew --no-daemon ${GRADLE_TASK} -x test
 
 FROM eclipse-temurin:21-jre-jammy
+
+ARG HTTP_PROXY
+ARG HTTPS_PROXY
+ARG NO_PROXY
+ENV HTTP_PROXY=$HTTP_PROXY HTTPS_PROXY=$HTTPS_PROXY NO_PROXY=$NO_PROXY
+ENV http_proxy=$HTTP_PROXY https_proxy=$HTTPS_PROXY no_proxy=$NO_PROXY
 
 ARG SERVICE_DIR
 

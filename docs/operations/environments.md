@@ -15,6 +15,7 @@ This document outlines the three primary paths for executing the TechPulse codeb
   make dev    # Start all services (infra + app)
   make smoke  # Run local integration/smoke checks
   ```
+- **macOS walkthrough (incl. HTTP-proxy setups):** [`mac-compose-deploy.md`](mac-compose-deploy.md)
 
 ## 2. Hosted Validation
 - **Target:** Standard GitHub Actions runners (`ubuntu-latest`).

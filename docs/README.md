@@ -49,6 +49,7 @@ docs/
 | [`internal-grpc.md`](api/internal-grpc.md) | gRPC contracts | Service developers |
 | [`admin-control-api.md`](api/admin-control-api.md) | Admin/ops REST API | Operators |
 | [`bootstrap-plan.md`](operations/bootstrap-plan.md) | Implementation milestones | Builders |
+| [`mac-compose-deploy.md`](operations/mac-compose-deploy.md) | Step-by-step macOS local deploy (Docker Compose), including HTTP-proxy setups | Local dev, on-call |
 
 ## Diagrams
 
