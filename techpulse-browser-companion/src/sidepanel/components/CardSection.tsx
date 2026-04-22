@@ -7,6 +7,7 @@ export interface CardItem {
   label?: string;
   summary?: string;
   reason?: string;
+  actionUrl?: string;
 }
 
 export const CardSection = ({
@@ -18,7 +19,7 @@ export const CardSection = ({
 }: {
   title: string;
   items: CardItem[];
-  onClick: (id: string) => void;
+  onClick: (item: CardItem) => void;
   onDismiss: (id: string) => void;
   disabled?: boolean;
 }): ReactNode => (
@@ -35,8 +36,8 @@ export const CardSection = ({
           <div className="row">
             <button
               className="button"
-              onClick={() => !disabled && onClick(item.id)}
-              disabled={disabled}
+              onClick={() => !disabled && item.actionUrl && onClick(item)}
+              disabled={disabled || !item.actionUrl}
               type="button"
             >
               Open

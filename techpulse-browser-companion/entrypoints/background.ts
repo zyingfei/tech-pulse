@@ -110,14 +110,14 @@ export default defineBackground(() => {
     if (message.type === 'TRACK_EVENT' || message.type === 'TRACK_DWELL') {
       const event = message.event;
       void (async () => {
-        const activeTabId = (await getActiveTabId()) ?? 0;
+        const targetTabId = event.tabId ?? ((await getActiveTabId()) ?? 0);
         await coordinator.emitEvent(
           {
             ...event,
             type: event.type as BrowserEventType,
-            tabId: event.tabId ?? activeTabId,
+            tabId: event.tabId ?? targetTabId,
           },
-          activeTabId,
+          targetTabId,
         );
         sendResponse({ status: 'ok' });
       })();

@@ -21,6 +21,7 @@ interface AnalyzeFlowResultSuccess {
   status: 'ok';
   uiStatus: 'ready' | 'partial' | 'empty';
   data: BrowserAnnotationResponse;
+  tabId: number;
   tabSessionId: string;
   snapshot: {
     url: string;
@@ -202,6 +203,7 @@ export const createTabAnalysisCoordinator = (params: {
           status: 'ok',
           uiStatus: mapHeadStatus(annotation.headStatus),
           data: annotation,
+          tabId,
           tabSessionId,
           snapshot: {
             url: raw.url,

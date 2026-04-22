@@ -20,9 +20,13 @@ const buildChromeMock = () => {
           memoryRecall: [],
           searchLinks: [],
         },
+        tabId: 7,
         tabSessionId: 'tab-session-1',
         snapshot: { url: 'https://example.com' },
       };
+    }
+    if (message.type === 'TRACK_EVENT') {
+      return { status: 'ok' };
     }
     return { status: 'error', reason: 'unknown' };
   });
@@ -48,18 +52,21 @@ const buildChromeMock = () => {
 };
 
 describe('sidepanel App', () => {
+  const openSpy = vi.fn();
+
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.stubGlobal('open', openSpy);
     globalThis.chrome = buildChromeMock() as unknown as typeof globalThis.chrome;
   });
 
-  it('renders idle state with fixture data and analyze button', async () => {
+  it('renders idle state without fixture cards and shows the analyze button', async () => {
     render(<App />);
     await waitFor(() => {
       expect(screen.getByText('TechPulse Browser Companion')).toBeInTheDocument();
       expect(screen.getByText('Analyze this page')).toBeInTheDocument();
-      expect(screen.getByText('React')).toBeInTheDocument();
     });
+    expect(screen.queryByText('React')).not.toBeInTheDocument();
   });
 
   it('moves to blocked state when analyze returns blocked result', async () => {
@@ -78,6 +85,44 @@ describe('sidepanel App', () => {
     await waitFor(() => {
       expect(screen.getByText('policy blocked')).toBeInTheDocument();
       expect(screen.getByText('Page blocked by policy before extraction.')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('React')).not.toBeInTheDocument();
+  });
+
+  it('opens card actions and preserves the analyzed tab context for tracking', async () => {
+    const runtime = buildChromeMock();
+    globalThis.chrome = runtime as unknown as typeof globalThis.chrome;
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Analyze this page/i }));
+
+    const openButton = await screen.findByRole('button', { name: 'Open' });
+    fireEvent.click(openButton);
+
+    await waitFor(() => {
+      expect(openSpy).toHaveBeenCalledWith(
+        'https://www.google.com/search?q=React',
+        '_blank',
+        'noopener,noreferrer',
+      );
+    });
+
+    await waitFor(() => {
+      expect(runtime.runtime.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'TRACK_EVENT',
+          event: expect.objectContaining({
+            type: 'entity_click',
+            tabId: 7,
+            tabSessionId: 'tab-session-1',
+            pageUrl: 'https://example.com',
+            payload: expect.objectContaining({
+              cardId: 'e1',
+              source: 'pageEntities',
+            }),
+          }),
+        }),
+      );
     });
   });
 });

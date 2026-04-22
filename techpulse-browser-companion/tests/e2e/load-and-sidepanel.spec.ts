@@ -15,7 +15,7 @@ test('loads the extension service worker and sidepanel shell', async () => {
     await expect(
       sidepanelPage.getByRole('button', { name: 'Analyze this page' }),
     ).toBeVisible();
-    await expect(sidepanelPage.getByText('React', { exact: true })).toBeVisible();
+    await expect(sidepanelPage.getByText('React', { exact: true })).toHaveCount(0);
   } finally {
     await runtime.close();
   }

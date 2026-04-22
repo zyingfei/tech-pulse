@@ -11,14 +11,15 @@ import {
   mapCardClickEvent,
   mapCardImpressionEvent,
 } from '../../src/sidepanel/state/panelState';
+import { toSearchUrl } from '../../src/shared/deeplinks/search';
 import { sendRuntimeMessageWithTimeout } from '../../src/shared/utils/runtimeMessaging';
-import sampleResponse from '../../fixtures/sampleAnnotationResponse.json';
 
 interface AnalyzeResult {
   status: 'ok' | 'blocked' | 'error';
   uiStatus?: SidePanelState;
   reason?: string;
   data?: BrowserAnnotationResponse;
+  tabId?: number;
   tabSessionId?: string;
   snapshot?: {
     url: string;
@@ -41,7 +42,15 @@ interface PanelEventContext {
   sessionId: string | null;
 }
 
-const SAFE_HEAD_STATUS_RESPONSE = sampleResponse as BrowserAnnotationResponse;
+const EMPTY_ANALYSIS_RESPONSE: BrowserAnnotationResponse = {
+  headStatus: 'empty',
+  pageEntities: [],
+  alternatives: [],
+  graphRelations: [],
+  bridgeSuggestions: [],
+  memoryRecall: [],
+  searchLinks: [],
+};
 
 const safeArray = <T,>(value: T[] | undefined): T[] => value ?? [];
 
@@ -53,18 +62,27 @@ const createEventId = () =>
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random()}`;
 
+const toDefaultActionUrl = (query: string | null | undefined): string | undefined => {
+  const normalizedQuery = query?.trim();
+  if (!normalizedQuery) {
+    return undefined;
+  }
+  return toSearchUrl({ provider: 'google', query: normalizedQuery });
+};
+
 export default function App() {
   const [state, setState] = useState<SidePanelState>('idle');
-  const [analysis, setAnalysis] = useState<BrowserAnnotationResponse>(SAFE_HEAD_STATUS_RESPONSE);
+  const [analysis, setAnalysis] = useState<BrowserAnnotationResponse>(EMPTY_ANALYSIS_RESPONSE);
+  const [analyzedTabId, setAnalyzedTabId] = useState<number | null>(null);
   const [tabSessionId, setTabSessionId] = useState<string | null>(null);
   const [pageUrl, setPageUrl] = useState<string | null>(null);
   const [error, setError] = useState<string>('');
   const [debugVisible, setDebugVisible] = useState(false);
   const [identity, setIdentity] = useState({ visitorId: '', sessionId: '' });
 
-  const eventContext = (tabId: number | null = null): PanelEventContext => ({
+  const eventContext = (tabId: number | null | undefined = analyzedTabId): PanelEventContext => ({
     tabSessionId,
-    tabId,
+    tabId: tabId ?? analyzedTabId,
     pageUrl,
     visitorId: identity.visitorId,
     sessionId: identity.sessionId,
@@ -86,7 +104,7 @@ export default function App() {
       };
       await sendRuntimeMessageWithTimeout({ type: 'TRACK_EVENT', event });
     },
-    [identity, tabSessionId, pageUrl],
+    [analyzedTabId, identity, tabSessionId, pageUrl],
   );
 
   const analyzeCurrentPage = useCallback(async () => {
@@ -99,19 +117,32 @@ export default function App() {
       if (response.status === 'ok' && response.data) {
         setState(response.uiStatus ?? 'ready');
         setAnalysis(response.data);
+        setAnalyzedTabId(response.tabId ?? null);
         setTabSessionId(response.tabSessionId ?? null);
         setPageUrl(response.snapshot?.url ?? null);
         return;
       }
       if (response.status === 'blocked') {
         setState('blocked');
+        setAnalysis(EMPTY_ANALYSIS_RESPONSE);
+        setAnalyzedTabId(null);
+        setTabSessionId(null);
+        setPageUrl(null);
         setError(response.reason ?? 'Blocked');
         return;
       }
       setState('error');
+      setAnalysis(EMPTY_ANALYSIS_RESPONSE);
+      setAnalyzedTabId(null);
+      setTabSessionId(null);
+      setPageUrl(null);
       setError(response.reason ?? 'Unknown analysis error');
     } catch (error_) {
       setState('error');
+      setAnalysis(EMPTY_ANALYSIS_RESPONSE);
+      setAnalyzedTabId(null);
+      setTabSessionId(null);
+      setPageUrl(null);
       setError(error_ instanceof Error ? error_.message : 'Analysis request failed');
     }
   }, []);
@@ -142,8 +173,11 @@ export default function App() {
   );
 
   const clickCard = useCallback(
-    async (category: CardCategory, id: string) => {
-      await trackEvent(mapCardClickEvent(category), { cardId: id, source: category });
+    async (category: CardCategory, item: CardItem) => {
+      await trackEvent(mapCardClickEvent(category), { cardId: item.id, source: category });
+      if (item.actionUrl) {
+        window.open(item.actionUrl, '_blank', 'noopener,noreferrer');
+      }
     },
     [trackEvent],
   );
@@ -165,13 +199,13 @@ export default function App() {
     }
     const timeouts = [
       setTimeout(() => {
-        void trackEvent('page_dwell_10s', { seconds: 10 }, null);
+        void trackEvent('page_dwell_10s', { seconds: 10 });
       }, 10_000),
       setTimeout(() => {
-        void trackEvent('page_dwell_30s', { seconds: 30 }, null);
+        void trackEvent('page_dwell_30s', { seconds: 30 });
       }, 30_000),
       setTimeout(() => {
-        void trackEvent('page_dwell_60s', { seconds: 60 }, null);
+        void trackEvent('page_dwell_60s', { seconds: 60 });
       }, 60_000),
     ];
     return () => {
@@ -217,31 +251,37 @@ export default function App() {
         id: entity.id,
         title: entity.label,
         summary: entity.description,
+        actionUrl: toDefaultActionUrl(entity.label),
       })) as CardItem[],
       alternatives: safeArray(analysis.alternatives).map((item) => ({
         id: item.id,
         title: item.title,
         summary: item.summary,
+        actionUrl: item.url,
       })) as CardItem[],
       graph: safeArray(analysis.graphRelations).map((item) => ({
         id: item.id,
         title: `${item.from} → ${item.to}`,
         summary: item.type,
+        actionUrl: toDefaultActionUrl(`${item.from} ${item.type} ${item.to}`),
       })) as CardItem[],
       bridges: safeArray(analysis.bridgeSuggestions).map((item) => ({
         id: item.id,
         title: item.title,
         summary: item.reason,
+        actionUrl: toDefaultActionUrl(item.title),
       })) as CardItem[],
       memory: safeArray(analysis.memoryRecall).map((item) => ({
         id: item.id,
         title: item.label,
         summary: item.snippet,
+        actionUrl: toDefaultActionUrl(item.label),
       })) as CardItem[],
       links: safeArray(analysis.searchLinks).map((item) => ({
         id: item.id,
         title: item.title,
         summary: item.url,
+        actionUrl: item.url,
       })) as CardItem[],
     }),
     [analysis],
@@ -275,62 +315,64 @@ export default function App() {
         </section>
       )}
       {state === 'blocked' ? <p className="muted">Page blocked by policy before extraction.</p> : null}
-      <section>
-        {cardProps.entities.length > 0 && (
-          <CardSection
-            title="Page Entities"
-            items={cardProps.entities}
-            onClick={(id) => void clickCard('pageEntities', id)}
-            onDismiss={(id) => void dismissCard('pageEntities', id)}
-            disabled={!canInteract}
-          />
-        )}
-        {cardProps.alternatives.length > 0 && (
-          <CardSection
-            title="Alternatives"
-            items={cardProps.alternatives}
-            onClick={(id) => void clickCard('alternatives', id)}
-            onDismiss={(id) => void dismissCard('alternatives', id)}
-            disabled={!canInteract}
-          />
-        )}
-        {cardProps.graph.length > 0 && (
-          <CardSection
-            title="Graph Relations"
-            items={cardProps.graph}
-            onClick={(id) => void clickCard('graphRelations', id)}
-            onDismiss={(id) => void dismissCard('graphRelations', id)}
-            disabled={!canInteract}
-          />
-        )}
-        {cardProps.bridges.length > 0 && (
-          <CardSection
-            title="Bridge Suggestions"
-            items={cardProps.bridges}
-            onClick={(id) => void clickCard('bridgeSuggestions', id)}
-            onDismiss={(id) => void dismissCard('bridgeSuggestions', id)}
-            disabled={!canInteract}
-          />
-        )}
-        {cardProps.memory.length > 0 && (
-          <CardSection
-            title="Memory Recall"
-            items={cardProps.memory}
-            onClick={(id) => void clickCard('memoryRecall', id)}
-            onDismiss={(id) => void dismissCard('memoryRecall', id)}
-            disabled={!canInteract}
-          />
-        )}
-        {cardProps.links.length > 0 && (
-          <CardSection
-            title="Search Links"
-            items={cardProps.links}
-            onClick={(id) => void clickCard('searchLinks', id)}
-            onDismiss={(id) => void dismissCard('searchLinks', id)}
-            disabled={!canInteract}
-          />
-        )}
-      </section>
+      {canInteract && (
+        <section>
+          {cardProps.entities.length > 0 && (
+            <CardSection
+              title="Page Entities"
+              items={cardProps.entities}
+              onClick={(item) => void clickCard('pageEntities', item)}
+              onDismiss={(id) => void dismissCard('pageEntities', id)}
+              disabled={!canInteract}
+            />
+          )}
+          {cardProps.alternatives.length > 0 && (
+            <CardSection
+              title="Alternatives"
+              items={cardProps.alternatives}
+              onClick={(item) => void clickCard('alternatives', item)}
+              onDismiss={(id) => void dismissCard('alternatives', id)}
+              disabled={!canInteract}
+            />
+          )}
+          {cardProps.graph.length > 0 && (
+            <CardSection
+              title="Graph Relations"
+              items={cardProps.graph}
+              onClick={(item) => void clickCard('graphRelations', item)}
+              onDismiss={(id) => void dismissCard('graphRelations', id)}
+              disabled={!canInteract}
+            />
+          )}
+          {cardProps.bridges.length > 0 && (
+            <CardSection
+              title="Bridge Suggestions"
+              items={cardProps.bridges}
+              onClick={(item) => void clickCard('bridgeSuggestions', item)}
+              onDismiss={(id) => void dismissCard('bridgeSuggestions', id)}
+              disabled={!canInteract}
+            />
+          )}
+          {cardProps.memory.length > 0 && (
+            <CardSection
+              title="Memory Recall"
+              items={cardProps.memory}
+              onClick={(item) => void clickCard('memoryRecall', item)}
+              onDismiss={(id) => void dismissCard('memoryRecall', id)}
+              disabled={!canInteract}
+            />
+          )}
+          {cardProps.links.length > 0 && (
+            <CardSection
+              title="Search Links"
+              items={cardProps.links}
+              onClick={(item) => void clickCard('searchLinks', item)}
+              onDismiss={(id) => void dismissCard('searchLinks', id)}
+              disabled={!canInteract}
+            />
+          )}
+        </section>
+      )}
       <p className={`muted ${debugVisible ? '' : 'hidden'}`} aria-hidden={!debugVisible}>
         Debug: visitor {identity.visitorId || 'uninitialized'} | session {identity.sessionId || 'uninitialized'}.
       </p>
