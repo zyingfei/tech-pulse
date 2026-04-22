@@ -135,6 +135,7 @@ public class BrowserFacadeService {
         StreamingSignalServiceGrpc.StreamingSignalServiceBlockingStub streamingStub =
                 grpcClients.getStreamingSignalServiceStub();
         int accepted = 0;
+        List<BrowserEventsBatchResponse.RejectedEvent> rejected = new ArrayList<>();
         for (BrowserEventsBatchRequest.BrowserEventEnvelope event : events) {
             if (event == null || event.type() == null || event.type().isBlank()) {
                 continue;
@@ -162,10 +163,14 @@ public class BrowserFacadeService {
                             RecordUserEventRequest.newBuilder().setEvent(envelope.build()).build());
             if (!response.getStatus().isBlank()) {
                 accepted++;
+            } else {
+                rejected.add(
+                        new BrowserEventsBatchResponse.RejectedEvent(
+                                event.eventId(), "downstream_rejected"));
             }
         }
 
-        return new BrowserEventsBatchResponse(accepted, List.of());
+        return new BrowserEventsBatchResponse(accepted, List.copyOf(rejected));
     }
 
     private InferenceResult inferEntities(
