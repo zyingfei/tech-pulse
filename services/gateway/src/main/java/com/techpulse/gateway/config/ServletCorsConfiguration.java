@@ -12,27 +12,38 @@ import org.springframework.web.filter.CorsFilter;
 @Configuration
 public class ServletCorsConfiguration {
 
-    @Bean
-    CorsFilter corsFilter(
-            @Value(
-                            "${techpulse.frontend.allowed-origin-patterns:http://localhost:*,http://127.0.0.1:*}")
-                    String allowedOriginPatternsCsv) {
-        CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowCredentials(true);
-        configuration.setAllowedOriginPatterns(parsePatterns(allowedOriginPatternsCsv));
-        configuration.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("*"));
-        configuration.setExposedHeaders(List.of("Content-Type"));
+  @Bean
+  CorsFilter corsFilter(
+      @Value("${techpulse.frontend.allowed-origin-patterns:http://localhost:*,http://127.0.0.1:*}")
+          String allowedOriginPatternsCsv,
+      @Value("${techpulse.browser.allowed-origin-patterns}") String browserAllowedOriginPatternsCsv) {
+    CorsConfiguration frontendConfiguration = new CorsConfiguration();
+    frontendConfiguration.setAllowCredentials(true);
+    frontendConfiguration.setAllowedOriginPatterns(parsePatterns(allowedOriginPatternsCsv));
+    frontendConfiguration.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
+    frontendConfiguration.setAllowedHeaders(List.of("*"));
+    frontendConfiguration.setExposedHeaders(List.of("Content-Type"));
 
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/graphql", configuration);
-        return new CorsFilter(source);
-    }
+    CorsConfiguration browserConfiguration = new CorsConfiguration(frontendConfiguration);
+    browserConfiguration.setAllowedOriginPatterns(
+        mergePatterns(
+            parsePatterns(allowedOriginPatternsCsv), parsePatterns(browserAllowedOriginPatternsCsv)));
+    browserConfiguration.setAllowCredentials(false);
 
-    private List<String> parsePatterns(String csv) {
-        return Arrays.stream(csv.split(","))
-                .map(String::trim)
-                .filter(pattern -> !pattern.isEmpty())
-                .toList();
-    }
+    UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+    source.registerCorsConfiguration("/graphql", frontendConfiguration);
+    source.registerCorsConfiguration("/api/browser/**", browserConfiguration);
+    return new CorsFilter(source);
+  }
+
+  private List<String> parsePatterns(String csv) {
+    return Arrays.stream(csv.split(","))
+        .map(String::trim)
+        .filter(pattern -> !pattern.isEmpty())
+        .toList();
+  }
+
+  private List<String> mergePatterns(List<String> first, List<String> second) {
+    return java.util.stream.Stream.concat(first.stream(), second.stream()).distinct().toList();
+  }
 }

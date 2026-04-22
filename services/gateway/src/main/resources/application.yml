@@ -41,6 +41,24 @@ techpulse:
     model-key: baseline-linear-v1
     model-version: v1
     taxonomy-version: "taxonomy:v1"
+  browser:
+    frontend-base-url: ""
+    allowed-origin-patterns: chrome-extension://*
+    event-batch-max-size: 100
+    page-entity-limit: 6
+    related-per-entity-limit: 8
+    bridge-suggestion-limit: 6
+    search-link-limit: 4
+    search-result-limit: 5
+    alias-candidate-limit: 60
+    alias-preview-chars: 4000
+    extraction-defaults:
+      visible-text-max-chars: 40000
+      selected-text-max-chars: 5000
+      headings-max-count: 50
+      links-max-count: 100
+    features:
+      debug: false
 
 management:
   endpoints:
