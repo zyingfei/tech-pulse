@@ -1,6 +1,7 @@
 import { once } from 'node:events';
 import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import type { Socket } from 'node:net';
 
 export interface RecordedRequest {
   method: string;
@@ -54,6 +55,7 @@ const startServer = async (
 ): Promise<TestServer> => {
   const requests: RecordedRequest[] = [];
   const listeners = new Set<(request: RecordedRequest) => void>();
+  const sockets = new Set<Socket>();
   const baseUrl = `http://127.0.0.1:${port}`;
 
   const server = createServer(async (request, response) => {
@@ -87,6 +89,13 @@ const startServer = async (
     handler(record, response);
   });
 
+  server.on('connection', (socket) => {
+    sockets.add(socket);
+    socket.on('close', () => {
+      sockets.delete(socket);
+    });
+  });
+
   server.listen(port, '127.0.0.1');
   await once(server, 'listening');
 
@@ -95,6 +104,9 @@ const startServer = async (
     requests,
     async close() {
       server.close();
+      for (const socket of sockets) {
+        socket.destroy();
+      }
       await once(server, 'close');
     },
     waitForRequest(matcher, timeoutMs = 15_000) {

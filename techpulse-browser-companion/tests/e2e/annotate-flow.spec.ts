@@ -50,7 +50,7 @@ test('analyze flow extracts the active page and renders results', async () => {
       }
       const globals = globalThis as typeof globalThis & {
         __techpulseE2E?: {
-          analyze(tabId: number): Promise<unknown>;
+          analyzeTab(tabId: number): Promise<unknown>;
         };
       };
       if (!globals.__techpulseE2E) {
@@ -59,7 +59,7 @@ test('analyze flow extracts the active page and renders results', async () => {
           reason: 'E2E analyze hook unavailable',
         };
       }
-      return await globals.__techpulseE2E.analyze(tabId);
+      return await globals.__techpulseE2E.analyzeTab(tabId);
     }, {
       pageBaseUrl: runtime.config.pageBaseUrl,
     })) as AnalyzeHookResult;

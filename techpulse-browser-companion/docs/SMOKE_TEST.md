@@ -48,8 +48,10 @@ automation-safe flags.
 What `npm run e2e` does:
 - installs Chrome for Testing into `.cache/chrome-for-testing` if needed
 - builds `.output/chrome-mv3` with e2e host permissions for the backend plus the local fixture page
-- runs Playwright specs that verify extension load and the analyze flow
-- drives the analyze pipeline through a gated service-worker test hook because direct sidepanel-as-tab messaging is unreliable in the CfT Playwright runtime
+- runs Playwright specs that cover three layers:
+  - tab-hosted sidepanel UI smoke
+  - a sidepanel-to-service-worker `TP_E2E_PING` messaging canary
+  - the analyze pipeline through a gated service-worker `analyzeTab(tabId)` test hook
 
 Useful environment overrides:
 - `TECHPULSE_CFT_BUILD_ID`

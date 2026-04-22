@@ -12,6 +12,10 @@ import type { AnalyzeFlowResult } from '../src/background/tabAnalysisCoordinator
 
 type AnalyzeMessage = { type: 'ANALYZE_ACTIVE_PAGE' };
 type SessionMessage = { type: 'GET_SESSION_CONTEXT' };
+type PingMessage = {
+  type: 'TP_E2E_PING';
+  nonce?: string;
+};
 type TrackMessage = {
   type: 'TRACK_EVENT';
   event: BrowserEventEnvelope;
@@ -21,10 +25,10 @@ type DwellMessage = {
   event: BrowserEventEnvelope;
 };
 
-type SidepanelMessage = AnalyzeMessage | SessionMessage | TrackMessage | DwellMessage;
+type SidepanelMessage = AnalyzeMessage | SessionMessage | PingMessage | TrackMessage | DwellMessage;
 type E2eGlobals = typeof globalThis & {
   __techpulseE2E?: {
-    analyze(tabId: number): Promise<AnalyzeFlowResult>;
+    analyzeTab(tabId: number): Promise<AnalyzeFlowResult>;
   };
 };
 
@@ -43,7 +47,7 @@ export default defineBackground(() => {
 
   if (import.meta.env.WXT_PUBLIC_TECHPULSE_E2E === '1') {
     (globalThis as E2eGlobals).__techpulseE2E = {
-      analyze: async (tabId: number) => await coordinator.analyze(tabId),
+      analyzeTab: async (tabId: number) => await coordinator.analyze(tabId),
     };
   }
 
@@ -61,10 +65,24 @@ export default defineBackground(() => {
 
   chrome.runtime.onMessage.addListener((
     message: unknown,
-    _sender: chrome.runtime.MessageSender,
+    sender: chrome.runtime.MessageSender,
     sendResponse: (response: unknown) => void,
 ) => {
     if (!isSidepanelMessage(message)) {
+      return false;
+    }
+
+    if (message.type === 'TP_E2E_PING') {
+      sendResponse({
+        ok: true,
+        type: 'TP_E2E_PONG',
+        nonce: message.nonce ?? null,
+        senderUrl: sender.url ?? null,
+        tabId: sender.tab?.id ?? null,
+        documentId: sender.documentId ?? null,
+        documentLifecycle:
+          (sender as chrome.runtime.MessageSender & { documentLifecycle?: string }).documentLifecycle ?? null,
+      });
       return false;
     }
 
