@@ -51,8 +51,25 @@ public class RankingOrchestrator {
      */
     public RankResult rank(
             List<String> entityIds, int limit, boolean debug, String sessionId, String surface) {
+        return rank(entityIds, limit, debug, sessionId, surface, null);
+    }
+
+    /**
+     * Ranks the given entity IDs with an optional scorer override.
+     *
+     * @param scorerOverride "active" / "shadow" for lifecycle slots, an explicit model_id to pin a
+     *     specific model, or null/blank to use the policy's default model. Hook for
+     *     developer-facing A/B comparisons (see DiscoverTechnologiesRequest.scorer_override).
+     */
+    public RankResult rank(
+            List<String> entityIds,
+            int limit,
+            boolean debug,
+            String sessionId,
+            String surface,
+            String scorerOverride) {
         if (entityIds.isEmpty()) {
-            return new RankResult(List.of(), "none", "none");
+            return new RankResult(List.of(), "none", "none", "");
         }
 
         RankingPolicyRecord policy =
@@ -64,14 +81,30 @@ public class RankingOrchestrator {
         Map<String, Map<String, FeatureEntry>> featuresByEntity =
                 featureQueryService.loadFeaturesWithConfidence(entityIds, sessionId, surface);
 
-        Scorer scorer = scorerFactory.resolveScorer(policy.modelRef());
+        Scorer scorer;
+        String scoredModelId;
+        if (scorerOverride == null || scorerOverride.isBlank() || "active".equals(scorerOverride)) {
+            scoredModelId = policy.modelRef() == null ? "" : policy.modelRef();
+            scorer = scorerFactory.resolveScorer(policy.modelRef());
+        } else if ("shadow".equals(scorerOverride)) {
+            ScorerFactory.ResolvedScorer rs = scorerFactory.resolveByStatus("shadow");
+            scoredModelId = rs.modelId();
+            scorer = rs.scorer();
+        } else {
+            scoredModelId = scorerOverride;
+            scorer = scorerFactory.resolveScorer(scorerOverride);
+        }
+
         List<Scorer.ScoredCandidate> scored;
         try {
             scored = scorer.score(entityIds, featuresByEntity, policy.weights());
         } catch (OnnxScorer.OnnxInferenceException e) {
             log.warn("ONNX inference failed, falling back to LinearScorer", e);
-            scored = scorerFactory.resolveScorer(null)
-                    .score(entityIds, featuresByEntity, policy.weights());
+            scored =
+                    scorerFactory
+                            .resolveScorer(null)
+                            .score(entityIds, featuresByEntity, policy.weights());
+            scoredModelId = "";
         }
 
         scored.sort(Comparator.comparingDouble(Scorer.ScoredCandidate::score).reversed());
@@ -83,7 +116,8 @@ public class RankingOrchestrator {
             recommendations.add(toProto(candidate, i + 1, policy, debug));
         }
 
-        return new RankResult(recommendations, policy.version(), policy.featureSetVersion());
+        return new RankResult(
+                recommendations, policy.version(), policy.featureSetVersion(), scoredModelId);
     }
 
     /** Backward-compat overload without surface. */
@@ -154,5 +188,16 @@ public class RankingOrchestrator {
     }
 
     public record RankResult(
-            List<Recommendation> recommendations, String policyVersion, String featureSetVersion) {}
+            List<Recommendation> recommendations,
+            String policyVersion,
+            String featureSetVersion,
+            String modelId) {
+        /** Legacy constructor for callers that don't care about the scored model_id. */
+        public RankResult(
+                List<Recommendation> recommendations,
+                String policyVersion,
+                String featureSetVersion) {
+            this(recommendations, policyVersion, featureSetVersion, "");
+        }
+    }
 }

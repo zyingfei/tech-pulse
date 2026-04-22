@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { SearchTechnologiesQuery } from './generated/graphql';
 import { DiscoverCard } from './components/DiscoverCard';
+import { RelatedTechList } from './components/RelatedTechList';
 import { ResultList } from './components/ResultList';
 import { Sparkline } from './components/Sparkline';
 import { TechnologyCard } from './components/TechnologyCard';
@@ -31,6 +32,19 @@ const DEFAULT_LIMIT = 8;
 
 function formatScore(value: number | null | undefined): string {
   return value == null ? '—' : value.toFixed(2);
+}
+
+function divergenceSummary(
+  primary: Array<{ technology: { id: string } }>,
+  shadow: Array<{ technology: { id: string } }>,
+): string {
+  // Top-3 overlap count — quick eyeball of how much the two scorers agree at
+  // the head. 3/3 = identical top; 0/3 = completely different ranking.
+  const topN = 3;
+  const primaryTop = new Set(primary.slice(0, topN).map((r) => r.technology.id));
+  const shadowTop = shadow.slice(0, topN).map((r) => r.technology.id);
+  const overlap = shadowTop.filter((id) => primaryTop.has(id)).length;
+  return `${overlap}/${topN} top-3 match`;
 }
 
 function schemaLabel(version: SearchResult['schemaVersion']): string {
@@ -65,6 +79,9 @@ export function App() {
   // is the only way to reseed while staying in the tab.
   const [discoverSeedId, setDiscoverSeedId] = useState<string | null>(null);
   const [discoverSeedName, setDiscoverSeedName] = useState<string | null>(null);
+  // Developer A/B toggle: 'active' runs the default scorer, 'shadow' swaps to
+  // the status=shadow model (typically LightGBM), 'compare' shows both.
+  const [scorerMode, setScorerMode] = useState<'active' | 'shadow' | 'compare'>('active');
 
   // Compare: track IDs selected for comparison (max 3)
   const [compareIds, setCompareIds] = useState<string[]>([]);
@@ -162,10 +179,21 @@ export function App() {
     // indirection the useEffect would refetch on every click and the list
     // would never stabilise.
     const seedIds = discoverSeedId ? [discoverSeedId] : [];
-    void discoverTechnologies(activeQuery, sessionId, visitorId, 10, showDebug, seedIds)
+    const primaryScorer = scorerMode === 'shadow' ? 'shadow' : 'active';
+    const includeShadow = scorerMode === 'compare';
+    void discoverTechnologies(
+      activeQuery,
+      sessionId,
+      visitorId,
+      10,
+      showDebug,
+      seedIds,
+      primaryScorer,
+      includeShadow,
+    )
       .then((res) => setDiscoverResult(res))
       .catch((err) => console.warn('[tp discover]', err));
-  }, [activeQuery, mode, showDebug, discoverSeedId]);
+  }, [activeQuery, mode, showDebug, discoverSeedId, scorerMode]);
 
   // Fetch trending when in trending mode; also reset the per-entity selector
   // so the detail panel doesn't stick on a trending entity from a prior view.
@@ -208,7 +236,9 @@ export function App() {
   useEffect(() => {
     if (!detailEntityId) { setRelatedTech(null); setTrendSeries(null); return; }
     setTrendSeries(null);
-    fetchRelatedTechnologies(detailEntityId).then(setRelatedTech).catch(() => {});
+    // Pull a bigger window so the grouped + paginated related-tech panel
+    // has something to page through; server defaults to 10 otherwise.
+    fetchRelatedTechnologies(detailEntityId, 30).then(setRelatedTech).catch(() => {});
     const to = new Date().toISOString();
     const from = new Date(Date.now() - 10 * 365 * 24 * 60 * 60 * 1000).toISOString();
     fetchTrendSeries(detailEntityId, from, to).then(setTrendSeries).catch(() => {});
@@ -462,11 +492,14 @@ export function App() {
                 <div>
                   <p className="eyebrow">
                     Discover
+                    {discoverResult?.metadata?.modelVersion && (
+                      <span style={{ marginLeft: 8, color: 'var(--text-muted)', fontSize: 11 }}>
+                        · scored by <strong>{discoverResult.metadata.modelVersion}</strong>
+                      </span>
+                    )}
                     {discoverResult?.metadata?.rankingPolicyVersion && (
                       <span style={{ marginLeft: 8, color: 'var(--text-muted)', fontSize: 11 }}>
                         · policy {discoverResult.metadata.rankingPolicyVersion}
-                        {discoverResult.metadata.featureSetVersion &&
-                          ` · features ${discoverResult.metadata.featureSetVersion}`}
                       </span>
                     )}
                   </p>
@@ -478,6 +511,31 @@ export function App() {
                       in Search / Trending and come back.
                     </p>
                   )}
+                  <div style={{ display: 'flex', gap: 4, marginTop: 8 }}>
+                    {([
+                      { label: 'Active', mode: 'active' as const },
+                      { label: 'Shadow (LightGBM)', mode: 'shadow' as const },
+                      { label: 'Compare', mode: 'compare' as const },
+                    ]).map((opt) => (
+                      <button
+                        key={opt.mode}
+                        type="button"
+                        onClick={() => setScorerMode(opt.mode)}
+                        aria-pressed={scorerMode === opt.mode}
+                        style={{
+                          padding: '2px 10px',
+                          fontSize: 11,
+                          background: scorerMode === opt.mode ? 'var(--accent, #3b82f6)' : 'transparent',
+                          color: scorerMode === opt.mode ? '#fff' : 'var(--text-muted)',
+                          border: '1px solid var(--border, #ddd)',
+                          borderRadius: 4,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <p className="section-heading__meta">
                   {discoverResult ? `${discoverResult.items.length} ranked results` : 'No discover data yet'}
@@ -513,6 +571,32 @@ export function App() {
                   <p>Switch to the Discover tab to see ranked technology recommendations.</p>
                 </div>
               )}
+              {scorerMode === 'compare'
+                && discoverResult
+                && discoverResult.shadowItems
+                && discoverResult.shadowItems.length > 0 && (
+                  <section style={{ marginTop: 24, paddingTop: 16, borderTop: '1px solid var(--border, #ddd)' }}>
+                    <p className="eyebrow" style={{ marginBottom: 4 }}>
+                      Shadow scorer — {discoverResult.shadowMetadata?.modelVersion ?? '?'}
+                    </p>
+                    <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 8px' }}>
+                      Same candidate pool, re-ranked by the alternate scorer. Top-3 divergence:
+                      {' '}<strong>
+                        {divergenceSummary(discoverResult.items, discoverResult.shadowItems)}
+                      </strong>
+                    </p>
+                    <ol style={{ fontSize: 13, color: 'var(--text-muted)', paddingLeft: 20, margin: 0 }}>
+                      {discoverResult.shadowItems.slice(0, 10).map((s) => (
+                        <li key={s.technology.id} style={{ marginBottom: 2 }}>
+                          {s.technology.canonicalName || s.technology.name || s.technology.id}
+                          <span style={{ marginLeft: 6, color: 'var(--text-muted)', fontSize: 11 }}>
+                            score {s.score.toFixed(3)}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                )}
             </>
           )}
 
@@ -711,22 +795,11 @@ export function App() {
             <section className="stub-panel">
               <p className="eyebrow">Related technologies</p>
               <h3>Graph neighbors</h3>
-              {relatedTech && relatedTech.items.length > 0 ? (
-                <ul className="stub-list">
-                  {relatedTech.items.map(r => (
-                    <li key={r.technology.id}>
-                      <strong>{r.technology.name ?? r.technology.id}</strong>
-                      <span style={{ marginLeft: 6, color: '#666', fontSize: 12 }}>{r.relationType} · {r.strength.toFixed(2)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : relatedTech && relatedTech.items.length === 0 ? (
-                <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>No graph neighbors yet for this technology — curated seeds and rarely-mentioned entities often land here until more edge data accumulates.</p>
-              ) : detailEntityId ? (
-                <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>Loading…</p>
-              ) : (
-                <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>Select a technology</p>
-              )}
+              <RelatedTechList
+                relatedTech={relatedTech}
+                detailEntityId={detailEntityId}
+                onNavigate={(name) => void runSearch(name)}
+              />
             </section>
 
             <section className="stub-panel">

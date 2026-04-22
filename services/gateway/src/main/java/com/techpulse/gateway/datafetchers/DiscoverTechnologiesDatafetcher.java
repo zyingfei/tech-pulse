@@ -65,6 +65,8 @@ public class DiscoverTechnologiesDatafetcher {
         String sessionId = "";
 
         String surface = "";
+        String scorerOverride = "";
+        boolean includeShadow = false;
 
         if (input != null) {
             if (input.get("query") instanceof String q) query = q;
@@ -76,6 +78,8 @@ public class DiscoverTechnologiesDatafetcher {
             if (input.get("visitorId") instanceof String v) visitorId = v;
             if (input.get("sessionId") instanceof String s) sessionId = s;
             if (input.get("surface") instanceof String sf) surface = sf;
+            if (input.get("scorer") instanceof String sc) scorerOverride = sc;
+            if (input.get("includeShadow") instanceof Boolean inc) includeShadow = inc;
         }
 
         RequestContext context =
@@ -94,6 +98,8 @@ public class DiscoverTechnologiesDatafetcher {
                                         .addAllSeedEntityIds(seedIds)
                                         .setLimit(limit)
                                         .setSurface(surface)
+                                        .setScorerOverride(scorerOverride)
+                                        .setIncludeShadow(includeShadow)
                                         .setContext(context)
                                         .build());
 
@@ -187,16 +193,49 @@ public class DiscoverTechnologiesDatafetcher {
         }
 
         com.techpulse.proto.common.ResponseMetadata responseMeta = response.getMetadata();
-        DiscoveryMetadata metadata = new DiscoveryMetadata();
-        metadata.setRequestId(responseMeta.getRequestId());
-        metadata.setRankingPolicyVersion(responseMeta.getRankingPolicyRef().getVersionId());
-        metadata.setFeatureSetVersion(responseMeta.getFeatureSetRef().getVersionId());
-        metadata.setGeneratedAt(OffsetDateTime.now());
+        DiscoveryMetadata metadata = toDiscoveryMetadata(responseMeta);
 
         DiscoveryResult result = new DiscoveryResult();
         result.setItems(items);
         result.setMetadata(metadata);
+
+        // When the caller asked for a shadow ranking, map the alternate
+        // scorer's recommendations onto the response so the UI can render
+        // both lists. Entities on the shadow list are the same as items
+        // (same candidate pool), so we can re-use the already-fetched
+        // entity/trend/graph maps — no extra RPC fan-out.
+        if (includeShadow && response.getShadowRecommendationsCount() > 0) {
+            List<RecommendedTech> shadowItems =
+                    new ArrayList<>(response.getShadowRecommendationsCount());
+            for (Recommendation rec : response.getShadowRecommendationsList()) {
+                shadowItems.add(
+                        toRecommendedTech(
+                                rec,
+                                entitiesById.get(rec.getEntityId()),
+                                trendById.get(rec.getEntityId()),
+                                graphById.get(rec.getEntityId()),
+                                debugFlag));
+            }
+            result.setShadowItems(shadowItems);
+            result.setShadowMetadata(toDiscoveryMetadata(response.getShadowMetadata()));
+        }
+
         return result;
+    }
+
+    private static DiscoveryMetadata toDiscoveryMetadata(
+            com.techpulse.proto.common.ResponseMetadata meta) {
+        DiscoveryMetadata out = new DiscoveryMetadata();
+        out.setRequestId(meta.getRequestId());
+        out.setRankingPolicyVersion(meta.getRankingPolicyRef().getVersionId());
+        out.setFeatureSetVersion(meta.getFeatureSetRef().getVersionId());
+        // model_ref is set by the recommendation service with the actually-used
+        // model_id (LinearScorer / engagement-lgbm-v1 / ...); empty key means
+        // the response pre-dates the shadow-aware code path.
+        String modelId = meta.getModelRef().getKey();
+        out.setModelVersion(modelId == null || modelId.isEmpty() ? null : modelId);
+        out.setGeneratedAt(OffsetDateTime.now());
+        return out;
     }
 
     private static RecommendedTech toRecommendedTech(

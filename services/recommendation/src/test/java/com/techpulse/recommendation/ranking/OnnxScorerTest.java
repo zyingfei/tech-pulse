@@ -9,9 +9,9 @@ import org.junit.jupiter.api.Test;
 /**
  * Unit tests for OnnxScorer.
  *
- * <p>Since ONNX Runtime requires a real model file, these tests verify the input tensor construction
- * and feature ordering contract rather than end-to-end inference. Full ONNX inference is validated
- * by the Python-side test_train_ranker.py (which exports and re-loads the model).
+ * <p>Since ONNX Runtime requires a real model file, these tests verify the input tensor
+ * construction and feature ordering contract rather than end-to-end inference. Full ONNX inference
+ * is validated by the Python-side test_train_ranker.py (which exports and re-loads the model).
  */
 class OnnxScorerTest {
 
@@ -43,10 +43,10 @@ class OnnxScorerTest {
             row[nFeatures + j] = (float) fe.confidence();
         }
 
-        assertThat(row[0]).isEqualTo(0.7f);  // feat_a value
-        assertThat(row[1]).isEqualTo(0.3f);  // feat_b value
-        assertThat(row[2]).isEqualTo(0.9f);  // feat_a confidence
-        assertThat(row[3]).isEqualTo(0.5f);  // feat_b confidence
+        assertThat(row[0]).isEqualTo(0.7f); // feat_a value
+        assertThat(row[1]).isEqualTo(0.3f); // feat_b value
+        assertThat(row[2]).isEqualTo(0.9f); // feat_a confidence
+        assertThat(row[3]).isEqualTo(0.5f); // feat_b confidence
     }
 
     @Test
@@ -56,8 +56,7 @@ class OnnxScorerTest {
         int nCols = nFeatures * 2;
 
         // Only feat_b is present
-        Map<String, FeatureEntry> entityFeatures =
-                Map.of("feat_b", new FeatureEntry(0.5, 0.8));
+        Map<String, FeatureEntry> entityFeatures = Map.of("feat_b", new FeatureEntry(0.5, 0.8));
 
         float[] row = new float[nCols];
         for (int j = 0; j < nFeatures; j++) {

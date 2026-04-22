@@ -129,11 +129,32 @@ input DiscoverInput {
   Defaults to the ambient surface when unset.
   """
   surface: String
+  """
+  Override which scorer is used for this request. Accepted values:
+    - "active"   (default) — use the model currently flagged status=active
+    - "shadow"   — use the model flagged status=shadow (if any)
+    - "<model_id>" — explicit pin to a registered model_id
+  Primarily a developer-tool knob for A/B validation; in production most
+  callers should leave this unset.
+  """
+  scorer: String
+  """
+  When true, also rank the same candidate pool with the non-chosen scorer
+  (whichever of active/shadow the `scorer` field didn't select) and return
+  it in DiscoveryResult.shadowItems. Useful for side-by-side developer UI.
+  """
+  includeShadow: Boolean = false
 }
 
 type DiscoveryResult {
   items: [RecommendedTech!]!
   metadata: DiscoveryMetadata!
+  """
+  Alternate-scorer ranking of the same candidate pool, populated only when
+  DiscoverInput.includeShadow = true. Enables side-by-side UI comparison.
+  """
+  shadowItems: [RecommendedTech!]
+  shadowMetadata: DiscoveryMetadata
 }
 
 type RecommendedTech {
@@ -189,6 +210,7 @@ type DiscoveryMetadata {
   requestId: ID!
   rankingPolicyVersion: String
   featureSetVersion: String   # registry-backed via active_feature_set
+  modelVersion: String        # model_id actually used for scoring (LinearScorer / LightGBM / ...)
   generatedAt: DateTime!
 }
 

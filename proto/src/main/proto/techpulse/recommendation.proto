@@ -72,6 +72,18 @@ message DiscoverTechnologiesRequest {
   // Controls which ranking policy and candidate strategy are used.
   string surface = 11;
 
+  // Developer-facing scorer override. Accepted values:
+  //   "" / "active"    — use the model currently flagged status=active
+  //   "shadow"          — use the model flagged status=shadow (if any)
+  //   "<model_id>"      — explicit pin to a registered model_id
+  // When unset (empty string) behaviour is unchanged: active model wins.
+  string scorer_override = 12;
+
+  // When true, also rank the same candidate pool with the non-chosen scorer
+  // (active ↔ shadow). Populates DiscoverTechnologiesResponse.shadow_*.
+  // Default false for backward compatibility.
+  bool include_shadow = 13;
+
   techpulse.common.RequestContext context = 10;
 
   // Deprecated: visitor/session now live on RequestContext.
@@ -82,6 +94,12 @@ message DiscoverTechnologiesRequest {
 message DiscoverTechnologiesResponse {
   repeated Recommendation recommendations = 1;
   techpulse.common.ResponseMetadata metadata = 10;
+
+  // Populated only when DiscoverTechnologiesRequest.include_shadow = true.
+  // Same candidate pool scored by the alternate (shadow) model; caller can
+  // compute rank divergence / Kendall-tau against `recommendations` above.
+  repeated Recommendation shadow_recommendations = 11;
+  techpulse.common.ResponseMetadata shadow_metadata = 12;
 }
 
 message RankCandidatesRequest {

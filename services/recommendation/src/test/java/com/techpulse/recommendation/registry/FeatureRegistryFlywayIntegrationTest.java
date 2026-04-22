@@ -51,12 +51,23 @@ class FeatureRegistryFlywayIntegrationTest {
             assertThat(contract.definitions())
                     .extracting(FeatureDefinitionRecord::featureName)
                     .containsExactly(
-                            "growth_7d", "growth_30d", "growth_90d",
-                            "momentum_7d", "momentum_30d", "momentum_90d",
-                            "breakout_7d", "breakout_30d", "breakout_90d",
-                            "confidence_7d", "confidence_30d", "confidence_90d",
-                            "pagerank", "bridge_score", "community_size",
-                            "freshness_score", "semantic_similarity");
+                            "growth_7d",
+                            "growth_30d",
+                            "growth_90d",
+                            "momentum_7d",
+                            "momentum_30d",
+                            "momentum_90d",
+                            "breakout_7d",
+                            "breakout_30d",
+                            "breakout_90d",
+                            "confidence_7d",
+                            "confidence_30d",
+                            "confidence_90d",
+                            "pagerank",
+                            "bridge_score",
+                            "community_size",
+                            "freshness_score",
+                            "semantic_similarity");
             assertThat(contract.definitions())
                     .extracting(FeatureDefinitionRecord::featureOrder)
                     .containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17);

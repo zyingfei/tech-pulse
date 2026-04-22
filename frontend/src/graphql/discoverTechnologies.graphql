@@ -39,11 +39,26 @@ query DiscoverTechnologies($input: DiscoverInput!) {
         }
       }
     }
+    shadowItems {
+      technology {
+        id
+        name
+        canonicalName
+      }
+      score
+      rank
+    }
     metadata {
       requestId
       rankingPolicyVersion
       featureSetVersion
+      modelVersion
       generatedAt
+    }
+    shadowMetadata {
+      rankingPolicyVersion
+      featureSetVersion
+      modelVersion
     }
   }
 }

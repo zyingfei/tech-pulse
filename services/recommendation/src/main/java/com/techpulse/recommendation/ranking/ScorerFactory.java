@@ -57,6 +57,37 @@ public class ScorerFactory {
         }
     }
 
+    /**
+     * Resolves a scorer by model lifecycle status — "active", "shadow", etc. Used by the
+     * developer-facing scorer_override knob on DiscoverTechnologiesRequest so the UI can pin a
+     * specific lifecycle slot (e.g. "shadow") without hard-coding a model_id.
+     *
+     * @return the model_id that was resolved and the corresponding scorer; model_id is empty string
+     *     when no model is registered in the requested status (caller gets LinearScorer).
+     */
+    public ResolvedScorer resolveByStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return new ResolvedScorer("", linearScorer);
+        }
+        try {
+            List<Map<String, Object>> rows =
+                    jdbcTemplate.queryForList(
+                            "SELECT model_id FROM model_registry_entry WHERE status = ? ORDER BY created_at DESC LIMIT 1",
+                            status);
+            if (rows.isEmpty()) {
+                log.warn("No model with status={} — falling back to LinearScorer", status);
+                return new ResolvedScorer("", linearScorer);
+            }
+            String modelId = (String) rows.get(0).get("model_id");
+            return new ResolvedScorer(modelId, resolveScorer(modelId));
+        } catch (Exception e) {
+            log.warn("resolveByStatus({}) failed — falling back to LinearScorer", status, e);
+            return new ResolvedScorer("", linearScorer);
+        }
+    }
+
+    public record ResolvedScorer(String modelId, Scorer scorer) {}
+
     private OnnxScorer loadOnnxScorer(String modelRef) {
         // Look up artifact_url from model_registry_entry
         List<Map<String, Object>> rows =
