@@ -6,6 +6,43 @@
 > **Extension repo:** `techpulse-browser-companion` (external; WXT + React + TypeScript side panel; separate tracking in `tech-pulse-d5e`)
 > **Scope:** This document defines the tech-pulse (server-side) integration contract for the Browser Companion. The extension itself lives in its own repo and is designed separately; fields below are the cross-repo contract both sides must honor.
 
+## 0. Implementation Boundary (read this before writing code)
+
+An agent is in flight against this design. To avoid scope creep while the backend lands, the content below is split across **two PRs**. This section is the contract between them — the in-flight implementer should treat the MVP list as the safe minimum and let the follow-up land separately.
+
+### 0.1 PR #71 (MVP — lands first)
+
+Core plugin functionality. No scorer / shadow work. Depends on nothing outside what's already on `main`.
+
+- §3 Design Decisions **#1, #2, #3, #4, #8**
+- §4.1 v0 Scope table — **all rows except "Shadow-mode readiness"**
+- §5 Endpoint Contracts — all three endpoints. For `annotate-page`, the response omits `recommendations[]`, `metadata.modelVersion`, and `metadata.scorerFallback` (those ship in the follow-up).
+- §5.2 server-side fan-out **steps 1, 2, 3** only. **Skip step 4** (DiscoverTechnologies) entirely for MVP.
+- §6.1 REST controllers, §6.2 ExtractEntities gRPC, §6.3 GetUserHistoryByEntity gRPC, §6.5 frontend deep-link patch.
+- §7 File Layout — all rows **except** the `surface_scope` / `model_family` registry seed.
+- §8.1 Verification **steps 1, 2, 3, 4, 5, 6, 10**.
+- §9 Risks **except** "shadow mode misrouting", "scorer failure on annotate-page", and "dependency on Active/Shadow PR 1".
+
+The rerank feedback loop still works in MVP: events flow `/api/browser/events:batch` → `recordAnalyticsEvent` → Kafka → Redis `tp:session:{sessionId}`. Session boost applies on the same session's subsequent requests through any existing surface (`discover`, `trending_now`, etc.). No Browser-Companion-specific surface needed for that to work.
+
+### 0.2 Follow-up PR (shadow integration — lands after the Active/Shadow work pack's PR 1)
+
+Everything that requires the `(surface_scope, model_family, slot)` registry from `imports/active_shadow_artifacts/02_*.sql`.
+
+- §3 Design Decisions **#5, #6, #7** (extension never chooses scorer; annotate-page fail-open on scorer failure; new `browser_sidepanel` + `browser_ranker` scope/family).
+- §4.1 v0 Scope row **"Shadow-mode readiness"**.
+- §5.2 fan-out **step 4** — optional, fail-open `DiscoverTechnologies` routed via `(surface='browser_sidepanel', modelFamily='browser_ranker')`, attaches `recommendations[]` + `metadata.modelVersion` + `metadata.scorerFallback` to the response.
+- §6.4 Shadow Mode surface registration (taxonomy_term seeds, `model_registry_entry` row for LinearScorer at `(browser_sidepanel, browser_ranker, active)`, optional `shadow_sampling_policy` row). Hard dependency on the work pack's PR 1.
+- §8.1 Verification **steps 7, 8, 9** (surface+family slot listing, scorer fail-open, silent shadow observation).
+- §9 Risks "shadow mode misrouting", "scorer failure on annotate-page", "dependency on Active/Shadow PR 1".
+- §10 Cross-references to the full Active/Shadow artifact bundle.
+
+### 0.3 If PR #71 picks up follow-up scope anyway
+
+Fine — this split is the *safe minimum*, not the maximum. If the in-flight implementation lands §5.2 step 4 or §6.4 cleanly because the work pack's PR 1 is already on the branch, keep it. The follow-up PR will just be smaller.
+
+---
+
 ## 1. Context
 
 The Browser Companion is a thin Chrome side-panel extension that, on explicit user action, analyzes the active tab and shows TechPulse insights (alternatives, graph relations, "you've seen this before" history, deep links into the web UI). Every user interaction flows back as an engagement signal into the existing personalized rerank.
