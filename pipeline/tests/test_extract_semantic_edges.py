@@ -398,12 +398,15 @@ class TestPrefectEnrichStage:
         monkeypatch.setenv("PIPELINE_FORCE", "1")
         steps, _ = pp.build_pipeline_plan()
         enrich_steps = [s for s in steps if s.stage == "enrich"]
-        # enrich stage now contains two steps: semantic-edge extraction AND
-        # phantom-entity cleanup (both reversible, data-quality scoped).
-        assert len(enrich_steps) == 2
+        # enrich stage: Extract Semantic Edges + Cleanup Phantom Entities
+        # (dry-run) + Cleanup Phantom Entities (confirm). The cleanup
+        # script's safety gate requires a dry-run CSV before --confirm,
+        # so we split it into two pipeline steps.
+        assert len(enrich_steps) == 3
         step_names = {s.name for s in enrich_steps}
         assert "Extract Semantic Edges" in step_names
-        assert "Cleanup Phantom Entities" in step_names
+        assert "Cleanup Phantom Entities (dry-run)" in step_names
+        assert "Cleanup Phantom Entities (confirm)" in step_names
         semantic = next(s for s in enrich_steps if s.name == "Extract Semantic Edges")
         assert semantic.script == "pipeline/src/extract_semantic_edges.py"
 

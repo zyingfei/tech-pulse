@@ -633,10 +633,23 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
 
     # Phantom cleanup: set suppressed_at on technology rows whose canonical_name
     # matches data/seeds/entity_stop_phrases.yaml. Reversible (suppressed_at
-    # = NULL un-suppresses), so running --confirm in the pipeline is safe.
+    # = NULL un-suppresses), so running in the pipeline is safe.
+    #
+    # Two steps: dry-run first (produces data/cleanup/<date>_phantom_candidates.csv)
+    # then confirm (reads that CSV as a safety gate). Running them sequentially
+    # in the DAG preserves the script's dry-run-before-confirm invariant while
+    # still fully automating the suppression.
     _maybe_add(
         PipelineStep(
-            name="Cleanup Phantom Entities",
+            name="Cleanup Phantom Entities (dry-run)",
+            script="pipeline/src/cleanup_phantom_entities.py",
+            stage="enrich",
+            env_overrides={"DATABASE_URL": db_url},
+        )
+    )
+    _maybe_add(
+        PipelineStep(
+            name="Cleanup Phantom Entities (confirm)",
             script="pipeline/src/cleanup_phantom_entities.py",
             stage="enrich",
             env_overrides={"DATABASE_URL": db_url},
@@ -970,6 +983,36 @@ def _execute_plan_parallel(
                 futures = [run_batch_step.submit(s) for s in tail]
                 for f in futures:
                     completed.append(f.result())
+            return
+
+        # 'enrich' has one hard dependency: Cleanup Phantom Entities
+        # runs dry-run first (produces a CSV), then --confirm reads that
+        # CSV as a safety gate. Running both in parallel makes the
+        # confirm step refuse because the dry-run hasn't emitted yet.
+        # Extract Semantic Edges is independent and can run in parallel
+        # with the dry-run.
+        if stage_name == "enrich":
+            dry_run = [s for s in stage_steps if "dry-run" in s.name]
+            confirm = [s for s in stage_steps if "confirm" in s.name]
+            other = [s for s in stage_steps if s not in dry_run and s not in confirm]
+            # phase 1: dry-run + semantic edges in parallel
+            phase1 = dry_run + other
+            if len(phase1) == 1:
+                logger.info("▶ stage=%s  %s", stage_name, phase1[0].name)
+                completed.append(run_batch_step(phase1[0]))
+            elif phase1:
+                logger.info(
+                    "▶ stage=%s  parallel: %s",
+                    stage_name,
+                    ", ".join(s.name for s in phase1),
+                )
+                futures = [run_batch_step.submit(s) for s in phase1]
+                for f in futures:
+                    completed.append(f.result())
+            # phase 2: confirm (reads CSV from phase 1)
+            for s in confirm:
+                logger.info("▶ stage=%s  %s", stage_name, s.name)
+                completed.append(run_batch_step(s))
             return
 
         # 'load' steps have a hard dependency: Compute Mention Signals
