@@ -13,10 +13,14 @@ both the partitioned-directory and legacy single-file layouts.
 import os
 import shutil
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import polars as pl
 from datasets import load_dataset
+
+from _coverage import write_coverage
+from _io_utils import load_parquet_any
 
 # Configuration
 CONFIG = {
@@ -94,6 +98,32 @@ def main() -> int:
         chunk_idx += 1
 
     print(f"✅ Wrote {chunk_idx} partition(s), {total_rows} total rows to {output_dir}")
+
+    # Additive: per-source coverage JSON.  Failures here must not break the
+    # ingest — the coverage gate will catch missing/empty coverage separately.
+    try:
+        min_ts: datetime | None = None
+        max_ts: datetime | None = None
+        if total_rows > 0 and any(output_dir.glob("part-*.parquet")):
+            df = load_parquet_any(output_dir)
+            if "timestamp" in df.columns and len(df) > 0:
+                ts_min = df["timestamp"].min()
+                ts_max = df["timestamp"].max()
+                if ts_min is not None:
+                    min_ts = datetime.fromtimestamp(int(ts_min), tz=timezone.utc)
+                if ts_max is not None:
+                    max_ts = datetime.fromtimestamp(int(ts_max), tz=timezone.utc)
+        write_coverage(
+            source="hn",
+            run_id=os.getenv("PIPELINE_RUN_ID"),
+            rows_ingested=total_rows,
+            entities_covered=None,  # computed downstream in compute_mention_signals
+            observed_at_min=min_ts,
+            observed_at_max=max_ts,
+        )
+    except Exception as e:
+        print(f"[hn] WARNING: coverage write failed: {e}", file=sys.stderr)
+
     return 0
 
 

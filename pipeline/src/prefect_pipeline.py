@@ -94,7 +94,15 @@ DEFAULT_HF_HOME = Path.home() / ".cache" / "huggingface"
 # ---------------------------------------------------------------------------
 
 
-KNOWN_STAGES: tuple[str, ...] = ("ingest", "resolve", "load", "features", "index", "train")
+KNOWN_STAGES: tuple[str, ...] = (
+    "ingest",
+    "resolve",
+    "load",
+    "features",
+    "index",
+    "train",
+    "verify",
+)
 
 
 @dataclass(frozen=True)
@@ -305,6 +313,20 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
     force = os.getenv("PIPELINE_FORCE", "0") == "1"
     max_age = float(os.getenv("PIPELINE_MAX_PARQUET_AGE_HOURS", "24"))
     active_stages = _resolve_active_stages()
+
+    # Prelude: wipe data/coverage/ so orphaned per-source files from a prior
+    # run (after a source was renamed or removed) don't leak into this run's
+    # summary.  Individual ingest steps recreate the directory as they write.
+    # Only run the reset when 'ingest' is in scope — a pure load/features run
+    # should preserve the coverage from the last ingest.
+    if "ingest" in active_stages:
+        try:
+            sys.path.insert(0, str(ROOT_DIR / "pipeline" / "src"))
+            from _coverage import reset_coverage
+            reset_coverage()
+        except Exception as e:  # noqa: BLE001
+            # Coverage reset must never block the plan build.
+            print(f"[pipeline] WARNING: reset_coverage failed: {e}", file=sys.stderr)
 
     steps: list[PipelineStep] = []
     skip_messages: list[str] = []
@@ -589,6 +611,23 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
                 cli_args=(f"--db-url={db_url}",),
             )
         )
+
+    # ---- Stage 7: Verify — coverage gate ----------------------------------
+    # Reads data/coverage/*.json and fails the run if any required source is
+    # missing or reports zero rows.  Defaults to requiring hn + hn_mentions;
+    # override via PIPELINE_REQUIRED_SOURCES=... (or empty to disable).
+    verify_env: dict[str, str] = {}
+    for var in ("PIPELINE_REQUIRED_SOURCES", "TECHPULSE_CORPUS_PROFILE"):
+        if os.getenv(var) is not None:
+            verify_env[var] = os.environ[var]
+    _maybe_add(
+        PipelineStep(
+            name="Coverage Gate",
+            script="pipeline/src/coverage_gate.py",
+            stage="verify",
+            env_overrides=verify_env,
+        )
+    )
 
     return steps, skip_messages
 

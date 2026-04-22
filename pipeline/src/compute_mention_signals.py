@@ -34,6 +34,7 @@ import polars as pl
 import psycopg2
 from psycopg2.extras import execute_values
 
+from _coverage import write_coverage
 from _io_utils import load_parquet_any
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -474,27 +475,90 @@ def main() -> int:
     hn_result = compute_hn_signals(discussion_path, ci_word_df, cs_word_df, phrase_pat, phrase_eid_df)
     gh_result = compute_gh_signals(gh_archive_path, ci_word_df, cs_word_df, phrase_pat, phrase_eid_df)
 
-    if len(hn_result) == 0 and len(gh_result) == 0:
-        print("[signals] no signals computed — trend_metric will remain empty")
-        return 0
-
     observed_at = _parse_gh_archive_observed_at(os.getenv("GH_ARCHIVE_URL"))
     source_run_id = os.getenv("PIPELINE_RUN_ID") or None
 
+    hn_total = 0
+    gh_total = 0
+    if len(hn_result) == 0 and len(gh_result) == 0:
+        # Fall through so we still emit zero-row coverage records — the
+        # CoverageGate needs to see them to detect silent regressions.
+        print("[signals] no signals computed — trend_metric will remain empty")
+    else:
+        try:
+            conn = psycopg2.connect(db_url)
+            hn_total = upsert_trend_metrics(conn, hn_result)
+            gh_total = upsert_snapshot_signals(conn, gh_result, observed_at, source_run_id)
+            conn.close()
+            print(
+                f"[signals] done. {hn_total} trend_metric rows + "
+                f"{gh_total} entity_snapshot_signal rows written."
+            )
+        except Exception as e:
+            print(f"[signals] ERROR: {e}", file=sys.stderr)
+            return 1
+
+    # Additive: per-source coverage JSON — distinct from the raw-ingest
+    # `hn` / `gh_archive` names so the summary disambiguates ingest-stage
+    # coverage from mention-stage coverage.  Wrapped in try/except because
+    # coverage is observability, not part of the signals contract.
+    run_id = os.getenv("PIPELINE_RUN_ID")
     try:
-        conn = psycopg2.connect(db_url)
-        hn_total = upsert_trend_metrics(conn, hn_result)
-        gh_total = upsert_snapshot_signals(conn, gh_result, observed_at, source_run_id)
-        conn.close()
-        print(
-            f"[signals] done. {hn_total} trend_metric rows + "
-            f"{gh_total} entity_snapshot_signal rows written."
+        if len(hn_result) > 0:
+            hn_entities = hn_result.select("entity_id").unique().height
+            hn_week_min = hn_result["week"].min()
+            hn_week_max = hn_result["week"].max()
+            hn_min_dt = _to_utc(hn_week_min)
+            hn_max_dt = _to_utc(hn_week_max)
+        else:
+            hn_entities = 0
+            hn_min_dt = None
+            hn_max_dt = None
+        write_coverage(
+            source="hn_mentions",
+            run_id=run_id,
+            rows_ingested=hn_total,
+            entities_covered=hn_entities,
+            observed_at_min=hn_min_dt,
+            observed_at_max=hn_max_dt,
         )
     except Exception as e:
-        print(f"[signals] ERROR: {e}", file=sys.stderr)
-        return 1
+        print(f"[signals] WARNING: hn_mentions coverage write failed: {e}", file=sys.stderr)
+
+    try:
+        if len(gh_result) > 0:
+            gh_entities = gh_result.select("entity_id").unique().height
+        else:
+            gh_entities = 0
+        write_coverage(
+            source="gh_hourly_activity",
+            run_id=run_id,
+            rows_ingested=gh_total,
+            entities_covered=gh_entities,
+            observed_at_min=observed_at,
+            observed_at_max=observed_at,
+        )
+    except Exception as e:
+        print(
+            f"[signals] WARNING: gh_hourly_activity coverage write failed: {e}",
+            file=sys.stderr,
+        )
 
     return 0
+
+
+def _to_utc(value):
+    """Normalise a polars week value (Date / Datetime naive or aware) to
+    UTC-aware datetime.  Returns None if value is None.
+    """
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+    # date (no tzinfo) — week buckets land as date when truncated at '1w'.
+    return datetime(value.year, value.month, value.day, tzinfo=timezone.utc)
 
 
 if __name__ == "__main__":
