@@ -46,19 +46,35 @@ public class RecommendationServiceImpl
         boolean debug = request.getContext().getDebug();
         String sessionId = request.getContext().getSessionId();
         String surface = request.getSurface().isEmpty() ? null : request.getSurface();
+        String scorerOverride = request.getScorerOverride();
 
         CandidateContext ctx =
                 new CandidateContext(
                         request.getQuery(), request.getSeedEntityIdsList(), limit, surface);
 
         List<String> candidates = gatherCandidates(ctx);
-        RankResult result = ranker.rank(candidates, limit, debug, sessionId, surface);
+        RankResult result =
+                ranker.rank(candidates, limit, debug, sessionId, surface, scorerOverride);
 
-        responseObserver.onNext(
+        DiscoverTechnologiesResponse.Builder resp =
                 DiscoverTechnologiesResponse.newBuilder()
                         .addAllRecommendations(result.recommendations())
-                        .setMetadata(buildMetadata(result))
-                        .build());
+                        .setMetadata(buildMetadata(result));
+
+        // Developer-facing A/B side-by-side: rank the same candidate pool with the *other*
+        // scorer (shadow when the primary was active, and vice versa) and return it on
+        // shadow_recommendations. UI can show both lists + Kendall-tau divergence.
+        if (request.getIncludeShadow()) {
+            String primary =
+                    scorerOverride == null || scorerOverride.isBlank() ? "active" : scorerOverride;
+            String alternate = "shadow".equals(primary) ? "active" : "shadow";
+            RankResult shadow =
+                    ranker.rank(candidates, limit, debug, sessionId, surface, alternate);
+            resp.addAllShadowRecommendations(shadow.recommendations())
+                    .setShadowMetadata(buildMetadata(shadow));
+        }
+
+        responseObserver.onNext(resp.build());
         responseObserver.onCompleted();
     }
 
@@ -103,10 +119,27 @@ public class RecommendationServiceImpl
     }
 
     /**
-     * Calls all providers and returns a de-duplicated, stable-ordered list of entity IDs. Provider
-     * order determines precedence for de-duplication.
+     * Calls all providers and returns a de-duplicated, stable-ordered list of entity IDs.
+     *
+     * <p>When seed entity IDs are supplied, prefer seeded providers (graph_neighbor + semantic)
+     * over trending, in that order. graph_neighbor captures explicit used-with relationships;
+     * semantic captures meaning-similar substitutes (AWS↔Azure). Trending is a fallback for seeds
+     * with no data in either, so Discover never returns an empty list.
      */
     private List<String> gatherCandidates(CandidateContext ctx) {
+        if (!ctx.seedEntityIds().isEmpty()) {
+            Set<String> seen = new LinkedHashSet<>();
+            for (String preferred : List.of("graph_neighbor", "semantic")) {
+                for (CandidateProvider provider : candidateProviders) {
+                    if (preferred.equals(provider.name())) {
+                        seen.addAll(provider.generateCandidates(ctx));
+                    }
+                }
+            }
+            if (!seen.isEmpty()) {
+                return new ArrayList<>(seen);
+            }
+        }
         Set<String> seen = new LinkedHashSet<>();
         for (CandidateProvider provider : candidateProviders) {
             seen.addAll(provider.generateCandidates(ctx));
@@ -116,19 +149,28 @@ public class RecommendationServiceImpl
 
     private ResponseMetadata buildMetadata(RankResult result) {
         Instant now = Instant.now();
-        return ResponseMetadata.newBuilder()
-                .setGeneratedAt(
-                        Timestamp.newBuilder()
-                                .setSeconds(now.getEpochSecond())
-                                .setNanos(now.getNano()))
-                .setRankingPolicyRef(
-                        PolicyRef.newBuilder()
-                                .setKey(result.policyVersion())
-                                .setVersionId(result.policyVersion()))
-                .setFeatureSetRef(
-                        FeatureRef.newBuilder()
-                                .setKey(result.featureSetVersion())
-                                .setVersionId(result.featureSetVersion()))
-                .build();
+        ResponseMetadata.Builder builder =
+                ResponseMetadata.newBuilder()
+                        .setGeneratedAt(
+                                Timestamp.newBuilder()
+                                        .setSeconds(now.getEpochSecond())
+                                        .setNanos(now.getNano()))
+                        .setRankingPolicyRef(
+                                PolicyRef.newBuilder()
+                                        .setKey(result.policyVersion())
+                                        .setVersionId(result.policyVersion()))
+                        .setFeatureSetRef(
+                                FeatureRef.newBuilder()
+                                        .setKey(result.featureSetVersion())
+                                        .setVersionId(result.featureSetVersion()));
+        // Surface the actually-used model_id so the UI can show "scored by LightGBM" /
+        // "scored by LinearScorer" rather than just the policy version.
+        if (result.modelId() != null && !result.modelId().isEmpty()) {
+            builder.setModelRef(
+                    com.techpulse.proto.registry.ModelRef.newBuilder()
+                            .setKey(result.modelId())
+                            .setVersionId(result.modelId()));
+        }
+        return builder.build();
     }
 }

@@ -577,6 +577,18 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
                 cli_args=(f"--model-id={model_id}", f"--db-url={db_url}"),
             )
         )
+        # Item embeddings (Track B, PR #61). Independent of labels/training —
+        # the Labels→Rest partitioning in build_pipeline_plan lets this run
+        # in parallel with Train Engagement Ranker inside the train stage.
+        _maybe_add(
+            PipelineStep(
+                name="Compute Embeddings",
+                script="pipeline/src/compute_embeddings.py",
+                stage="train",
+                env_overrides=train_env,
+                cli_args=(f"--db-url={db_url}",),
+            )
+        )
 
     return steps, skip_messages
 
@@ -818,6 +830,31 @@ def _execute_plan_parallel(
             for s in head + tail:
                 logger.info("▶ stage=%s  %s", stage_name, s.name)
                 completed.append(run_batch_step(s))
+            return
+
+        # 'train' steps have a hard dependency: Train Engagement Ranker reads
+        # the labels_features-<snapshot>.npz produced by Build Training Labels.
+        # Running in parallel makes Train FAIL on 'dataset not found' on the
+        # first tick. Labels first, then Train (+ any embeddings-style step
+        # that is independent can still parallelize with Train).
+        if stage_name == "train":
+            labels = [s for s in stage_steps if "Training Labels" in s.name]
+            rest = [s for s in stage_steps if "Training Labels" not in s.name]
+            for s in labels:
+                logger.info("▶ stage=%s  %s", stage_name, s.name)
+                completed.append(run_batch_step(s))
+            if len(rest) == 1:
+                logger.info("▶ stage=%s  %s", stage_name, rest[0].name)
+                completed.append(run_batch_step(rest[0]))
+            elif rest:
+                logger.info(
+                    "▶ stage=%s  parallel: %s",
+                    stage_name,
+                    ", ".join(s.name for s in rest),
+                )
+                futures = [run_batch_step.submit(s) for s in rest]
+                for f in futures:
+                    completed.append(f.result())
             return
 
         if len(stage_steps) == 1:

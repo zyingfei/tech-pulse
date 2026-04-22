@@ -246,6 +246,16 @@ public class KubernetesJobBackend implements PipelineBackend {
             envVars.add(new EnvVarBuilder().withName("PIPELINE_FORCE").withValue("1").build());
         }
 
+        // Gate Stage 6 (ML training) on the "train" stage being listed in the
+        // run spec. The Python pipeline checks PIPELINE_TRAIN=1 before adding
+        // the Build Training Labels + Train Engagement Ranker + Compute
+        // Embeddings steps to the plan, so we translate the stage request into
+        // the env var here — keeping the admin-service API uniform (just the
+        // stages list) and avoiding a bespoke boolean field.
+        if (spec.getStages() != null && spec.getStages().contains("train")) {
+            envVars.add(new EnvVarBuilder().withName("PIPELINE_TRAIN").withValue("1").build());
+        }
+
         return envVars;
     }
 }

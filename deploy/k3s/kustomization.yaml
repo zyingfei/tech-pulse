@@ -16,6 +16,21 @@ resources:
   - java-services.yaml
   - admin-service.yaml
   - frontend.yaml
+  # Observability
+  - observability.yaml
+
+# Grafana dashboards are authored as plain JSON files in
+# deploy/grafana/dashboards/ so they can be edited in an IDE, diffed
+# meaningfully, and imported into a local Grafana for preview.  Kustomize
+# packs the directory into a ConfigMap at apply-time; the Grafana pod
+# mounts it at /var/lib/grafana/dashboards and the provisioner picks it up.
+configMapGenerator:
+  - name: grafana-dashboards
+    files:
+      - grafana/overview.json
+      - grafana/analytics.json
+    options:
+      disableNameSuffixHash: true
 
 labels:
   - pairs:

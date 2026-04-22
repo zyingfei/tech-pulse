@@ -33,11 +33,20 @@ on:
         default: false
       pipeline_stages:
         description: >-
-          Comma-separated subset of stages to run (ingest,resolve,load,features,index).
-          Empty = run all stages. Use e.g. "load,features,index" to reuse cached
-          parquets from a prior run instead of re-ingesting.
+          Comma-separated subset of stages to run (ingest,resolve,load,features,index,train).
+          Empty = run all preset-declared stages. Use e.g. "load,features,index" to reuse cached
+          parquets from a prior run instead of re-ingesting. "train" is only respected
+          when run_training=true (belt-and-suspenders so a typo doesn't unintentionally
+          kick off a 20+ min training cycle).
         type: string
         default: ""
+      run_training:
+        description: >-
+          Opt-in Stage 6: train engagement ranker + recompute item embeddings.
+          Adds ~20 min to a pipeline run. Off by default so routine iteration
+          stays fast; flip on when you want alpha's model registry refreshed.
+        type: boolean
+        default: false
       frontend_only:
         description: >-
           Fast path for frontend-only changes. When true: skips Java + pipeline
@@ -129,7 +138,17 @@ jobs:
           for pid in "${pids[@]}"; do
             wait "$pid" || failed=$((failed + 1))
           done
-          docker image prune -f || true
+          # After images are in K3s containerd, the docker-side tagged copies
+          # are dead weight. Aggressively prune: dangling layers + unused tags
+          # + builder cache. Each pipeline rebuild now drops ~10 GB of torch +
+          # sentence-transformers layers that would otherwise stack run-over-run
+          # and tip the node into DiskPressure (observed 2026-04-21).
+          echo "[cleanup] docker disk before:"
+          df -h /var/lib/docker | tail -1 || true
+          docker image prune -af --filter 'until=1h' >/dev/null 2>&1 || true
+          docker builder prune -af --filter 'unused-for=1h' >/dev/null 2>&1 || true
+          echo "[cleanup] docker disk after:"
+          df -h /var/lib/docker | tail -1 || true
           [ "$failed" -eq 0 ] || { echo "[error] ${failed} build script(s) failed"; exit 1; }
 
       # --- Deploy ---
@@ -201,11 +220,41 @@ jobs:
 
           FORCE="${{ inputs.pipeline_force }}"
           STAGES_CSV="${{ inputs.pipeline_stages }}"
+          RUN_TRAINING="${{ inputs.run_training }}"
 
-          # Build optional overrides JSON when a stage filter is set.
+          # Fail fast on an obvious foot-gun: if the caller listed "train" in
+          # pipeline_stages but didn't flip run_training, one input contradicts
+          # the other. Rather than silently strip (old behaviour — surprising)
+          # or silently honour train (surprising in the other direction), refuse
+          # to start. The dispatch form is cheap to re-submit.
+          # Normalise whitespace first — "load, features, train" should also trip
+          # the guard, not just "load,features,train".
+          STAGES_NORMALISED=$(python3 -c "import sys; print(','.join(s.strip() for s in sys.argv[1].split(',') if s.strip()))" "${STAGES_CSV}")
+          if [ "${RUN_TRAINING}" != "true" ] && echo ",${STAGES_NORMALISED}," | grep -q ",train,"; then
+            echo "::error::pipeline_stages='${STAGES_CSV}' contains 'train' but run_training=false." >&2
+            echo "::error::Re-run with run_training=true, or drop 'train' from pipeline_stages." >&2
+            exit 1
+          fi
+
+          # Stage selection:
+          #   - run_training=true  → append "train" to the stage list
+          #     (builds labels + trains LightGBM + recomputes embeddings)
+          #   - pipeline_stages set → use that literal list
+          #   - both empty → no override; preset's default stages run
           OVERRIDES=""
-          if [ -n "${STAGES_CSV}" ]; then
-            STAGES_JSON=$(python3 -c "import json,sys; print(json.dumps([s.strip() for s in sys.argv[1].split(',') if s.strip()]))" "${STAGES_CSV}")
+          STAGES_EFFECTIVE="${STAGES_CSV}"
+          if [ "${RUN_TRAINING}" = "true" ]; then
+            if [ -z "${STAGES_EFFECTIVE}" ]; then
+              STAGES_EFFECTIVE="ingest,resolve,load,features,index,train"
+            else
+              case ",${STAGES_EFFECTIVE}," in
+                *,train,*) : ;;  # already includes train
+                *) STAGES_EFFECTIVE="${STAGES_EFFECTIVE},train" ;;
+              esac
+            fi
+          fi
+          if [ -n "${STAGES_EFFECTIVE}" ]; then
+            STAGES_JSON=$(python3 -c "import json,sys; print(json.dumps([s.strip() for s in sys.argv[1].split(',') if s.strip()]))" "${STAGES_EFFECTIVE}")
             OVERRIDES=",\"overrides\":{\"stages\":${STAGES_JSON}}"
             echo "[pipeline] stage filter active: ${STAGES_JSON}"
           fi
@@ -239,7 +288,8 @@ jobs:
           RUN_ID="${PIPELINE_RUN_ID}"
           JOB_NAME="${PIPELINE_JOB_NAME}"
           # Force re-ingest (PIPELINE_FORCE=1) downloads HF datasets — allow 90 min
-          TIMEOUT=${{ inputs.pipeline_force && '5400' || '1800' }}
+          # Training adds ~20 min on top of ETL; bump the wall-clock budget.
+          TIMEOUT=${{ inputs.pipeline_force && '5400' || (inputs.run_training && '3600' || '1800') }}
           POLL=15
           elapsed=0
           last_log_line=0

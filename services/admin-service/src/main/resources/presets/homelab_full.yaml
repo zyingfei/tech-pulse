@@ -5,6 +5,10 @@ stages:
   - load
   - features
   - index
+# Stage 6 (train) stays out of the default stages list. CI callers that want
+# to rebuild the engagement ranker + item embeddings override the stages list
+# via POST /pipeline/trigger overrides, which admin-service translates into
+# PIPELINE_TRAIN=1 on the pipeline pod.
 # homelab_full is tuned for "consume as much of each source as the runner can
 # reasonably handle".  On alpha (96 GB RAM, ~40 GB free disk):
 #   - 40 M GitHub rows stream in ~15 min and compress to ~6 GB parquet

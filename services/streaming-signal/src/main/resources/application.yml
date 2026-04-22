@@ -16,6 +16,11 @@ spring:
     redis:
       host: ${REDIS_HOST:redis}
       port: ${REDIS_PORT:6379}
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:5432/${POSTGRES_DB:techpulse}
+    username: ${POSTGRES_USER:techpulse}
+    password: ${POSTGRES_PASSWORD:techpulse}
+    driver-class-name: org.postgresql.Driver
 server:
   port: 8086
 grpc:

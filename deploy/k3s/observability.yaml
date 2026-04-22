@@ -1,0 +1,246 @@
+# Prometheus + Grafana for TechPulse alpha.
+# Prometheus scrapes /actuator/prometheus on every Java service.
+# Grafana auto-provisions the Prometheus datasource and the dashboards in
+# deploy/grafana/dashboards/ via ConfigMaps mounted at startup.
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+
+    scrape_configs:
+      - job_name: gateway
+        metrics_path: /actuator/prometheus
+        static_configs:
+          - targets: ["gateway:8080"]
+
+      - job_name: entity-catalog
+        metrics_path: /actuator/prometheus
+        static_configs:
+          - targets: ["entity-catalog:8081"]
+
+      - job_name: trend-signal
+        metrics_path: /actuator/prometheus
+        static_configs:
+          - targets: ["trend-signal:8082"]
+
+      - job_name: recommendation
+        metrics_path: /actuator/prometheus
+        static_configs:
+          - targets: ["recommendation:8083"]
+
+      - job_name: graph-adjacency
+        metrics_path: /actuator/prometheus
+        static_configs:
+          - targets: ["graph-adjacency:8084"]
+
+      - job_name: insight
+        metrics_path: /actuator/prometheus
+        static_configs:
+          - targets: ["insight:8085"]
+
+      - job_name: streaming-signal
+        metrics_path: /actuator/prometheus
+        static_configs:
+          - targets: ["streaming-signal:8086"]
+
+      - job_name: admin-service
+        metrics_path: /actuator/prometheus
+        static_configs:
+          - targets: ["admin-service:8087"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+spec:
+  type: NodePort
+  ports:
+    - name: http
+      port: 9090
+      targetPort: 9090
+      nodePort: 30090
+  selector:
+    app.kubernetes.io/component: prometheus
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: prometheus
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: prometheus
+    spec:
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v2.55.0
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time=7d
+            - --storage.tsdb.retention.size=1GB
+          ports:
+            - name: http
+              containerPort: 9090
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 1Gi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/prometheus
+            - name: data
+              mountPath: /prometheus
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 15
+      volumes:
+        - name: config
+          configMap:
+            name: prometheus-config
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-provisioning-datasources
+data:
+  prometheus.yml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        uid: prometheus
+        access: proxy
+        url: http://prometheus:9090
+        isDefault: true
+        editable: false
+      - name: TechPulse Postgres
+        type: postgres
+        uid: postgres
+        access: proxy
+        url: postgres:5432
+        user: techpulse
+        database: techpulse
+        secureJsonData:
+          password: techpulse
+        jsonData:
+          database: techpulse
+          sslmode: disable
+          postgresVersion: 1600
+        editable: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-provisioning-dashboards
+data:
+  dashboards.yml: |
+    apiVersion: 1
+    providers:
+      - name: techpulse
+        orgId: 1
+        folder: TechPulse
+        type: file
+        disableDeletion: false
+        editable: true
+        options:
+          path: /var/lib/grafana/dashboards
+---
+# grafana-dashboards ConfigMap is generated from deploy/grafana/dashboards/
+# via Kustomize configMapGenerator (see deploy/k3s/kustomization.yaml). That
+# keeps the JSON files as single source of truth — edited by hand, not buried
+# inside a YAML string.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+spec:
+  type: NodePort
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+      nodePort: 30091
+  selector:
+    app.kubernetes.io/component: grafana
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: grafana
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: grafana
+    spec:
+      containers:
+        - name: grafana
+          image: grafana/grafana:11.3.0
+          env:
+            - name: GF_SECURITY_ADMIN_USER
+              value: admin
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              value: admin
+            - name: GF_AUTH_ANONYMOUS_ENABLED
+              value: "true"
+            - name: GF_AUTH_ANONYMOUS_ORG_ROLE
+              value: Viewer
+          ports:
+            - name: http
+              containerPort: 3000
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 384Mi
+          volumeMounts:
+            - name: provisioning-datasources
+              mountPath: /etc/grafana/provisioning/datasources
+            - name: provisioning-dashboards
+              mountPath: /etc/grafana/provisioning/dashboards
+            - name: dashboards
+              mountPath: /var/lib/grafana/dashboards
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 15
+      volumes:
+        - name: provisioning-datasources
+          configMap:
+            name: grafana-provisioning-datasources
+        - name: provisioning-dashboards
+          configMap:
+            name: grafana-provisioning-dashboards
+        - name: dashboards
+          configMap:
+            name: grafana-dashboards

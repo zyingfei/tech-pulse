@@ -1,0 +1,238 @@
+{
+  "uid": "techpulse-analytics",
+  "title": "TechPulse Analytics & ML",
+  "tags": ["techpulse", "analytics", "ml"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 2,
+  "refresh": "30s",
+  "time": {"from": "now-24h", "to": "now"},
+  "panels": [
+    {
+      "type": "row",
+      "title": "Health",
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 0}
+    },
+    {
+      "type": "stat",
+      "title": "Services UP (of 8)",
+      "gridPos": {"h": 4, "w": 5, "x": 0, "y": 1},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short", "min": 0, "max": 8,
+          "thresholds": {"mode": "absolute", "steps": [
+            {"color": "red", "value": null},
+            {"color": "yellow", "value": 6},
+            {"color": "green", "value": 8}
+          ]}
+        }
+      },
+      "options": {
+        "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
+        "colorMode": "value", "graphMode": "none"
+      },
+      "targets": [{
+        "expr": "sum(up{job=~\"gateway|entity-catalog|trend-signal|recommendation|graph-adjacency|insight|streaming-signal|admin-service\"})",
+        "refId": "A"
+      }]
+    },
+    {
+      "type": "stat",
+      "title": "Events (24h)",
+      "gridPos": {"h": 4, "w": 5, "x": 5, "y": 1},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short"}},
+      "options": {"reduceOptions": {"calcs": ["sum"]}, "colorMode": "value", "graphMode": "area"},
+      "targets": [{"expr": "sum(increase(techpulse_user_events_total[24h]))", "refId": "A"}]
+    },
+    {
+      "type": "stat",
+      "title": "Persist failures (24h)",
+      "gridPos": {"h": 4, "w": 4, "x": 10, "y": 1},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {
+        "unit": "short",
+        "thresholds": {"mode": "absolute", "steps": [
+          {"color": "green", "value": null}, {"color": "red", "value": 1}
+        ]}
+      }},
+      "options": {"reduceOptions": {"calcs": ["sum"]}, "colorMode": "value", "graphMode": "none"},
+      "targets": [{"expr": "sum(increase(techpulse_user_events_persist_failures_total[24h]))", "refId": "A"}]
+    },
+    {
+      "type": "stat",
+      "title": "Gateway mean latency (5m)",
+      "gridPos": {"h": 4, "w": 5, "x": 14, "y": 1},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "s", "decimals": 3}},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "value", "graphMode": "area"},
+      "targets": [{
+        "expr": "sum(rate(http_server_requests_seconds_sum{job=\"gateway\"}[5m])) / sum(rate(http_server_requests_seconds_count{job=\"gateway\"}[5m]))",
+        "refId": "A"
+      }]
+    },
+    {
+      "type": "stat",
+      "title": "Gateway req/s (1m)",
+      "gridPos": {"h": 4, "w": 5, "x": 19, "y": 1},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "reqps", "decimals": 2}},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "value", "graphMode": "area"},
+      "targets": [{
+        "expr": "sum(rate(http_server_requests_seconds_count{job=\"gateway\"}[1m]))",
+        "refId": "A"
+      }]
+    },
+    {
+      "type": "row",
+      "title": "User-base insights (from Postgres user_event)",
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 5}
+    },
+    {
+      "type": "stat",
+      "title": "Unique visitors (24h)",
+      "gridPos": {"h": 4, "w": 6, "x": 0, "y": 6},
+      "datasource": {"type": "postgres", "uid": "postgres"},
+      "fieldConfig": {"defaults": {"unit": "short"}},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "value", "graphMode": "none"},
+      "targets": [{
+        "rawSql": "SELECT COUNT(DISTINCT visitor_id) FROM user_event WHERE occurred_at > now() - interval '24 hours'",
+        "format": "table", "refId": "A"
+      }]
+    },
+    {
+      "type": "stat",
+      "title": "Sessions (24h)",
+      "gridPos": {"h": 4, "w": 6, "x": 6, "y": 6},
+      "datasource": {"type": "postgres", "uid": "postgres"},
+      "fieldConfig": {"defaults": {"unit": "short"}},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "value", "graphMode": "none"},
+      "targets": [{
+        "rawSql": "SELECT COUNT(DISTINCT session_id) FROM user_event WHERE occurred_at > now() - interval '24 hours'",
+        "format": "table", "refId": "A"
+      }]
+    },
+    {
+      "type": "stat",
+      "title": "Total events (all-time)",
+      "gridPos": {"h": 4, "w": 6, "x": 12, "y": 6},
+      "datasource": {"type": "postgres", "uid": "postgres"},
+      "fieldConfig": {"defaults": {"unit": "short"}},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "value", "graphMode": "none"},
+      "targets": [{"rawSql": "SELECT COUNT(*) FROM user_event", "format": "table", "refId": "A"}]
+    },
+    {
+      "type": "stat",
+      "title": "Active sessions now (30m)",
+      "gridPos": {"h": 4, "w": 6, "x": 18, "y": 6},
+      "datasource": {"type": "postgres", "uid": "postgres"},
+      "fieldConfig": {"defaults": {"unit": "short"}},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "value", "graphMode": "none"},
+      "targets": [{
+        "rawSql": "SELECT COUNT(DISTINCT session_id) FROM user_event WHERE occurred_at > now() - interval '30 minutes'",
+        "format": "table", "refId": "A"
+      }]
+    },
+    {
+      "type": "timeseries",
+      "title": "Events per hour, by type (last 24h)",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 10},
+      "datasource": {"type": "postgres", "uid": "postgres"},
+      "fieldConfig": {"defaults": {"unit": "short"}},
+      "options": {"legend": {"displayMode": "table", "placement": "bottom", "calcs": ["sum"]}, "tooltip": {"mode": "multi"}},
+      "targets": [{
+        "rawSql": "SELECT date_trunc('hour', occurred_at) AS time, event_type AS metric, COUNT(*) AS value FROM user_event WHERE occurred_at > now() - interval '24 hours' GROUP BY 1, 2 ORDER BY 1",
+        "format": "time_series", "refId": "A"
+      }]
+    },
+    {
+      "type": "table",
+      "title": "Top 10 clicked technologies (24h)",
+      "gridPos": {"h": 8, "w": 6, "x": 12, "y": 10},
+      "datasource": {"type": "postgres", "uid": "postgres"},
+      "targets": [{
+        "rawSql": "SELECT entity_id AS tech, COUNT(*) AS clicks FROM user_event WHERE event_type='click' AND entity_id IS NOT NULL AND occurred_at > now() - interval '24 hours' GROUP BY entity_id ORDER BY clicks DESC LIMIT 10",
+        "format": "table", "refId": "A"
+      }]
+    },
+    {
+      "type": "table",
+      "title": "Top 10 search queries (24h)",
+      "gridPos": {"h": 8, "w": 6, "x": 18, "y": 10},
+      "datasource": {"type": "postgres", "uid": "postgres"},
+      "targets": [{
+        "rawSql": "SELECT query, COUNT(*) AS searches FROM user_event WHERE event_type='search' AND query IS NOT NULL AND query <> '' AND occurred_at > now() - interval '24 hours' GROUP BY query ORDER BY searches DESC LIMIT 10",
+        "format": "table", "refId": "A"
+      }]
+    },
+    {
+      "type": "row",
+      "title": "ML model registry",
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 18}
+    },
+    {
+      "type": "table",
+      "title": "Model registry (latest 10)",
+      "gridPos": {"h": 8, "w": 14, "x": 0, "y": 19},
+      "datasource": {"type": "postgres", "uid": "postgres"},
+      "targets": [{
+        "rawSql": "SELECT model_id, version, status, alias, (metrics->>'val_rmse')::float AS val_rmse, (metrics->>'spearman_val')::float AS spearman, (metrics->>'n_train')::int AS n_train, created_at FROM model_registry_entry ORDER BY created_at DESC LIMIT 10",
+        "format": "table", "refId": "A"
+      }]
+    },
+    {
+      "type": "timeseries",
+      "title": "Model val_rmse over time (LightGBM vs LinearScorer)",
+      "gridPos": {"h": 8, "w": 10, "x": 14, "y": 19},
+      "datasource": {"type": "postgres", "uid": "postgres"},
+      "fieldConfig": {"defaults": {"unit": "short", "decimals": 4}},
+      "options": {"legend": {"displayMode": "table", "placement": "bottom", "calcs": ["last", "min"]}, "tooltip": {"mode": "multi"}},
+      "targets": [{
+        "rawSql": "SELECT created_at AS time, model_id AS metric, (metrics->>'val_rmse')::float AS value FROM model_registry_entry WHERE metrics IS NOT NULL AND metrics->>'val_rmse' IS NOT NULL ORDER BY created_at",
+        "format": "time_series", "refId": "A"
+      }]
+    },
+    {
+      "type": "row",
+      "title": "Service traffic",
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 27}
+    },
+    {
+      "type": "timeseries",
+      "title": "Gateway request rate by URI (1m)",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 28},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "reqps"}},
+      "options": {"legend": {"displayMode": "table", "placement": "bottom", "calcs": ["mean"]}, "tooltip": {"mode": "multi"}},
+      "targets": [{
+        "expr": "sum by (uri) (rate(http_server_requests_seconds_count{job=\"gateway\"}[1m]))",
+        "legendFormat": "{{uri}}", "refId": "A"
+      }]
+    },
+    {
+      "type": "timeseries",
+      "title": "HTTP mean latency by service (5m) — actual p95 needs histogram buckets enabled",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 28},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "s"}},
+      "options": {"legend": {"displayMode": "table", "placement": "bottom", "calcs": ["mean", "max"]}, "tooltip": {"mode": "multi"}},
+      "targets": [{
+        "expr": "sum by (job) (rate(http_server_requests_seconds_sum[5m])) / sum by (job) (rate(http_server_requests_seconds_count[5m]))",
+        "legendFormat": "{{job}}", "refId": "A"
+      }]
+    },
+    {
+      "type": "timeseries",
+      "title": "JVM heap by service",
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 36},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "bytes"}},
+      "options": {"legend": {"displayMode": "table", "placement": "bottom", "calcs": ["mean", "max"]}, "tooltip": {"mode": "multi"}},
+      "targets": [{
+        "expr": "sum by (job) (jvm_memory_used_bytes{area=\"heap\"})",
+        "legendFormat": "{{job}}", "refId": "A"
+      }]
+    }
+  ]
+}

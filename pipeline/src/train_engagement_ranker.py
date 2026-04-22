@@ -116,16 +116,24 @@ def train_lightgbm(
         reverse=True,
     )
 
+    # json.dumps(NaN) emits the literal "NaN" token which PostgreSQL's jsonb
+    # parser rejects ("invalid input syntax for type json"). That happens when
+    # the dataset has zero variance (e.g. all labels are 0 because engagement
+    # data hasn't accrued yet), making spearmanr return NaN. Convert NaN / ±Inf
+    # to None so the row still lands and the metrics blob stays spec-valid.
+    def _safe(x: float) -> float | None:
+        return None if (x is None or x != x or x in (float("inf"), float("-inf"))) else round(float(x), 6)
+
     metrics = {
-        "train_rmse": round(train_rmse, 6),
-        "val_rmse": round(val_rmse, 6),
-        "spearman_val": round(float(spearman_val), 6),
+        "train_rmse": _safe(train_rmse),
+        "val_rmse": _safe(val_rmse),
+        "spearman_val": _safe(spearman_val),
         "n_train": len(X_train),
         "n_val": len(X_val),
         "n_features": X.shape[1],
-        "best_iteration": model.best_iteration,
+        "best_iteration": model.best_iteration if model.best_iteration is not None else None,
         "top_features": [
-            {"name": name, "gain": round(gain, 2)}
+            {"name": name, "gain": round(float(gain), 2)}
             for name, gain in feat_importance[:10]
         ],
     }
@@ -316,6 +324,28 @@ def main(argv: list[str] | None = None) -> int:
     if len(entity_ids) < 50:
         print("[train] WARNING: very small dataset — model quality will be poor")
 
+    # Cold-start guard: if labels have zero variance there is literally
+    # nothing for LightGBM to learn — it will export a constant-zero ONNX
+    # graph and the recommendation service will happily serve it as a
+    # "shadow" model. That turned into an end-user-visible bug (users see
+    # 10× "score 0.000" under the Shadow tab). Refuse to register a model
+    # trained on degenerate labels; the pipeline stage still exits 0 so
+    # homelab_full runs stay green, but model_registry_entry doesn't gain
+    # a poisoned row. A future retrain with real engagement data will
+    # register a meaningful model and the UI's Shadow toggle will
+    # naturally re-enable (see App.tsx — gates on availableScorers).
+    nonzero = int(np.count_nonzero(y))
+    if nonzero == 0:
+        print(
+            "[train] ABORT: labels have zero nonzero entries "
+            f"(dataset={X.shape[0]}x{X.shape[1]}). "
+            "A model trained on all-zero labels predicts zero for every "
+            "input and is useless as a shadow scorer; skipping registry "
+            "write. Run again once real user_event data accumulates, or "
+            "enable pseudo-label bootstrap (tracked in beads)."
+        )
+        return 0
+
     if args.dry_run:
         print("[train] dry-run: would train LightGBM model, skipping")
         return 0
@@ -323,8 +353,14 @@ def main(argv: list[str] | None = None) -> int:
     # Train
     print("[train] training LightGBM regressor ...")
     model, metrics = train_lightgbm(X, y, column_names)
-    print(f"[train] metrics: val_rmse={metrics['val_rmse']:.6f}, "
-          f"spearman={metrics['spearman_val']:.4f}")
+    # Metrics can be None on cold-start (zero-variance labels → NaN sanitized
+    # to None in train_lightgbm). Use format-spec-less interpolation.
+    _vrm = metrics["val_rmse"]
+    _sp = metrics["spearman_val"]
+    print(
+        f"[train] metrics: val_rmse={'n/a' if _vrm is None else f'{_vrm:.6f}'}, "
+        f"spearman={'n/a' if _sp is None else f'{_sp:.4f}'}"
+    )
 
     # Export ONNX
     onnx_path = output_dir / f"{args.model_id}.onnx"

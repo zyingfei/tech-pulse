@@ -44,9 +44,31 @@ trap 'rm -f "$IMAGE_TAR"' EXIT
 
 if registry_has "$HASH_TAG"; then
   echo "[pipeline] cache hit (hash=${HASH}) — pulling from registry"
+  # Force a clean pull: local image refs can outlive their layer blobs after
+  # `docker system prune -af --volumes`, in which case `docker save` produces
+  # a manifest-only tar (observed: 12K for pipeline, should be ~350M). Wipe
+  # any local refs first so the pull re-fetches every layer from the registry.
+  $DOCKER_CMD image rm -f "${REGISTRY}/techpulse/pipeline:${HASH_TAG}" "$IMAGE_TAG" >/dev/null 2>&1 || true
   $DOCKER_CMD pull "${REGISTRY}/techpulse/pipeline:${HASH_TAG}" >/dev/null
   $DOCKER_CMD tag  "${REGISTRY}/techpulse/pipeline:${HASH_TAG}" "$IMAGE_TAG"
   $DOCKER_CMD save "$IMAGE_TAG" -o "$IMAGE_TAR"
+  # Sanity: pipeline image must be well over 1MB. Detect stale manifest refs.
+  tar_bytes="$(stat -c '%s' "$IMAGE_TAR" 2>/dev/null || stat -f '%z' "$IMAGE_TAR")"
+  if [[ "${tar_bytes:-0}" -lt 1048576 ]]; then
+    echo "[pipeline] ERROR: cached image exported to ${tar_bytes} bytes — cache is corrupt, rebuilding from source" >&2
+    $DOCKER_CMD image rm -f "${REGISTRY}/techpulse/pipeline:${HASH_TAG}" "$IMAGE_TAG" >/dev/null 2>&1 || true
+    echo "[pipeline] building -> ${IMAGE_TAG} (hash=${HASH})"
+    $DOCKER_CMD buildx build \
+      --output "type=docker,dest=${IMAGE_TAR}" \
+      --no-cache \
+      -t "$IMAGE_TAG" \
+      -f deploy/pipeline.Dockerfile .
+    $DOCKER_CMD load -i "$IMAGE_TAR" >/dev/null
+    $DOCKER_CMD tag "$IMAGE_TAG" "${REGISTRY}/techpulse/pipeline:${HASH_TAG}"
+    $DOCKER_CMD tag "$IMAGE_TAG" "$REG_LATEST"
+    $DOCKER_CMD push "${REGISTRY}/techpulse/pipeline:${HASH_TAG}" >/dev/null
+    $DOCKER_CMD push "$REG_LATEST" >/dev/null
+  fi
 else
   echo "[pipeline] building -> ${IMAGE_TAG} (hash=${HASH})"
   $DOCKER_CMD buildx build \

@@ -80,9 +80,33 @@ build_and_import() {
   if registry_has "$name" "$hash_tag"; then
     # ── Cache hit: pull pre-built image, retag, export ──────────────────────
     echo "[${name}] cache hit (hash=${content_hash}) — pulling from registry"
+    # Force a clean pull: local image refs can outlive their layer blobs
+    # after `docker system prune -af --volumes`, producing a manifest-only
+    # tar on `docker save`. Wipe refs so pull re-fetches every layer.
+    $DOCKER_CMD image rm -f "${REGISTRY}/techpulse/${name}:${hash_tag}" "$local_tag" >/dev/null 2>&1 || true
     $DOCKER_CMD pull "${REGISTRY}/techpulse/${name}:${hash_tag}" >/dev/null
     $DOCKER_CMD tag  "${REGISTRY}/techpulse/${name}:${hash_tag}" "$local_tag"
     $DOCKER_CMD save "$local_tag" -o "$image_tar"
+    # Sanity: Spring Boot images are 100M+. <10M means the cache lost its
+    # layer blobs — bail out and rebuild rather than import a broken image.
+    tar_bytes="$(stat -c '%s' "$image_tar" 2>/dev/null || stat -f '%z' "$image_tar")"
+    if [[ "${tar_bytes:-0}" -lt 10485760 ]]; then
+      echo "[${name}] WARNING: cached image is only ${tar_bytes} bytes — rebuilding from source" >&2
+      $DOCKER_CMD image rm -f "${REGISTRY}/techpulse/${name}:${hash_tag}" "$local_tag" >/dev/null 2>&1 || true
+      $DOCKER_CMD buildx build \
+        --output "type=docker,dest=${image_tar}" \
+        --no-cache \
+        --build-arg SERVICE_DIR="$service_dir" \
+        --build-arg GRADLE_TASK="$gradle_task" \
+        -f deploy/java-service.Dockerfile \
+        -t "$local_tag" \
+        .
+      $DOCKER_CMD load -i "$image_tar" >/dev/null
+      $DOCKER_CMD tag "$local_tag" "${REGISTRY}/techpulse/${name}:${hash_tag}"
+      $DOCKER_CMD tag "$local_tag" "$reg_latest"
+      $DOCKER_CMD push "${REGISTRY}/techpulse/${name}:${hash_tag}" >/dev/null
+      $DOCKER_CMD push "$reg_latest" >/dev/null
+    fi
   else
     # ── Cache miss: build with BuildKit registry cache ───────────────────────
     echo "[${name}] building -> ${local_tag} (hash=${content_hash})"

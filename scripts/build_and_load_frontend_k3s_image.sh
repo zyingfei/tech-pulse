@@ -47,9 +47,31 @@ trap 'rm -f "$IMAGE_TAR"' EXIT
 
 if registry_has "$HASH_TAG"; then
   echo "[frontend] cache hit (hash=${HASH}) — pulling from registry"
+  # Force a clean pull: local image refs can outlive their layer blobs
+  # after `docker system prune -af --volumes`, producing a manifest-only
+  # tar on `docker save`. Wipe refs so pull re-fetches every layer.
+  $DOCKER_CMD image rm -f "${REGISTRY}/techpulse/frontend:${HASH_TAG}" "$IMAGE_TAG" >/dev/null 2>&1 || true
   $DOCKER_CMD pull "${REGISTRY}/techpulse/frontend:${HASH_TAG}" >/dev/null
   $DOCKER_CMD tag  "${REGISTRY}/techpulse/frontend:${HASH_TAG}" "$IMAGE_TAG"
   $DOCKER_CMD save "$IMAGE_TAG" -o "$IMAGE_TAR"
+  # Sanity: frontend image is ~20M. <2M means layers are missing — rebuild.
+  tar_bytes="$(stat -c '%s' "$IMAGE_TAR" 2>/dev/null || stat -f '%z' "$IMAGE_TAR")"
+  if [[ "${tar_bytes:-0}" -lt 2097152 ]]; then
+    echo "[frontend] WARNING: cached image is only ${tar_bytes} bytes — rebuilding from source" >&2
+    $DOCKER_CMD image rm -f "${REGISTRY}/techpulse/frontend:${HASH_TAG}" "$IMAGE_TAG" >/dev/null 2>&1 || true
+    $DOCKER_CMD buildx build \
+      --output "type=docker,dest=${IMAGE_TAR}" \
+      --no-cache \
+      --build-arg VITE_GRAPHQL_ENDPOINT=/graphql \
+      -t "$IMAGE_TAG" \
+      -f frontend/Dockerfile \
+      .
+    $DOCKER_CMD load -i "$IMAGE_TAR" >/dev/null
+    $DOCKER_CMD tag "$IMAGE_TAG" "${REGISTRY}/techpulse/frontend:${HASH_TAG}"
+    $DOCKER_CMD tag "$IMAGE_TAG" "$REG_LATEST"
+    $DOCKER_CMD push "${REGISTRY}/techpulse/frontend:${HASH_TAG}" >/dev/null
+    $DOCKER_CMD push "$REG_LATEST" >/dev/null
+  fi
 else
   echo "[frontend] building -> ${IMAGE_TAG} (hash=${HASH})"
   $DOCKER_CMD buildx build \

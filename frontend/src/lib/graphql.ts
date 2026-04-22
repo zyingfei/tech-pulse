@@ -82,12 +82,25 @@ export async function discoverTechnologies(
   visitorId: string,
   limit: number = 10,
   debug: boolean = false,
+  seedEntityIds: string[] = [],
+  scorer?: string,
+  includeShadow: boolean = false,
 ): Promise<DiscoverResult> {
   const client = new GraphQLClient(endpoint());
-  // includeExplanation=true unlocks `items[*].explanation` so the UI can render
-  // reason bullets; without it the resolver returns null for the whole object.
+  // scorer (active|shadow|<model_id>) + includeShadow drive the developer
+  // A/B surface; server defaults preserve the legacy behaviour when unset.
   const data = await client.request(DiscoverTechnologiesDocument, {
-    input: { query, sessionId, visitorId, limit, debug, includeExplanation: true },
+    input: {
+      query,
+      entityIds: seedEntityIds.length > 0 ? seedEntityIds : undefined,
+      sessionId,
+      visitorId,
+      limit,
+      debug,
+      includeExplanation: true,
+      scorer: scorer && scorer !== 'active' ? scorer : undefined,
+      includeShadow,
+    },
   });
   return data.discoverTechnologies!;
 }

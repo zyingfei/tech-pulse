@@ -32,7 +32,7 @@
       },
       "targets": [
         {
-          "expr": "up{job=~\"gateway|entity-catalog|trend-signal|recommendation|graph-adjacency|insight|streaming-signal\"}",
+          "expr": "up{job=~\"gateway|entity-catalog|trend-signal|recommendation|graph-adjacency|insight|streaming-signal|admin-service\"}",
           "legendFormat": "{{job}}",
           "refId": "A"
         }

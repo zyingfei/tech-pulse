@@ -25,6 +25,10 @@ ml = [
     "onnxruntime>=1.16",
     "lightgbm>=4.3",
     "onnxmltools>=1.12",
+    # onnxmltools imports onnxconverter-common but declares it only as an
+    # optional extra; pin it here so the LightGBM → ONNX export path works
+    # without needing the heavier `onnxmltools[all]` group.
+    "onnxconverter-common>=1.14",
 ]
 embeddings = [
     "sentence-transformers>=3.0",

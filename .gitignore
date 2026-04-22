@@ -75,3 +75,8 @@ techpulse-starter/bin/
 .dolt/
 *.db
 .beads-credential-key
+
+# Local work dumps (bd exports, scheduler lock)
+issues_full.json
+ready_full.json
+.claude/scheduled_tasks.lock

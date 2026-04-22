@@ -38,14 +38,36 @@ public class GraphServiceImpl extends GraphServiceGrpc.GraphServiceImplBase {
         MapSqlParameterSource params =
                 new MapSqlParameterSource("entityId", entityId).addValue("limit", limit);
 
+        // Per-relation-type quota computed from the actual number of types
+        // present for THIS entity, so single-type entities (e.g. AWS has
+        // only used_with) aren't artificially capped at a share that
+        // assumes a multi-type distribution. When N types exist, each
+        // relation gets ceil(limit/N) slots; the outer LIMIT then trims
+        // the merged top-by-weight stream to what the caller asked for.
         String sql =
                 """
-                SELECT ta.to_tech_id, ta.relation_type, ta.weight
-                FROM tech_adjacency ta
-                JOIN technology t ON t.id = ta.to_tech_id
-                WHERE ta.from_tech_id = :entityId
-                  AND COALESCE(t.quality_score, 0.0) >= 0.05
-                ORDER BY ta.weight DESC
+                WITH type_count AS (
+                    SELECT GREATEST(COUNT(DISTINCT ta.relation_type), 1) AS n
+                    FROM tech_adjacency ta
+                    JOIN technology t ON t.id = ta.to_tech_id
+                    WHERE ta.from_tech_id = :entityId
+                      AND COALESCE(t.quality_score, 0.0) >= 0.05
+                ),
+                ranked AS (
+                    SELECT ta.to_tech_id, ta.relation_type, ta.weight,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY ta.relation_type
+                               ORDER BY ta.weight DESC
+                           ) AS rn
+                    FROM tech_adjacency ta
+                    JOIN technology t ON t.id = ta.to_tech_id
+                    WHERE ta.from_tech_id = :entityId
+                      AND COALESCE(t.quality_score, 0.0) >= 0.05
+                )
+                SELECT r.to_tech_id, r.relation_type, r.weight
+                FROM ranked r, type_count tc
+                WHERE r.rn <= CEIL(CAST(:limit AS FLOAT) / tc.n)
+                ORDER BY r.weight DESC
                 LIMIT :limit
                 """;
 

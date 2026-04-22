@@ -84,12 +84,14 @@ public class EmbeddingQueryService {
             return jdbcTemplate.query(
                     sql,
                     (rs, rowNum) ->
-                            new SimilarEntity(
-                                    rs.getString("tech_id"), rs.getDouble("similarity")),
+                            new SimilarEntity(rs.getString("tech_id"), rs.getDouble("similarity")),
                     params);
 
         } catch (Exception e) {
-            log.warn("Embedding similarity query failed for seed={}: {}", seedEntityId, e.getMessage());
+            log.warn(
+                    "Embedding similarity query failed for seed={}: {}",
+                    seedEntityId,
+                    e.getMessage());
             return Collections.emptyList();
         }
     }

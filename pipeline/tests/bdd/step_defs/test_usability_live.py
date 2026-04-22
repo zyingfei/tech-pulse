@@ -29,6 +29,8 @@ scenarios(
     "../features/data_quality.feature",
     "../features/service_health.feature",
     "../features/search_quality.feature",
+    "../features/analytics_visibility.feature",
+    "../features/ml_artifacts.feature",
 )
 
 
@@ -405,3 +407,147 @@ def _item_named_or_alias_in_top_n(ctx, name, n):
     assert direct or via_alias, (
         f"{name!r} not in top {n} (neither canonicalName nor alias); saw: {names_seen}"
     )
+
+
+# ---------------------------------------------------------------------------
+# Analytics visibility scenarios
+# ---------------------------------------------------------------------------
+
+
+@when(parsers.parse('I record an analytics event with type "{event_type}" and entity_id "{entity_id}"'))
+def _record_analytics_event(ctx, gql_url, event_type, entity_id):
+    import time
+    import uuid
+
+    visitor_id = f"bdd-visitor-{uuid.uuid4()}"
+    session_id = f"bdd-session-{uuid.uuid4()}"
+    occurred_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    mutation = (
+        'mutation { recordAnalyticsEvent(input: { '
+        f'visitorId: "{visitor_id}", sessionId: "{session_id}", '
+        f'eventType: "{event_type}", entityId: "{entity_id}", '
+        f'occurredAt: "{occurred_at}", source: "bdd" '
+        '}) { eventId status } }'
+    )
+    payload = _graphql(gql_url, mutation)
+    assert "errors" not in payload, payload
+    result = payload["data"]["recordAnalyticsEvent"]
+    assert result["status"] == "accepted", result
+    assert result.get("eventId"), f"GraphQL did not return an eventId: {result}"
+    ctx["analytics"] = {
+        "event_id": result["eventId"],
+        "visitor_id": visitor_id,
+        "session_id": session_id,
+        "event_type": event_type,
+        "entity_id": entity_id,
+    }
+
+
+@then(parsers.parse("a row with that event_id exists in user_event within {seconds:d} seconds"))
+def _user_event_row_exists(ctx, conn, seconds):
+    import time
+
+    deadline = time.time() + seconds
+    meta = ctx["analytics"]
+    last_rows: list = []
+    # Exact-by-event_id query validates the new contract: UserEventPublisher
+    # allocates one UUID, returns it via GraphQL, and the Kafka consumer
+    # persists the same id into user_event. A visitor_id / session_id fallback
+    # would mask a broken identifier pipeline.
+    while time.time() < deadline:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT event_type, entity_id FROM user_event WHERE event_id = %s",
+                (meta["event_id"],),
+            )
+            last_rows = cur.fetchall()
+        if last_rows:
+            break
+        conn.commit()  # release snapshot so we observe fresh inserts
+        time.sleep(0.25)
+    assert last_rows, (
+        f"No user_event row for event_id={meta['event_id']!r} "
+        f"within {seconds}s — the id from GraphQL did not land in user_event, "
+        "so the publisher→Kafka→consumer id pipeline is broken."
+    )
+    ctx["analytics_row"] = {"event_type": last_rows[0][0], "entity_id": last_rows[0][1]}
+
+
+@then(parsers.parse('the row has event_type "{event_type}"'))
+def _row_event_type(ctx, event_type):
+    assert ctx["analytics_row"]["event_type"] == event_type, ctx["analytics_row"]
+
+
+@then(parsers.parse('the row has entity_id "{entity_id}"'))
+def _row_entity_id(ctx, entity_id):
+    assert ctx["analytics_row"]["entity_id"] == entity_id, ctx["analytics_row"]
+
+
+@when("I scrape prometheus metrics from the streaming-signal service")
+def _scrape_prometheus_streaming(ctx):
+    # streaming-signal is ClusterIP-only. Query the cluster's Prometheus
+    # (NodePort 30090) which scrapes streaming-signal every 15s — same metric
+    # surface, reachable from the developer laptop. BDD_PROMETHEUS_URL
+    # overrides when running against other envs.
+    prom = os.getenv("BDD_PROMETHEUS_URL") or os.getenv("BDD_GATEWAY_URL", "").replace(
+        ":30080", ":30090"
+    )
+    if not prom:
+        pytest.skip(
+            "Neither BDD_PROMETHEUS_URL nor BDD_GATEWAY_URL set — skipping prometheus scrape"
+        )
+    # Ask Prometheus for any sample of techpulse_user_events_total in the
+    # past 1h; avoids needing a recent event to have landed in the scrape.
+    url = f"{prom}/api/v1/query?query=techpulse_user_events_total"
+    try:
+        with urllib.request.urlopen(url, timeout=10) as resp:
+            body = json.loads(resp.read())
+    except URLError as exc:
+        pytest.skip(f"Prometheus not reachable at {prom} ({exc})")
+    ctx["prom_body"] = json.dumps(body)
+
+
+@then(parsers.parse('the metric "{metric}" is present'))
+def _metric_present(ctx, metric):
+    assert metric in ctx.get("prom_body", ""), (
+        f"metric {metric!r} not in /actuator/prometheus body "
+        f"(first 200 chars: {ctx.get('prom_body', '')[:200]!r})"
+    )
+
+
+# ---------------------------------------------------------------------------
+# ml_artifacts.feature
+# ---------------------------------------------------------------------------
+
+
+@when(parsers.parse('I count rows in model_registry_entry for model_id "{model_id}"'))
+def _count_model_rows(ctx, conn, model_id):
+    with conn.cursor() as cur:
+        try:
+            cur.execute(
+                "SELECT COUNT(*) FROM model_registry_entry WHERE model_id = %s",
+                (model_id,),
+            )
+            ctx["count"] = cur.fetchone()[0]
+        except Exception as exc:
+            conn.rollback()
+            pytest.skip(f"model_registry_entry query failed ({exc}) — table may not be migrated")
+
+
+@when("I count non-null vector rows in technology_embedding")
+def _count_embeddings(ctx, conn):
+    # Column is named `embedding` (pgvector vector(384)); the feature file
+    # phrasing "non-null vector rows" stays as user-facing wording.
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT COUNT(*) FROM technology_embedding WHERE embedding IS NOT NULL")
+            ctx["count"] = cur.fetchone()[0]
+        except Exception as exc:
+            conn.rollback()
+            pytest.skip(f"technology_embedding query failed ({exc}) — table may not be migrated")
+
+
+@then(parsers.parse("at least {n:d} row exists"))
+@then(parsers.parse("at least {n:d} rows exist"))
+def _count_at_least(ctx, n):
+    assert ctx["count"] >= n, f"count={ctx['count']}, expected >= {n}"
