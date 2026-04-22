@@ -164,11 +164,44 @@ LIMIT {limit}
 """
 
 # Batched alias lookup (run once over all harvested entities).
+#
+# We pull aliases from TWO properties in a single UNION:
+#   - skos:altLabel  → Wikipedia "Also known as" labels (alias_type='altlabel')
+#   - wdt:P1449      → Wikidata "nickname" property    (alias_type='nickname')
+#
+# Both are merged into the single `aliases` column the downstream pipeline
+# already expects (pipe-joined, language-filtered to English).  The per-row
+# `alias_type` counts are emitted separately (altlabel_count / nickname_count)
+# so the health report can attribute how many of each we picked up.
+#
+# TODO (follow-up to data-quality-v1): propagate alias_type through
+# resolve_entities.py → entity_aliases.parquet → technology_alias table.
+# Requires a Flyway migration (V17+) to add `alias_type TEXT` and `source TEXT`
+# columns so the BDD scenario `technology_alias WHERE source='wikidata' AND
+# alias_type='nickname'` can be asserted end-to-end.  Until that lands,
+# nicknames land in technology_alias.alias alongside altlabels and are
+# indistinguishable on the serving side.
 ALIAS_QUERY = """\
-SELECT ?item (GROUP_CONCAT(DISTINCT ?alias; separator="|") AS ?aliases)
+SELECT
+  ?item
+  (GROUP_CONCAT(DISTINCT ?alias; separator="|") AS ?aliases)
+  (GROUP_CONCAT(DISTINCT ?altlabel; separator="|") AS ?altlabels)
+  (GROUP_CONCAT(DISTINCT ?nickname; separator="|") AS ?nicknames)
 WHERE {{
   VALUES ?item {{ {items} }}
-  OPTIONAL {{ ?item skos:altLabel ?alias . FILTER(LANG(?alias) = "en") }}
+  OPTIONAL {{
+    {{
+      ?item skos:altLabel ?altlabel .
+      FILTER(LANG(?altlabel) = "en")
+      BIND(?altlabel AS ?alias)
+    }}
+    UNION
+    {{
+      ?item wdt:P1449 ?nickname .
+      FILTER(LANG(?nickname) = "en")
+      BIND(?nickname AS ?alias)
+    }}
+  }}
 }}
 GROUP BY ?item
 """
@@ -337,14 +370,22 @@ def fetch_category(category: Category, limit: int) -> tuple[list[dict], dict]:
 # ---------------------------------------------------------------------------
 
 
-def fetch_aliases(wd_ids: list[str], batch_size: int = 1000) -> dict[str, str]:
+def fetch_aliases(
+    wd_ids: list[str], batch_size: int = 1000
+) -> dict[str, dict[str, str]]:
     """Fetch English aliases for a list of Wikidata IDs.
 
     batch_size=1000 keeps each SPARQL call well inside the 60s server
     timeout while minimising round trips (was 200 before; dropped 38
     batches to 8 for a 7.5k corpus).
+
+    Returns a mapping ``wd_id -> {"aliases": "pipe|joined", "altlabels":
+    "pipe|joined", "nicknames": "pipe|joined"}``.  Absent keys indicate
+    nothing was returned for that alias source on Wikidata for this QID.
+    Callers that only care about the union use the ``aliases`` key and
+    the backward-compatible shape is preserved (pipe-joined string).
     """
-    alias_map: dict[str, str] = {}
+    alias_map: dict[str, dict[str, str]] = {}
     for i in range(0, len(wd_ids), batch_size):
         batch = wd_ids[i : i + batch_size]
         items_str = " ".join(f"wd:{wid}" for wid in batch)
@@ -359,9 +400,18 @@ def fetch_aliases(wd_ids: list[str], batch_size: int = 1000) -> dict[str, str]:
             continue
         for b in bindings:
             wd_id = b.get("item", {}).get("value", "").split("/")[-1]
+            if not wd_id:
+                continue
             aliases = b.get("aliases", {}).get("value", "")
-            if wd_id and aliases:
-                alias_map[wd_id] = aliases
+            altlabels = b.get("altlabels", {}).get("value", "")
+            nicknames = b.get("nicknames", {}).get("value", "")
+            # Only record if we got anything (union or individual buckets).
+            if aliases or altlabels or nicknames:
+                alias_map[wd_id] = {
+                    "aliases": aliases,
+                    "altlabels": altlabels,
+                    "nicknames": nicknames,
+                }
     return alias_map
 
 
@@ -534,15 +584,26 @@ def main() -> int:
 
     print(f"Total unique entities before alias fetch: {len(all_rows)}")
 
-    print("Fetching aliases...")
+    print("Fetching aliases (skos:altLabel + wdt:P1449)...")
     alias_map = fetch_aliases(list(all_rows.keys()))
-    for wid, aliases in alias_map.items():
+    nickname_hits = 0
+    for wid, buckets in alias_map.items():
         if wid in all_rows:
-            all_rows[wid]["aliases"] = aliases
+            all_rows[wid]["aliases"] = buckets.get("aliases", "")
+            all_rows[wid]["altlabels"] = buckets.get("altlabels", "")
+            all_rows[wid]["nicknames"] = buckets.get("nicknames", "")
+            if buckets.get("nicknames"):
+                nickname_hits += 1
+    print(
+        f"Aliases fetched for {len(alias_map)} entities "
+        f"({nickname_hits} with at least one P1449 nickname)"
+    )
 
     rows_list = list(all_rows.values())
     for r in rows_list:
         r.setdefault("aliases", "")
+        r.setdefault("altlabels", "")
+        r.setdefault("nicknames", "")
 
     df = pl.DataFrame(rows_list)
     df = df.with_columns(
