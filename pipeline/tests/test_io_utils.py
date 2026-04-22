@@ -10,7 +10,7 @@ import polars as pl
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from _io_utils import load_parquet_any  # noqa: E402
+from _io_utils import EmptyParquetError, load_parquet_any  # noqa: E402
 
 
 class TestLoadParquetAny:
@@ -29,3 +29,27 @@ class TestLoadParquetAny:
             pl.DataFrame({"x": [3, 4, 5]}).write_parquet(out / "part-0001.parquet")
             df = load_parquet_any(out)
             assert sorted(df["x"].to_list()) == [1, 2, 3, 4, 5]
+
+    def test_empty_directory_raises(self):
+        # A directory that exists but holds no part-*.parquet files should
+        # raise EmptyParquetError (subclass of FileNotFoundError) so callers
+        # can distinguish "legitimately empty ingest" from "path missing".
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "empty.parquet"
+            out.mkdir()
+            try:
+                load_parquet_any(out)
+            except EmptyParquetError:
+                pass
+            else:
+                raise AssertionError("Expected EmptyParquetError for empty directory")
+
+    def test_missing_path_raises(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "does-not-exist.parquet"
+            try:
+                load_parquet_any(missing)
+            except Exception:  # polars raises its own ComputeError; acceptable
+                pass
+            else:
+                raise AssertionError("Expected an error for missing path")

@@ -35,7 +35,7 @@ import psycopg2
 from psycopg2.extras import execute_values
 
 from _coverage import write_coverage
-from _io_utils import load_parquet_any
+from _io_utils import EmptyParquetError, load_parquet_any
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / "data"
@@ -260,7 +260,13 @@ def compute_hn_signals(
         print("[signals] discussion_signals.parquet not found — skipping HN signals")
         return _empty
 
-    df = load_parquet_any(discussion_path)
+    try:
+        df = load_parquet_any(discussion_path)
+    except EmptyParquetError as e:
+        # Ingest dir exists but holds no part-*.parquet — e.g. a prior run
+        # flushed zero rows, or PIPELINE_SKIP_HN=1 left the dir untouched.
+        print(f"[signals] HN discussion parquet is empty — skipping: {e}")
+        return _empty
     if "title" not in df.columns or "timestamp" not in df.columns:
         print("[signals] unexpected schema in discussion_signals.parquet — skipping")
         return _empty

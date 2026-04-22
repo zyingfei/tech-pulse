@@ -20,7 +20,7 @@ from pathlib import Path
 
 import polars as pl
 
-from _io_utils import load_parquet_any
+from _io_utils import EmptyParquetError, load_parquet_any
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / "data"
@@ -282,7 +282,11 @@ def main() -> int:
     ci_word_df, cs_word_df, phrase_pat, phrase_eid_df = _build_lookup(snapshot_path)
 
     print("[comen] reading HN titles...")
-    df_hn = load_parquet_any(hn_path).select(["title"]).filter(pl.col("title").is_not_null())
+    try:
+        df_hn = load_parquet_any(hn_path).select(["title"]).filter(pl.col("title").is_not_null())
+    except EmptyParquetError as e:
+        print(f"[comen] HN parquet empty — no co-mention edges to extract: {e}")
+        return 0
     print(f"[comen] {len(df_hn)} HN posts — extracting entity matches...")
 
     df_hn = _extract_entity_lists(df_hn, ci_word_df, cs_word_df, phrase_pat, phrase_eid_df)

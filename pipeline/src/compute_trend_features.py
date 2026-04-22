@@ -39,7 +39,7 @@ from psycopg2.extras import execute_values
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from _trend_window import find_effective_data_max
+from _trend_window import DEFAULT_ANCHOR_METRIC_TYPES, find_effective_data_max
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_DB_URL = os.getenv("DATABASE_URL", "postgresql://techpulse:techpulse@localhost:5432/techpulse")
@@ -61,8 +61,13 @@ def load_trend_metrics(conn, window_days: int) -> pl.DataFrame:
     """
     # Use the same window the caller cares about as the "preceding density"
     # threshold — an anchor is only trustworthy if the window right behind it
-    # contains real signal.
-    effective = find_effective_data_max(conn, window_days, min_preceding_rows=100)
+    # contains real signal. Anchor scan is filtered to hn_mentions (the
+    # shared default in _trend_window.DEFAULT_ANCHOR_METRIC_TYPES); snapshot
+    # or derived sources live in other tables and must not influence the
+    # anchor choice.
+    effective = find_effective_data_max(
+        conn, window_days, min_preceding_rows=100
+    )
     if effective is None:
         # Empty-table fallback: fresh pipeline before any trend data lands.
         anchor = datetime.now(timezone.utc)
@@ -75,18 +80,19 @@ def load_trend_metrics(conn, window_days: int) -> pl.DataFrame:
     print(f"[trend] data anchor={anchor.date()}, window cutoff={cutoff.date()}")
 
     with conn.cursor() as cur:
-        # Explicit metric_type allowlist is defense-in-depth: if a future
-        # regression accidentally writes snapshot-kind data back into
-        # trend_metric, features still won't get corrupted by non-trend rows.
+        # Explicit metric_type allowlist. Snapshot sources (gh_hourly_activity
+        # in entity_snapshot_signal) and derived sources (depends_on in
+        # tech_adjacency) must not contribute to trend features. Keep this in
+        # sync with _trend_window.DEFAULT_ANCHOR_METRIC_TYPES.
         cur.execute(
             """
             SELECT tech_id, metric_type, value, timestamp
             FROM trend_metric
             WHERE timestamp >= %s
-              AND metric_type IN ('hn_mentions', 'depends_on')
+              AND metric_type = ANY(%s::text[])
             ORDER BY tech_id, metric_type, timestamp
             """,
-            (cutoff,),
+            (cutoff, list(DEFAULT_ANCHOR_METRIC_TYPES)),
         )
         rows = cur.fetchall()
 

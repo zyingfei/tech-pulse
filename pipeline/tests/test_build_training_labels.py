@@ -160,15 +160,46 @@ class TestFindEffectiveDataMax:
         assert eff.tzinfo is timezone.utc
 
     def test_sql_parametrization(self):
-        # Guard that the SQL uses both numeric parameters (not string interpolation),
+        # Guard that the SQL uses parametrized values (not string interpolation),
         # so mis-typed args raise rather than silently producing wrong results.
+        # Signature: (metric_types, metric_types, window, min_rows, metric_types,
+        #            window, min_distinct_buckets).
         tail = datetime(2023, 6, 5, tzinfo=timezone.utc)
         conn = self._fake_conn(tail)
         find_effective_data_max(conn, label_window_days=14, min_preceding_rows=100)
         cur = conn.cursor.return_value.__enter__.return_value
         args, kwargs = cur.execute.call_args
         # execute(sql, params) — params is the second positional arg
-        assert args[1] == (14, 100)
+        params = args[1]
+        assert params == (
+            ["hn_mentions"],
+            ["hn_mentions"],
+            14,
+            100,
+            ["hn_mentions"],
+            14,
+            3,  # default min_distinct_buckets
+        )
+
+    def test_custom_metric_types_filter(self):
+        tail = datetime(2023, 6, 5, tzinfo=timezone.utc)
+        conn = self._fake_conn(tail)
+        find_effective_data_max(
+            conn,
+            label_window_days=14,
+            min_preceding_rows=100,
+            metric_types=("hn_mentions", "deps_dev_trend"),
+        )
+        cur = conn.cursor.return_value.__enter__.return_value
+        params = cur.execute.call_args[0][1]
+        assert params[0] == ["hn_mentions", "deps_dev_trend"]
+
+    def test_empty_metric_types_raises(self):
+        tail = datetime(2023, 6, 5, tzinfo=timezone.utc)
+        conn = self._fake_conn(tail)
+        import pytest as _pytest
+        with _pytest.raises(ValueError):
+            find_effective_data_max(conn, label_window_days=14, min_preceding_rows=100, metric_types=())
 
 
 class _EngagementConnStub:
@@ -464,4 +495,34 @@ class TestCombinedLabels:
         disk_meta = json.loads(meta_path.read_text())
         for key in ("label_source", "trend_weight", "engagement_weight", "engagement_entities"):
             assert key in disk_meta
-        assert disk_meta["label_source"] in ("combined", "trend_only")
+        assert disk_meta["label_source"] in ("combined", "trend_only", "trend_only_stale_features")
+
+    def test_stale_features_gate_disables_engagement(self, tmp_path, monkeypatch):
+        # If the feature cutoff is more than LABEL_FRESHNESS_GATE_DAYS stale vs.
+        # now, engagement mixing is skipped even when there are plenty of
+        # user_events — because the features (from a stale trend tail) cannot
+        # be legitimately trained against live behavior data for the same
+        # entity without a time-travel / point-in-time join.
+        trend_rows = [(f"tech-{i}", float(i + 1) * 10) for i in range(12)]
+        # 12 engaged entities would normally trigger "combined" mode.
+        engagement_rows = [(f"tech-{i}", float(i + 1)) for i in range(12)]
+
+        # Override the common kwargs: effective_max far in the past.
+        stale_tail = datetime(2023, 6, 5, tzinfo=timezone.utc)
+        orig_common = self._common_kwargs
+        self._common_kwargs = lambda _tp: {
+            "data_min": datetime(2020, 1, 1, tzinfo=timezone.utc),
+            "data_max": stale_tail,
+            "effective_max": stale_tail,
+            "feature_order": ["growth_7d", "momentum_7d"],
+        }
+        try:
+            meta = self._run(tmp_path, trend_rows, engagement_rows, monkeypatch)
+        finally:
+            self._common_kwargs = orig_common
+
+        assert meta["label_source"] == "trend_only_stale_features"
+        assert meta["engagement_weight"] == 0.0
+        # engagement_entities still records how many we saw (for audit) even
+        # though weight was forced to zero.
+        assert meta["engagement_entities"] == 12

@@ -20,7 +20,6 @@ import polars as pl
 from datasets import load_dataset
 
 from _coverage import write_coverage
-from _io_utils import load_parquet_any
 
 # Configuration
 CONFIG = {
@@ -32,8 +31,15 @@ CONFIG = {
 }
 
 
-def _write_chunk(output_dir: Path, chunk_idx: int, rows: list[dict]) -> int:
-    """Build a DataFrame from the chunk, standardize columns, write part-N.parquet. Returns rows written."""
+def _write_chunk(
+    output_dir: Path, chunk_idx: int, rows: list[dict]
+) -> tuple[int, int | None, int | None]:
+    """Build a DataFrame from the chunk, write part-N.parquet.
+
+    Returns ``(rows_written, min_timestamp_epoch, max_timestamp_epoch)``.
+    Min/max are captured per chunk so the caller can fold them into
+    running aggregates without reloading the full dataset after write.
+    """
     df = pl.DataFrame(rows)
     # Project to canonical schema — same shape as pre-slice version.
     # julien040 schema: id, title, url, score, time, comments, author
@@ -48,7 +54,11 @@ def _write_chunk(output_dir: Path, chunk_idx: int, rows: list[dict]) -> int:
     )
     part_path = output_dir / f"part-{chunk_idx:04d}.parquet"
     df.write_parquet(part_path)
-    return len(df)
+    n = len(df)
+    if n == 0:
+        return (0, None, None)
+    ts_col = df["timestamp"]
+    return (n, ts_col.min(), ts_col.max())
 
 
 def main() -> int:
@@ -78,13 +88,29 @@ def main() -> int:
     buffer: list[dict] = []
     chunk_idx = 0
     total_rows = 0
+    # Fold per-chunk min/max into running aggregates so we never need to
+    # re-read the full partitioned dataset after flushing (previously that
+    # happened via load_parquet_any() in the coverage block, defeating the
+    # streaming goal for a 40M-row dataset).
+    running_min_ts: int | None = None
+    running_max_ts: int | None = None
+
+    def _fold(chunk_min: int | None, chunk_max: int | None) -> None:
+        nonlocal running_min_ts, running_max_ts
+        if chunk_min is not None:
+            running_min_ts = chunk_min if running_min_ts is None else min(running_min_ts, chunk_min)
+        if chunk_max is not None:
+            running_max_ts = chunk_max if running_max_ts is None else max(running_max_ts, chunk_max)
+
     try:
         for i, row in enumerate(dataset):
             if max_rows > 0 and i >= max_rows:
                 break
             buffer.append(row)
             if len(buffer) >= chunk_size:
-                total_rows += _write_chunk(output_dir, chunk_idx, buffer)
+                n, cmin, cmax = _write_chunk(output_dir, chunk_idx, buffer)
+                total_rows += n
+                _fold(cmin, cmax)
                 print(f"[hn] flushed chunk {chunk_idx} ({len(buffer)} rows, total {total_rows})")
                 buffer.clear()
                 chunk_idx += 1
@@ -93,7 +119,9 @@ def main() -> int:
         return 1
 
     if buffer:
-        total_rows += _write_chunk(output_dir, chunk_idx, buffer)
+        n, cmin, cmax = _write_chunk(output_dir, chunk_idx, buffer)
+        total_rows += n
+        _fold(cmin, cmax)
         print(f"[hn] flushed final chunk {chunk_idx} ({len(buffer)} rows, total {total_rows})")
         chunk_idx += 1
 
@@ -102,17 +130,14 @@ def main() -> int:
     # Additive: per-source coverage JSON.  Failures here must not break the
     # ingest — the coverage gate will catch missing/empty coverage separately.
     try:
-        min_ts: datetime | None = None
-        max_ts: datetime | None = None
-        if total_rows > 0 and any(output_dir.glob("part-*.parquet")):
-            df = load_parquet_any(output_dir)
-            if "timestamp" in df.columns and len(df) > 0:
-                ts_min = df["timestamp"].min()
-                ts_max = df["timestamp"].max()
-                if ts_min is not None:
-                    min_ts = datetime.fromtimestamp(int(ts_min), tz=timezone.utc)
-                if ts_max is not None:
-                    max_ts = datetime.fromtimestamp(int(ts_max), tz=timezone.utc)
+        min_ts = (
+            datetime.fromtimestamp(int(running_min_ts), tz=timezone.utc)
+            if running_min_ts is not None else None
+        )
+        max_ts = (
+            datetime.fromtimestamp(int(running_max_ts), tz=timezone.utc)
+            if running_max_ts is not None else None
+        )
         write_coverage(
             source="hn",
             run_id=os.getenv("PIPELINE_RUN_ID"),

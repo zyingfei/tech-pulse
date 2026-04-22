@@ -27,6 +27,14 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
  *
  * <p>Any failure (missing DB, SQL error, null result) falls back to the epoch so the chip never
  * breaks the root Query.
+ *
+ * <p><b>Architectural note</b>: this datafetcher is the only place in the gateway that talks
+ * directly to Postgres — every other datafetcher goes through a gRPC call to a backend service.
+ * Pragmatic MVP choice (two trivial MAX queries don't warrant a new microservice round-trip), but
+ * it does blur the "gateway only orchestrates" boundary. Follow-up: expose these two values via
+ * {@code admin-service} (or a new {@code pipeline-status} service) and remove the JDBC dependency
+ * from the gateway. Tracked as a non-blocking cleanup in the snapshot-vs-trend PR body; leaving
+ * the TODO here so future maintainers see it in context.
  */
 @DgsComponent
 public class DataFreshnessDatafetcher {

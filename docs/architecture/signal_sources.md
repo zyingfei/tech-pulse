@@ -25,13 +25,14 @@ the trend table is expensive to undo.
 | `curated`            | curated          | `technology` (seeded)       | manual                      | no              | no (attributes)   | hand-curated entry missing — usually intentional                        |
 | `so_survey` (planned)| snapshot         | `entity_snapshot_signal`    | annual snapshot             | no              | yes               | entity was not in the annual survey                                     |
 | `hn_firebase` (planned) | trend         | `trend_metric`              | live daily-to-weekly        | yes             | yes               | augments HN past the HF-dataset mid-2023 cutoff (`tech-pulse-lo9`)      |
-| `depends_on` / `deps.dev` | trend (current) | `trend_metric`         | snapshot per run            | yes             | yes               | dependency graph had no edge; weight TBD (`graph-quality-depsdev-weight`) |
+| `depends_on` / `deps.dev` | derived (graph) | `tech_adjacency`         | snapshot per pipeline run   | no              | yes               | dependency graph had no edge — zero = no declared dep. Weight TBD (`graph-quality-depsdev-weight`) |
 
 Kinds defined:
 
-- **trend** — dense time-series with many buckets per entity. Safe to anchor label windows against. Columns: `timestamp` (bucket start), `metric_type`, `value`.
+- **trend** — dense time-series with many buckets per entity. Safe to anchor label windows against. Columns: `timestamp` (bucket start), `metric_type`, `value`. Anchor selection in `_trend_window.find_effective_data_max` additionally requires the preceding window to span ≥ `min_distinct_buckets` distinct timestamps, so a single dense bucket cannot satisfy the "dense time series" contract.
 - **snapshot** — one or a handful of observations per entity, no dense time axis. Features only, never label anchor. Columns: `observed_at` (when the thing happened), `available_at` (when we learned it), `source`, `signal_type`.
-- **behavior** — per-event signals on an arbitrary time axis (not pre-bucketed). Flows into labels via a weighted window query, not via `MAX(timestamp)`.
+- **behavior** — per-event signals on an arbitrary time axis (not pre-bucketed). Can contribute to labels via a weighted engagement score, but only when the feature cutoff is temporally aligned with the event stream (see `build_training_labels.py`'s `LABEL_FRESHNESS_GATE_DAYS` — mixing 2026 events into a 2023-anchored label window is a leakage bug, not a feedback loop).
+- **derived (graph)** — outputs of relation-extraction or graph-inference steps. Feature-eligible but never label-anchor: a snapshot-per-run with no true time axis. Lives in `tech_adjacency` (edges) or `entity_snapshot_signal` (per-entity observations), never in `trend_metric`.
 - **curated** — static attributes (aliases, categories, URLs). Not a signal; feeds entity resolution and display.
 
 ## Adding a new source

@@ -265,7 +265,13 @@ class TestLoadTrendMetricsAnchor:
         assert expected_min <= cutoff <= expected_max
 
     def test_select_uses_metric_type_allowlist(self):
-        """Defense-in-depth: SELECT must filter to allowlisted metric_types only."""
+        """Defense-in-depth: SELECT must filter to allowlisted metric_types only.
+
+        Uses parametrized ANY(ARRAY) rather than hardcoded IN(...) so the
+        list flows from _trend_window.DEFAULT_ANCHOR_METRIC_TYPES (hn_mentions
+        today; depends_on lives in tech_adjacency, not trend_metric, so it
+        is intentionally excluded).
+        """
         real_tail = datetime(2023, 6, 5, tzinfo=timezone.utc)
         conn = self._fake_conn(effective_max=real_tail, select_rows=[])
         load_trend_metrics(conn, window_days=30)
@@ -273,6 +279,8 @@ class TestLoadTrendMetricsAnchor:
         cur = conn.cursor.return_value.__enter__.return_value
         call_args = cur.execute.call_args_list[-1]
         sql = call_args[0][0]
-        assert "metric_type IN" in sql
-        assert "'hn_mentions'" in sql
-        assert "'depends_on'" in sql
+        params = call_args[0][1]
+        assert "metric_type = ANY" in sql
+        # Last positional param is the allowlist (list form for psycopg2
+        # array binding).
+        assert params[-1] == ["hn_mentions"]

@@ -43,7 +43,7 @@ import psycopg2
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from _trend_window import find_effective_data_max
+from _trend_window import DEFAULT_ANCHOR_METRIC_TYPES, find_effective_data_max
 from evaluate_ranking import load_entity_features
 
 DEFAULT_DB_URL = os.getenv("DATABASE_URL", "postgresql://techpulse:techpulse@localhost:5432/techpulse")
@@ -83,6 +83,11 @@ def compute_future_engagement(
 ) -> dict[str, float]:
     """Sum trend_metric values per entity in the label window.
 
+    Filters to ``hn_mentions`` only — snapshot-shaped or derived metric types
+    (gh_hourly_activity, depends_on, etc.) live in other tables and must not
+    become labels. See ``_trend_window.DEFAULT_ANCHOR_METRIC_TYPES`` and
+    ``docs/architecture/signal_sources.md`` for the taxonomy.
+
     Returns {tech_id: total_mentions} for entities with any activity.
     """
     with conn.cursor() as cur:
@@ -90,11 +95,13 @@ def compute_future_engagement(
             """
             SELECT tech_id, SUM(value) AS total
             FROM trend_metric
-            WHERE timestamp >= %s AND timestamp < %s
+            WHERE metric_type = ANY(%s::text[])
+              AND timestamp >= %s
+              AND timestamp <  %s
             GROUP BY tech_id
             HAVING SUM(value) > 0
             """,
-            (label_start, label_end),
+            (list(DEFAULT_ANCHOR_METRIC_TYPES), label_start, label_end),
         )
         return {row[0]: float(row[1]) for row in cur.fetchall()}
 
@@ -372,11 +379,34 @@ def build_labels(
         trend_weight = float(os.getenv("LABEL_TREND_WEIGHT", "0.3"))
         engagement_weight = float(os.getenv("LABEL_ENGAGEMENT_WEIGHT", "0.7"))
 
+        # Point-in-time alignment gate. Features are computed at `cutoff`;
+        # labels are activity in [cutoff, cutoff + label_window_days]. Mixing
+        # user_event rows (live 2026 behavior) into a label window anchored
+        # on a stale trend tail (e.g. 2023 HN) is a leakage/mismatch bug:
+        # features are 2023-era and labels would be 2026-era for the same
+        # entity. When the trend cutoff is more than this many days stale
+        # vs. now(), refuse to mix engagement into labels and document it.
+        # Once upstream HN freshness lands (tech-pulse-lo9), this gate
+        # closes and the feedback loop activates automatically.
+        freshness_gate_days = int(os.getenv("LABEL_FRESHNESS_GATE_DAYS", "30"))
+        cutoff_age_days = (datetime.now(timezone.utc) - cutoff).days
+        stale_features = cutoff_age_days > freshness_gate_days
+
         # Cold-start fallback: with <10 entities engaged, the engagement
         # signal is too sparse to dominate labels. Fall back to trend-only
         # and let the real feedback loop kick in once dogfood accumulates.
         cold_start = len(engagement_labels) < 10
-        if cold_start:
+        if stale_features:
+            print(
+                f"[labels] feature cutoff is {cutoff_age_days}d stale "
+                f"(> LABEL_FRESHNESS_GATE_DAYS={freshness_gate_days}); "
+                f"skipping engagement labels to avoid time-mismatch leakage. "
+                f"Features from {cutoff.date()} cannot be trained against "
+                f"live 2026-era user_event data — fix upstream HN freshness "
+                f"(tech-pulse-lo9) before relying on this path."
+            )
+            engagement_weight = 0.0
+        elif cold_start:
             print(
                 f"[labels] cold-start detected "
                 f"(engagement_entities={len(engagement_labels)} < 10); "
@@ -384,7 +414,13 @@ def build_labels(
             )
             engagement_weight = 0.0
 
-        label_source = "trend_only" if (cold_start or not engagement_labels) else "combined"
+        # label_source reflects what actually contributed, not what was requested.
+        if stale_features:
+            label_source = "trend_only_stale_features"
+        elif cold_start or not engagement_labels:
+            label_source = "trend_only"
+        else:
+            label_source = "combined"
 
         # Combine per-entity: union of both key sets, zero-fill missing.
         combined: dict[str, float] = {}
