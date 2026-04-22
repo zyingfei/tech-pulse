@@ -70,7 +70,8 @@ class RankingOrchestratorTest {
                     """
           CREATE TABLE technology (
               id TEXT PRIMARY KEY,
-              quality_score FLOAT DEFAULT 0.0)
+              quality_score FLOAT DEFAULT 0.0,
+              suppressed_at TIMESTAMP WITH TIME ZONE NULL)
           """);
             stmt.execute(
                     """

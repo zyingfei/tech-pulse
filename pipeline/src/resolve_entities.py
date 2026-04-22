@@ -17,11 +17,15 @@ from pathlib import Path
 
 import duckdb
 import polars as pl
+import yaml
 from rapidfuzz import fuzz
 from splink import DuckDBAPI, Linker, SettingsCreator, block_on, comparison_library as cl
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / "data"
+STOP_PHRASES_PATH = Path(
+    os.getenv("ENTITY_STOP_PHRASES_PATH", DATA_DIR / "seeds" / "entity_stop_phrases.yaml")
+)
 
 DEFAULT_SNAPSHOT_PATH = Path(os.getenv("ENTITY_SNAPSHOT_PATH", DATA_DIR / "entity_snapshot.parquet"))
 DEFAULT_ALIAS_PATH = Path(os.getenv("ENTITY_ALIAS_PATH", DATA_DIR / "entity_aliases.parquet"))
@@ -171,6 +175,60 @@ PLACEHOLDER_PATTERNS = (
     re.compile(r"^q\d+$", re.IGNORECASE),
     re.compile(r"^(unknown|n/?a|null|none|tbd|todo)$", re.IGNORECASE),
 )
+
+
+@lru_cache(maxsize=1)
+def _load_stop_phrases() -> tuple[tuple[str, ...], tuple[re.Pattern[str], ...]]:
+    """Read entity_stop_phrases.yaml once and cache the compiled rules.
+
+    Returns ``(literals, regexes)``. Returns empty tuples when the file is
+    missing so test fixtures that don't carry the seeds still resolve.
+
+    Literals are lowercased; regex patterns are compiled IGNORECASE.
+    """
+    if not STOP_PHRASES_PATH.exists():
+        return tuple(), tuple()
+    try:
+        with open(STOP_PHRASES_PATH) as fh:
+            doc = yaml.safe_load(fh) or {}
+    except Exception as exc:  # malformed YAML — loud, but non-fatal
+        print(f"WARN: failed to load stop phrases from {STOP_PHRASES_PATH}: {exc}")
+        return tuple(), tuple()
+    literals = tuple(
+        str(p).strip().lower() for p in (doc.get("stop_phrases") or []) if p
+    )
+    compiled: list[re.Pattern[str]] = []
+    for pat in doc.get("stop_regex") or []:
+        if not pat:
+            continue
+        try:
+            compiled.append(re.compile(pat, re.IGNORECASE))
+        except re.error:
+            continue
+    return literals, tuple(compiled)
+
+
+def matches_stop_phrase(label: str | None) -> bool:
+    """True when a candidate label should be dropped before cluster formation.
+
+    Mirrors cleanup_phantom_entities.matches_stop so the ingest-time and
+    cleanup-time gates behave identically.
+    """
+    if not label:
+        return False
+    lower = str(label).strip().lower()
+    if not lower:
+        return False
+    literals, regexes = _load_stop_phrases()
+    for phrase in literals:
+        if not phrase:
+            continue
+        if lower == phrase or phrase in lower:
+            return True
+    for pattern in regexes:
+        if pattern.search(str(label)):
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -469,6 +527,15 @@ def build_record(
 
     normalized_name = slugify_name(primary_name)
     if not normalized_name or is_placeholder_label(normalized_name) or is_generic_label(normalized_name):
+        return None
+
+    # Ingest-time phantom suppression — reject obvious non-entity phrases
+    # before they enter the cluster. Mirrors the serving-time filter on
+    # `technology.suppressed_at` so we prevent re-materializing what the
+    # cleanup script suppresses. Runs against both the normalized form and
+    # the human-facing primary_name to catch patterns defined either way
+    # in entity_stop_phrases.yaml.
+    if matches_stop_phrase(normalized_name) or matches_stop_phrase(primary_name):
         return None
 
     name_variants = unique_preserve_order(

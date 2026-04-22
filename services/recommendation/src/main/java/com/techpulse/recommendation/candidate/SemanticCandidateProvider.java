@@ -48,6 +48,9 @@ public class SemanticCandidateProvider implements CandidateProvider {
             // <=> is pgvector's cosine-distance operator (smaller = more similar). Average the
             // seed embeddings so a multi-seed query returns a centroid-relative ranking rather
             // than neighbours of whichever seed happens to be first.
+            // Join technology so semantically-similar phantom rows can't leak
+            // into candidates. suppressed_at IS NULL is a NULL-safe predicate
+            // against the V16 column default.
             return jdbcTemplate.queryForList(
                     """
                     WITH seed_vec AS (
@@ -55,10 +58,14 @@ public class SemanticCandidateProvider implements CandidateProvider {
                         FROM technology_embedding
                         WHERE tech_id = ANY(:seeds)
                     )
-                    SELECT t.tech_id AS id
-                    FROM technology_embedding t, seed_vec s
-                    WHERE t.tech_id != ALL(:seeds) AND s.v IS NOT NULL
-                    ORDER BY t.embedding <=> s.v
+                    SELECT te.tech_id AS id
+                    FROM technology_embedding te
+                    JOIN technology t ON t.id = te.tech_id
+                    CROSS JOIN seed_vec s
+                    WHERE te.tech_id != ALL(:seeds)
+                      AND t.suppressed_at IS NULL
+                      AND s.v IS NOT NULL
+                    ORDER BY te.embedding <=> s.v
                     LIMIT :limit
                     """,
                     params,

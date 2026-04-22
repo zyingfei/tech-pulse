@@ -39,15 +39,19 @@ public class GraphNeighborCandidateProvider implements CandidateProvider {
                         .addValue("limit", context.limitHint() * 3);
 
         // Collect both outbound and inbound neighbors, weighted by edge weight.
+        // Inner-join against `technology` on the non-seed side so suppressed
+        // phantom rows can't be surfaced as a neighbor.
         List<String> neighbors = new ArrayList<>();
         neighbors.addAll(
                 jdbcTemplate.queryForList(
                         """
-            SELECT to_tech_id AS id
-            FROM tech_adjacency
-            WHERE from_tech_id IN (:seeds)
-              AND to_tech_id NOT IN (:seeds)
-            ORDER BY weight DESC
+            SELECT ta.to_tech_id AS id
+            FROM tech_adjacency ta
+            JOIN technology t ON t.id = ta.to_tech_id
+            WHERE ta.from_tech_id IN (:seeds)
+              AND ta.to_tech_id NOT IN (:seeds)
+              AND t.suppressed_at IS NULL
+            ORDER BY ta.weight DESC
             LIMIT :limit
             """,
                         params,
@@ -55,11 +59,13 @@ public class GraphNeighborCandidateProvider implements CandidateProvider {
         neighbors.addAll(
                 jdbcTemplate.queryForList(
                         """
-            SELECT from_tech_id AS id
-            FROM tech_adjacency
-            WHERE to_tech_id IN (:seeds)
-              AND from_tech_id NOT IN (:seeds)
-            ORDER BY weight DESC
+            SELECT ta.from_tech_id AS id
+            FROM tech_adjacency ta
+            JOIN technology t ON t.id = ta.from_tech_id
+            WHERE ta.to_tech_id IN (:seeds)
+              AND ta.from_tech_id NOT IN (:seeds)
+              AND t.suppressed_at IS NULL
+            ORDER BY ta.weight DESC
             LIMIT :limit
             """,
                         params,

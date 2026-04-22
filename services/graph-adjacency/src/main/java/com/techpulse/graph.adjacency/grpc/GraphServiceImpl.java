@@ -51,6 +51,7 @@ public class GraphServiceImpl extends GraphServiceGrpc.GraphServiceImplBase {
                     FROM tech_adjacency ta
                     JOIN technology t ON t.id = ta.to_tech_id
                     WHERE ta.from_tech_id = :entityId
+                      AND t.suppressed_at IS NULL
                       AND COALESCE(t.quality_score, 0.0) >= 0.05
                 ),
                 ranked AS (
@@ -62,6 +63,7 @@ public class GraphServiceImpl extends GraphServiceGrpc.GraphServiceImplBase {
                     FROM tech_adjacency ta
                     JOIN technology t ON t.id = ta.to_tech_id
                     WHERE ta.from_tech_id = :entityId
+                      AND t.suppressed_at IS NULL
                       AND COALESCE(t.quality_score, 0.0) >= 0.05
                 )
                 SELECT r.to_tech_id, r.relation_type, r.weight
@@ -101,11 +103,15 @@ public class GraphServiceImpl extends GraphServiceGrpc.GraphServiceImplBase {
 
         MapSqlParameterSource params = new MapSqlParameterSource("entityId", entityId);
 
+        // Join technology so suppressed entities return the empty-summary
+        // fallback instead of exposing their cached graph features.
         String sql =
                 """
                 SELECT gf.pagerank, gf.bridge_score, gf.community_size
                 FROM tech_graph_feature gf
+                JOIN technology t ON t.id = gf.tech_id
                 WHERE gf.tech_id = :entityId
+                  AND t.suppressed_at IS NULL
                 ORDER BY gf.computed_at DESC
                 LIMIT 1
                 """;
@@ -138,7 +144,9 @@ public class GraphServiceImpl extends GraphServiceGrpc.GraphServiceImplBase {
 
         MapSqlParameterSource params = new MapSqlParameterSource("ids", entityIds);
 
-        // DISTINCT ON picks the most recent snapshot per entity.
+        // DISTINCT ON picks the most recent snapshot per entity. Join
+        // technology so suppressed entities simply fall through to the
+        // zero-filled fallback below.
         String sql =
                 """
                 SELECT DISTINCT ON (gf.tech_id)
@@ -147,7 +155,9 @@ public class GraphServiceImpl extends GraphServiceGrpc.GraphServiceImplBase {
                     gf.bridge_score,
                     gf.community_size
                 FROM tech_graph_feature gf
+                JOIN technology t ON t.id = gf.tech_id
                 WHERE gf.tech_id IN (:ids)
+                  AND t.suppressed_at IS NULL
                 ORDER BY gf.tech_id, gf.computed_at DESC
                 """;
 

@@ -52,7 +52,8 @@ public class JdbcCatalogRepository implements CatalogRepository {
                         """
             SELECT id
             FROM technology
-            WHERE lower(id) = :alias OR lower(name) = :alias
+            WHERE (lower(id) = :alias OR lower(name) = :alias)
+              AND suppressed_at IS NULL
             ORDER BY CASE WHEN lower(id) = :alias THEN 0 ELSE 1 END
             """,
                         params,
@@ -68,6 +69,7 @@ public class JdbcCatalogRepository implements CatalogRepository {
             FROM technology_alias a
             JOIN technology t ON t.id = a.tech_id
             WHERE lower(a.alias) = :alias
+              AND t.suppressed_at IS NULL
             ORDER BY t.id
             """,
                         params,
@@ -126,11 +128,12 @@ public class JdbcCatalogRepository implements CatalogRepository {
               COALESCE(array_agg(DISTINCT a.alias ORDER BY a.alias) FILTER (WHERE a.alias IS NOT NULL), ARRAY[]::text[]) AS aliases
             FROM technology t
             LEFT JOIN technology_alias a ON a.tech_id = t.id
+            WHERE t.suppressed_at IS NULL
             """);
         if (!normalizedQuery.isEmpty()) {
             sql.append(
                     """
-            WHERE lower(t.id) LIKE :pattern
+              AND (lower(t.id) LIKE :pattern
               OR lower(t.name) LIKE :pattern
               OR lower(COALESCE(t.description, '')) LIKE :pattern
               OR lower(COALESCE(t.category_id, '')) LIKE :pattern
@@ -139,7 +142,7 @@ public class JdbcCatalogRepository implements CatalogRepository {
                 FROM technology_alias a2
                 WHERE a2.tech_id = t.id
                   AND lower(a2.alias) LIKE :pattern
-              )
+              ))
             """);
             params.addValue("pattern", "%" + normalizedQuery + "%");
         }
@@ -172,6 +175,7 @@ public class JdbcCatalogRepository implements CatalogRepository {
         FROM technology t
         LEFT JOIN technology_alias a ON a.tech_id = t.id
         WHERE lower(t.id) IN (:ids)
+          AND t.suppressed_at IS NULL
         GROUP BY t.id, t.name, t.description, t.quality_score, t.category_id, t.homepage_url, t.repository_url
         ORDER BY COALESCE(t.quality_score, 0.0) DESC, t.name ASC, t.id ASC
         """,
