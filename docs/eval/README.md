@@ -79,6 +79,22 @@ I (the LLM orchestrator running this PR) commit to:
    on train first, val second, then test last — IN THAT ORDER, and only
    once per gate.
 
+## The disciplined offline loop
+
+We are NOT training from large behavioral data yet. Instead, each PR runs
+one eval round end-to-end:
+
+1. LLM generates benchmark candidates (one-time, locked via fingerprint).
+2. Human/LLM validates labels.
+3. Test set is locked (see `TEST_FINGERPRINT.txt`).
+4. **Each PR creates an eval round artifact** under `data/eval/<timestamp>/`.
+5. We inspect raw failures via `inspect_eval_failures.py`.
+6. We improve candidate generation / scoring based on those failures.
+7. **Shadow scorer only graduates** after `eval_graduation_gate.py` passes
+   on val — i.e. shadow ≥ active + margin on NDCG@5 AND MRR.
+
+Iteration happens on train+val. Test is revealed once per PR.
+
 ## Running the eval
 
 ```bash
@@ -95,10 +111,24 @@ uv run python pipeline/src/compute_eval_metrics.py \
     --eval-dir data/eval/<timestamp> \
     --hide-test
 
-# 3. (Only at end of PR) Reveal test
+# 3. Inspect worst-failing queries (train+val only unless --show-test)
+uv run python pipeline/src/inspect_eval_failures.py \
+    --eval-dir data/eval/<timestamp> \
+    --worst-n 10
+
+# 4. Shadow graduation gate (val only during iteration)
+uv run python pipeline/src/eval_graduation_gate.py \
+    --metrics data/eval/<timestamp>/metrics.json \
+    --splits val \
+    --margin 0.01
+
+# 5. (Only at end of PR) Reveal test + run the final gate that includes it
 uv run python pipeline/src/compute_eval_metrics.py \
     --eval-dir data/eval/<timestamp>
+uv run python pipeline/src/eval_graduation_gate.py \
+    --metrics data/eval/<timestamp>/metrics.json \
+    --splits val,test
 
-# 4. Spawn Haiku judge over combined.csv (produces judged_combined.csv)
+# 6. Spawn Haiku judge over combined.csv (produces judged_combined.csv)
 # (follow docs/eval/prompts/judge_results.md with combined.csv pasted in)
 ```
