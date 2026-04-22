@@ -106,6 +106,16 @@ def _no_real_sleep(monkeypatch):
 
 
 class TestAlgoliaHappyPath:
+    """Call-count assertions: collapse hourly sharding to a single shard
+    so the call math stays simple. The real sharding behavior (720
+    shards over 30 days) is exercised in TestAlgoliaSharding below."""
+
+    @pytest.fixture(autouse=True)
+    def _collapse_sharding(self, monkeypatch):
+        # Huge shard size — always collapses to exactly 1 shard regardless
+        # of window_days / clock time alignment.
+        monkeypatch.setattr(hl, "ALGOLIA_SHARD_SIZE_SECONDS", 365 * 86400)
+
     def test_pagination_stops_when_page_under_cap(self, tmp_path):
         """hitsPerPage=1000 returns page 0 with 2 hits → we stop (2 < 1000)."""
         now = datetime(2026, 4, 20, tzinfo=timezone.utc)
@@ -229,6 +239,73 @@ class TestAlgoliaHappyPath:
         coverage = json.loads((cov_dir / "hn_live.json").read_text())
         assert coverage["source"] == "hn_live"
         assert coverage["rows_ingested"] == 0
+
+
+# --------------------------------------------------------------------------- #
+# Algolia sharding — works around the 1000-hit server-side cap                #
+# --------------------------------------------------------------------------- #
+
+
+class TestAlgoliaSharding:
+    """Algolia caps each query at 1000 total hits regardless of pagination.
+    The ingest shards the requested window into clock-hour buckets so each
+    query stays under the cap AND so overlapping windows across days
+    produce identical cache keys (download-once-per-day contract)."""
+
+    def test_one_day_window_produces_24_to_25_shards(self, tmp_path):
+        """A 1-day window produces 24 hourly shards (clock-hour aligned)
+        — may produce 25 when the window boundary doesn't land on a clock
+        hour, because the final shard extends past the raw `to_epoch`."""
+        # Align `now` to a clock hour so we get exactly 24 shards.
+        now = datetime(2026, 4, 20, 12, 0, 0, tzinfo=timezone.utc)
+        hits = [_mk_algolia_hit(0, int(now.timestamp()) - 1800)]
+        sess = _session_with_responses([_Resp(200, _mk_algolia_page(hits))] * 30)
+        rc = hl.run(
+            source="algolia",
+            window_days=1,
+            output_path=str(tmp_path / "out.parquet"),
+            now=now,
+            session=sess,
+        )
+        assert rc == 0
+        # 24 hourly shards → 24 HTTP calls (none cached yet).
+        assert sess.get.call_count == 24
+
+    def test_hour_aligned_windows_are_cache_stable(self, tmp_path):
+        """A run at T and another at T+5min share overlapping hour shards.
+        The second run's overlapping hours must be cache hits."""
+        now1 = datetime(2026, 4, 20, 12, 7, 0, tzinfo=timezone.utc)
+        now2 = datetime(2026, 4, 20, 12, 13, 0, tzinfo=timezone.utc)
+        # 1-day window → 24 hourly shards for each run; 23 overlap.
+
+        sess1 = _session_with_responses(
+            [_Resp(200, _mk_algolia_page([_mk_algolia_hit(0, int(now1.timestamp()) - 1800)]))]
+            * 30  # enough stubs for all shards
+        )
+        rc1 = hl.run(
+            source="algolia", window_days=1,
+            output_path=str(tmp_path / "out.parquet"),
+            now=now1, session=sess1,
+        )
+        assert rc1 == 0
+        first_call_count = sess1.get.call_count
+
+        # Second run — most shards should hit cache.
+        sess2 = _session_with_responses(
+            [_Resp(200, _mk_algolia_page([_mk_algolia_hit(0, int(now2.timestamp()) - 1800)]))]
+            * 30
+        )
+        rc2 = hl.run(
+            source="algolia", window_days=1,
+            output_path=str(tmp_path / "out.parquet"),
+            now=now2, session=sess2,
+        )
+        assert rc2 == 0
+        # At most 1 new hour was crossed (the now2 hour — but both run
+        # at 12:xx so alignment keeps the hours identical). Expect the
+        # second run to make STRICTLY FEWER calls than the first thanks
+        # to caching.
+        assert sess2.get.call_count < first_call_count
 
 
 # --------------------------------------------------------------------------- #

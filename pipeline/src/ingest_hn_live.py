@@ -81,6 +81,9 @@ MAX_RETRIES = 3  # plus the initial attempt
 ALGOLIA_BASE = "https://hn.algolia.com/api/v1/search_by_date"
 ALGOLIA_HITS_PER_PAGE = 1000
 ALGOLIA_4XX_FALLBACK_THRESHOLD = 3
+# Size of each hourly time-shard in seconds. Tests may monkeypatch to
+# collapse sharding when asserting specific HTTP-call counts.
+ALGOLIA_SHARD_SIZE_SECONDS = 3600
 
 FIREBASE_BASE = "https://hacker-news.firebaseio.com/v0"
 FIREBASE_DEFAULT_MAX_ITEMS = 10_000
@@ -278,6 +281,13 @@ def fetch_algolia(
 ) -> tuple[list[dict], bool]:
     """Fetch story hits from Algolia for the given epoch window.
 
+    Algolia's HN search API has a **server-side cap of 1000 total hits
+    per query** regardless of pagination (nbHits reports the true count
+    but nbPages is clamped to 1). To drain a multi-day window we shard
+    into hourly sub-windows and merge the results. HN produces ~80-120
+    stories/hour so each hourly shard fits well under the 1000 cap with
+    room for traffic spikes.
+
     Returns ``(rows, hit_4xx_ceiling)``.  The boolean flags whether we
     bailed out because of persistent 4xx responses — the caller uses
     this to decide on Firebase fallback.  Transient / non-4xx errors
@@ -285,7 +295,73 @@ def fetch_algolia(
     """
     rows: list[dict] = []
     last_request_ts = [0.0]
-    consecutive_4xx = 0
+    consecutive_4xx_counter = [0]
+    seen_ids: set[int] = set()  # dedup across shard boundaries
+
+    # Clock-hour-aligned sub-windows. Two critical reasons:
+    #  1. Stay under Algolia's 1000-hit-per-query server-side cap (HN averages
+    #     ~80-120 stories/hour so one hour fits with headroom).
+    #  2. Make the cache key stable day-over-day — a run at 09:07 and a run
+    #     at 09:13 produce IDENTICAL hourly shard boundaries (both include
+    #     the 08:00-09:00 shard, etc.). The per-shard cache (keyed on
+    #     from_epoch,to_epoch,page) then hits on the overlapping hours and
+    #     only genuinely-new hours are downloaded.
+    # Shard size is module-level so tests can monkeypatch to collapse the
+    # sharding (e.g. run a whole 30-day window in one shard for tests that
+    # assert specific call counts).
+    shard_size = ALGOLIA_SHARD_SIZE_SECONDS
+    # Floor the window to the nearest clock-hour boundary. The final shard
+    # may overshoot `to_epoch` slightly — Algolia filters will still only
+    # return hits within [from,to) at the server side, so no bad rows leak,
+    # but the shard cache key is stable.
+    aligned_from = (from_epoch // shard_size) * shard_size
+    aligned_to = ((to_epoch + shard_size - 1) // shard_size) * shard_size
+    shard_starts = list(range(aligned_from, aligned_to, shard_size))
+    if not shard_starts:
+        shard_starts = [aligned_from]
+    total_shards = len(shard_starts)
+    print(
+        f"  [hn_live] Algolia sharded fetch: {total_shards} hour-aligned shards "
+        f"({from_epoch} → {to_epoch}; aligned {aligned_from} → {aligned_to})",
+        file=sys.stderr,
+    )
+
+    for shard_idx, shard_from in enumerate(shard_starts):
+        shard_to = shard_from + shard_size  # shard_to is always exactly one hour later
+                                              # — makes (from,to,page) cache key deterministic
+                                              # for every run that sees this shard.
+        _, ceil_hit = _fetch_algolia_shard(
+            shard_from, shard_to,
+            shard_idx=shard_idx,
+            last_request_ts=last_request_ts,
+            consecutive_4xx_counter=consecutive_4xx_counter,
+            seen_ids=seen_ids,
+            rows_sink=rows,
+            session=session,
+        )
+        if ceil_hit:
+            return rows, True
+
+    return rows, False
+
+
+def _fetch_algolia_shard(
+    from_epoch: int,
+    to_epoch: int,
+    *,
+    shard_idx: int,
+    last_request_ts: list[float],
+    consecutive_4xx_counter: list[int],
+    seen_ids: set[int],
+    rows_sink: list[dict],
+    session: requests.Session | None,
+) -> tuple[list, bool]:
+    """Fetch one time-shard's worth of Algolia hits; paginate within it.
+
+    Returns ``([], hit_4xx_ceiling)`` — the first element is unused but
+    the signature mirrors the legacy return for minimal churn. Appends
+    to rows_sink in place.
+    """
     page = 0
 
     while True:
@@ -305,41 +381,40 @@ def fetch_algolia(
             )
         except PersistentClientError as exc:
             if exc.status == 429:
-                # Retries already exhausted — treat as transient-enough to
-                # stop and let Firebase fallback take over rather than 4xx.
                 print(
-                    f"  [hn_live] Algolia 429 persisted page={page} — "
+                    f"  [hn_live] Algolia 429 persisted shard={shard_idx} page={page} — "
                     "triggering fallback",
                     file=sys.stderr,
                 )
-                return rows, True
+                return [], True
             if 400 <= exc.status < 500:
-                consecutive_4xx += 1
+                consecutive_4xx_counter[0] += 1
                 print(
-                    f"  [hn_live] Algolia 4xx ({exc.status}) on page={page} "
-                    f"(consecutive={consecutive_4xx})",
+                    f"  [hn_live] Algolia 4xx ({exc.status}) shard={shard_idx} page={page} "
+                    f"(consecutive={consecutive_4xx_counter[0]})",
                     file=sys.stderr,
                 )
-                if consecutive_4xx >= ALGOLIA_4XX_FALLBACK_THRESHOLD:
-                    return rows, True
+                if consecutive_4xx_counter[0] >= ALGOLIA_4XX_FALLBACK_THRESHOLD:
+                    return [], True
                 page += 1
                 continue
             raise
 
-        consecutive_4xx = 0
+        consecutive_4xx_counter[0] = 0
         hits = (result.data or {}).get("hits") or []
         for hit in hits:
             created_at_i = hit.get("created_at_i")
             object_id = hit.get("objectID")
             if created_at_i is None or object_id is None:
                 continue
-            # Algolia objectID is a numeric string (item id).  Skip non-numeric
-            # defensively so a schema change doesn't blow up the cast below.
             try:
                 item_id = int(object_id)
             except (TypeError, ValueError):
                 continue
-            rows.append(
+            if item_id in seen_ids:
+                continue  # dedup across shard boundaries
+            seen_ids.add(item_id)
+            rows_sink.append(
                 {
                     "id": item_id,
                     "title": hit.get("title") or "",
@@ -349,13 +424,12 @@ def fetch_algolia(
                 }
             )
 
-        # Stop when a page returns fewer than a full page — that's the API's
-        # natural signal we've drained the window.  Empty pages also stop.
+        # Stop when a page returns fewer than a full page.
         if len(hits) < ALGOLIA_HITS_PER_PAGE:
             break
         page += 1
 
-    return rows, False
+    return [], False
 
 
 # --------------------------------------------------------------------------- #
