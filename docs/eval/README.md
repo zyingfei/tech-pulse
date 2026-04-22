@@ -1,75 +1,104 @@
-# Eval harness — `data-quality-v1` Stream D
+# dq-v1 eval protocol
 
-This directory holds the prompt templates and spec for the multi-slice
-eval harness introduced in `data-quality-v1`.
+This directory holds the benchmark + metrics for data-quality-v1.
+Design goal: **measure ranker quality without cheating** — i.e. without
+iterating on the same data we report final numbers against.
 
 ## Files
 
-- `prompts/gen_training_queries.md` — template for generating `queries.csv`.
-- `prompts/gen_ground_truth.md` — template for generating `ground_truth.csv`
-  given a catalog snapshot.
-- `prompts/judge_results.md` — template for judging `combined.csv` into
-  `judged_combined.csv`.
+| File | Source | Purpose |
+|---|---|---|
+| `data/eval/queries.csv` | Haiku sub-agent + orchestrator review | 80 queries across 4 slices (trend, alternative, cloud-infra, company-lineage); has a `split` column {train, val, test} stratified by intent |
+| `data/eval/ground_truth.csv` | Haiku sub-agent | ~340 expected-entity rows with graded relevance 1–5 |
+| `docs/eval/TEST_FINGERPRINT.txt` | Build-time hash | SHA-256 of the 16 test queries; any change visible in PR diff |
+| `data/eval/<timestamp>/combined.csv` | `run_eval_queries.py` | Raw eval output: (query × scorer × rank) against alpha GraphQL |
+| `data/eval/<timestamp>/metrics.json` | `compute_eval_metrics.py` | Per (split × scorer) NDCG@5, MRR, Recall@10, Precision@5, Negative-leak |
+| `data/eval/<timestamp>/judged_combined.csv` | Haiku judge | `user_relevance` (1–5) per row, from `judge_results.md` prompt |
+| `docs/eval/prompts/*.md` | Hand-written | Template prompts for query generation, ground-truth generation, judging |
 
-Ground-truth and eval output are separate CSVs with a shared row shape —
-they merge at judge time, not at eval time.
+## Splits
 
-## CSV row shape
+- **Train (60%, 48 queries)** — iterate freely. Change semantic threshold,
+  MIN_SOURCE_COUNT, top-K, whatever. Re-run as often as you want.
+- **Val (20%, 16 queries)** — pick final config once per decision point.
+  If you pick based on val and then re-tune, val has leaked into training.
+- **Test (20%, 16 queries)** — run ONCE at the end of a PR. Any iteration
+  whose trigger is a test-split number is cheating. Period.
 
-Both the generated ground-truth CSV and the CLI-produced eval CSVs share
-one canonical header:
+Stratified by intent so every slice gets train/val/test representation.
+Deterministic seed (2026-04-22) so the split is reproducible.
 
-```
-query,intent,persona,time_context,expected_entity,rank,relevance,
-relation_type,reason,negative,scorer,score,reason_codes,top_feature,
-user_relevance,user_comment
-```
+## Metrics
 
-- `query`…`negative` come from `queries.csv`.
-- `expected_entity`, `rank`, `relevance`, `relation_type`, `reason` live
-  in `ground_truth.csv` (human-authored via LLM prompt).
-- `scorer`, `score`, `reason_codes`, `top_feature` live in the eval
-  output (populated from `discoverTechnologies` debug response).
-- `user_relevance`, `user_comment` are blank in both — the judge fills
-  them in on `combined.csv` → `judged_combined.csv`.
+All computed in `compute_eval_metrics.py`.
 
-Eval-time `rank` is the ranked position returned by the scorer; judge-time
-`rank` (from ground_truth) is the ideal rank for the `expected_entity`. The
-columns intentionally overlap: the join is `query × expected_entity` and the
-judge reconciles the two rank columns in `user_comment` / `user_relevance`.
+- **NDCG@5** — graded DCG using relevance 1-5 from ground_truth.
+  Best when results at the top should have the highest judge-relevance.
+- **MRR** — reciprocal rank of first item with relevance ≥ 3. Captures
+  "got the right thing near the top" for single-answer queries.
+- **Recall@10** — fraction of high-relevance (≥4) expected entities
+  that appeared in top-10. Catches "did we find it at all?"
+- **Precision@5** — fraction of top-5 with relevance ≥ 3. Catches
+  noise in the winning set.
+- **Negative-leak@5** — 1.0 per query where a declared negative entity
+  appeared in top-5. Target: 0%.
+- **Diversity (ILS)** — planned follow-up once `technology_embedding`
+  is queryable from the eval CLI.
 
-## Running the CLI
+## Two-judge agreement (planned)
+
+- Primary judge: Haiku (cost-efficient, consistent).
+- Adversarial judge: Sonnet or a third model, on a 10-query sample.
+- Report Cohen's κ. If κ < 0.5, the rubric in `judge_results.md` is
+  too subjective and must be tightened before numbers mean anything.
+
+Not implemented yet — next iteration.
+
+## Behavioral eval (planned — waiting on dogfood)
+
+`user_event` logs real clicks/dwell. Once ≥1000 sessions accumulate:
+
+1. Session-level split (80/20 train/test).
+2. Score each ranker by "did it put clicked items in top-3 for this
+   session's queries."
+3. No LLM judge needed — user behavior IS the label.
+
+Current `user_event` row count: ~387 (per last probe). Not enough.
+
+## Anti-cheating contract
+
+I (the LLM orchestrator running this PR) commit to:
+
+1. NOT look at `metrics.json` rows where `split == "test"` before the
+   final PR handoff.
+2. NOT modify `data/eval/queries.csv` without a visible fingerprint bump
+   in `docs/eval/TEST_FINGERPRINT.txt`.
+3. Use `compute_eval_metrics.py --hide-test` during iteration; only the
+   final handback summary reveals test numbers.
+4. If a fix lands that changes the algorithm meaningfully, re-run eval
+   on train first, val second, then test last — IN THAT ORDER, and only
+   once per gate.
+
+## Running the eval
 
 ```bash
+# 1. Call alpha GraphQL for each query × scorer, dump raw results
 uv run python pipeline/src/run_eval_queries.py \
     --queries data/eval/queries.csv \
-    --output  data/eval/$(date +%Y%m%d-%H%M)/ \
+    --ground-truth data/eval/ground_truth.csv \
     --gateway-url http://192.168.10.133:30080/graphql \
-    --limit 20 \
-    --scorers active,shadow,baseline-linear
+    --output data/eval/$(date +%Y%m%d-%H%M) \
+    --limit 20
+
+# 2. Compute principled metrics (hide test by default during iteration)
+uv run python pipeline/src/compute_eval_metrics.py \
+    --eval-dir data/eval/<timestamp> \
+    --hide-test
+
+# 3. (Only at end of PR) Reveal test
+uv run python pipeline/src/compute_eval_metrics.py \
+    --eval-dir data/eval/<timestamp>
+
+# 4. Spawn Haiku judge over combined.csv (produces judged_combined.csv)
+# (follow docs/eval/prompts/judge_results.md with combined.csv pasted in)
 ```
-
-Self-throttles at 500 ms between HTTP calls. Per-scorer failure is isolated:
-other scorers continue, errors are recorded in `metadata.json`.
-
-## D1 shadow-null investigation — no-op fix
-
-An earlier plan revision flagged `shadowItems: null` as a live regression
-in Discover and suggested patching `RecommendationServiceImpl` /
-`DiscoverTechnologiesDatafetcher`. Empirical reproduction against alpha
-(see commit log for the full matrix) showed the mechanism works correctly
-across all eight tested combinations of `scorer ∈ {unset, active, shadow}`
-× `includeShadow ∈ {true, false}`:
-
-- `includeShadow: true` → `shadowItems` populated, `shadowMetadata.modelVersion`
-  set to the non-primary scorer (engagement-lgbm-v1 when primary is baseline-linear,
-  and vice versa).
-- `includeShadow: false` → `shadowItems: null`, `shadowMetadata: null`. This is
-  the correct contract — the frontend must request shadow explicitly.
-
-`model_registry_entry` already contains a `status='shadow'` row
-(`engagement-lgbm-v1`, PR #67 training pipeline), so `ScorerFactory.resolveByStatus`
-is not falling back to the empty-model_id LinearScorer path.
-
-Stream D therefore ships only the BDD scenario locking in the contract and
-this note — no recommendation-service or gateway code change.

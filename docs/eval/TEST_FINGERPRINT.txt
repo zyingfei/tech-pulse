@@ -1,0 +1,21 @@
+# SHA-256 of sorted test-split queries. This fingerprint must NEVER change
+# during iteration on train/val. A change means the test set was modified.
+sha256=2d2f7d3f79c5784f7880795dc8c7ce1c3f1d502a22d47cf5080cfc5a6af89678
+test_count=16
+# Queries:
+# - Docker alternative
+# - GraphQL alternative
+# - Kafka creator
+# - Kubernetes creator
+# - Laravel alternative for PHP
+# - SQL database like Postgres
+# - Vue.js who created
+# - configuration management solutions
+# - container registry options
+# - databases for real-time analytics
+# - emerging languages for systems programming
+# - langchain alternatives
+# - modern serverless platforms
+# - service mesh for observability
+# - service mesh instead of Istio
+# - what open source came from Uber

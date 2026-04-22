@@ -1,81 +1,81 @@
-query,intent,persona,time_context,negative
-what's trending in web frameworks,trend,backend,,
-new databases 2026,trend,data,2026,
-rust web frameworks,trend,backend,,
-emerging languages for systems programming,trend,systems,,
-latest javascript runtimes,trend,frontend,,
-trending ml inference frameworks,trend,ml-infra,,
-kubernetes alternatives gaining traction,trend,devops,,
-new observability tools,trend,devops,,
-hot python web frameworks right now,trend,backend,current,
-emerging cloud cost optimization tools,trend,devops,current,
-databases for real-time analytics,trend,data,,
-container runtimes beyond docker,trend,devops,,
-modern serverless platforms,trend,backend,2026,
-trending api gateway solutions,trend,backend,,
-new testing frameworks 2026,trend,backend,2026,
-frontend meta-frameworks,trend,frontend,current,
-langchain alternatives,trend,ml-infra,,
-trending security scanning tools,trend,security,,
-fast build systems,trend,backend,,
-low-code platforms 2026,trend,founder,2026,
-PostgreSQL alternative,alternative,data,,PostgreSQL
-MongoDB alternatives for document storage,alternative,data,,MongoDB
-React alternative for building UIs,alternative,frontend,,React
-Docker alternative,alternative,devops,,Docker
-Kubernetes alternative,alternative,devops,,Kubernetes
-Airflow alternative for workflow orchestration,alternative,data,,Airflow
-AWS alternative,alternative,devops,,Amazon Web Services
-GraphQL alternative,alternative,backend,,GraphQL
-VSCode alternative,alternative,backend,,Visual Studio Code
-Redis alternative for caching,alternative,devops,,Redis
-TensorFlow alternative for ML,alternative,ml-infra,,TensorFlow
-Angular alternative,alternative,frontend,,Angular
-Webpack alternative,alternative,frontend,,webpack
-Kafka alternative for streaming,alternative,data,,Kafka
-Java alternative that runs on JVM,alternative,backend,,Java
-Django alternative in Python,alternative,backend,,Django
-SQL database like Postgres,alternative,data,,PostgreSQL
-cache layer instead of Redis,alternative,devops,,Redis
-Laravel alternative for PHP,alternative,backend,,Laravel
-message queue like RabbitMQ,alternative,devops,,RabbitMQ
-service mesh instead of Istio,cloud-infra,devops,,Istio
-vector database for semantic search inside Postgres,cloud-infra,ml-infra,,
-observability stack for microservices,cloud-infra,devops,,
-Kubernetes networking solutions,cloud-infra,devops,,
-tracing and monitoring setup,cloud-infra,devops,,
-api gateway for microservices,cloud-infra,backend,,
-container registry options,cloud-infra,devops,,
-load balancing solutions,cloud-infra,devops,,
-infrastructure as code tools,cloud-infra,devops,,
-database replication and backup strategies,cloud-infra,data,,
-metrics and alerting system,cloud-infra,devops,,
-secrets management in Kubernetes,cloud-infra,security,,
-service mesh for observability,cloud-infra,devops,,
-multi-cloud strategy tools,cloud-infra,devops,current,
-configuration management solutions,cloud-infra,devops,,
-canary deployment tools,cloud-infra,devops,,
-distributed tracing solutions,cloud-infra,devops,,
-api versioning strategies,cloud-infra,backend,,
-cloud cost management,cloud-infra,founder,,
-backup and disaster recovery solutions,cloud-infra,devops,,
-what open source came from Uber,company-lineage,devops,,
-Kafka creator,company-lineage,data,,
-Docker who created it,company-lineage,devops,,
-projects from Meta engineering,company-lineage,backend,,
-what did Netflix release open source,company-lineage,devops,,
-Google open source projects,company-lineage,,,
-Apache projects from Databricks,company-lineage,data,,
-React who built it,company-lineage,frontend,,
-Kubernetes creator,company-lineage,devops,,
-Redis maintainers,company-lineage,data,,
-Elasticsearch who made it,company-lineage,devops,,
-open source from Amazon,company-lineage,devops,,
-TypeScript where did it come from,company-lineage,backend,,
-Prometheus created by,company-lineage,devops,,
-Hadoop origin,company-lineage,data,,
-Node.js creator,company-lineage,backend,,
-Vue.js who created,company-lineage,frontend,,
-tools built by Airbnb,company-lineage,devops,,
-Java who invented,company-lineage,backend,,
-what company maintains Go,company-lineage,systems,,
+query,intent,persona,time_context,negative,split
+AWS alternative,alternative,devops,,Amazon Web Services,train
+Airflow alternative for workflow orchestration,alternative,data,,Airflow,train
+Angular alternative,alternative,frontend,,Angular,val
+Apache projects from Databricks,company-lineage,data,,,val
+Django alternative in Python,alternative,backend,,Django,train
+Docker alternative,alternative,devops,,Docker,test
+Docker who created it,company-lineage,devops,,,train
+Elasticsearch who made it,company-lineage,devops,,,val
+Google open source projects,company-lineage,,,,val
+GraphQL alternative,alternative,backend,,GraphQL,test
+Hadoop origin,company-lineage,data,,,val
+Java alternative that runs on JVM,alternative,backend,,Java,val
+Java who invented,company-lineage,backend,,,train
+Kafka alternative for streaming,alternative,data,,Kafka,train
+Kafka creator,company-lineage,data,,,test
+Kubernetes alternative,alternative,devops,,Kubernetes,train
+Kubernetes creator,company-lineage,devops,,,test
+Kubernetes networking solutions,cloud-infra,devops,,,train
+Laravel alternative for PHP,alternative,backend,,Laravel,test
+MongoDB alternatives for document storage,alternative,data,,MongoDB,train
+Node.js creator,company-lineage,backend,,,train
+PostgreSQL alternative,alternative,data,,PostgreSQL,train
+Prometheus created by,company-lineage,devops,,,train
+React alternative for building UIs,alternative,frontend,,React,train
+React who built it,company-lineage,frontend,,,train
+Redis alternative for caching,alternative,devops,,Redis,val
+Redis maintainers,company-lineage,data,,,train
+SQL database like Postgres,alternative,data,,PostgreSQL,test
+TensorFlow alternative for ML,alternative,ml-infra,,TensorFlow,val
+TypeScript where did it come from,company-lineage,backend,,,train
+VSCode alternative,alternative,backend,,Visual Studio Code,train
+Vue.js who created,company-lineage,frontend,,,test
+Webpack alternative,alternative,frontend,,webpack,train
+api gateway for microservices,cloud-infra,backend,,,train
+api versioning strategies,cloud-infra,backend,,,train
+backup and disaster recovery solutions,cloud-infra,devops,,,train
+cache layer instead of Redis,alternative,devops,,Redis,train
+canary deployment tools,cloud-infra,devops,,,train
+cloud cost management,cloud-infra,founder,,,train
+configuration management solutions,cloud-infra,devops,,,test
+container registry options,cloud-infra,devops,,,test
+container runtimes beyond docker,trend,devops,,,val
+database replication and backup strategies,cloud-infra,data,,,val
+databases for real-time analytics,trend,data,,,test
+distributed tracing solutions,cloud-infra,devops,,,val
+emerging cloud cost optimization tools,trend,devops,current,,train
+emerging languages for systems programming,trend,systems,,,test
+fast build systems,trend,backend,,,train
+frontend meta-frameworks,trend,frontend,current,,val
+hot python web frameworks right now,trend,backend,current,,val
+infrastructure as code tools,cloud-infra,devops,,,train
+kubernetes alternatives gaining traction,trend,devops,,,train
+langchain alternatives,trend,ml-infra,,,test
+latest javascript runtimes,trend,frontend,,,train
+load balancing solutions,cloud-infra,devops,,,val
+low-code platforms 2026,trend,founder,2026,,train
+message queue like RabbitMQ,alternative,devops,,RabbitMQ,train
+metrics and alerting system,cloud-infra,devops,,,train
+modern serverless platforms,trend,backend,2026,,test
+multi-cloud strategy tools,cloud-infra,devops,current,,train
+new databases 2026,trend,data,2026,,train
+new observability tools,trend,devops,,,train
+new testing frameworks 2026,trend,backend,2026,,val
+observability stack for microservices,cloud-infra,devops,,,train
+open source from Amazon,company-lineage,devops,,,train
+projects from Meta engineering,company-lineage,backend,,,train
+rust web frameworks,trend,backend,,,train
+secrets management in Kubernetes,cloud-infra,security,,,val
+service mesh for observability,cloud-infra,devops,,,test
+service mesh instead of Istio,cloud-infra,devops,,Istio,test
+tools built by Airbnb,company-lineage,devops,,,train
+tracing and monitoring setup,cloud-infra,devops,,,train
+trending api gateway solutions,trend,backend,,,train
+trending ml inference frameworks,trend,ml-infra,,,train
+trending security scanning tools,trend,security,,,train
+vector database for semantic search inside Postgres,cloud-infra,ml-infra,,,train
+what company maintains Go,company-lineage,systems,,,train
+what did Netflix release open source,company-lineage,devops,,,train
+what open source came from Uber,company-lineage,devops,,,test
+what's trending in web frameworks,trend,backend,,,train
