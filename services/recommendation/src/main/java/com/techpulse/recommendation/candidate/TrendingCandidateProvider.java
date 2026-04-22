@@ -21,12 +21,12 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>{@code trending_now} — requires {@code breakout_score > 0} and non-zero composite trend
  *       signal. <b>Never</b> falls back to quality ordering; if fewer than {@code limit} entities
- *       qualify the provider returns fewer items and surfaces a structured {@link #lastShortfall()
- *       shortfall} that the caller can attach to response metadata.
+ *       qualify the provider returns fewer items and surfaces a structured shortfall (see {@link
+ *       Outcome#shortfall()}) that the caller attaches to response metadata.
  *   <li>{@code discover} — requires {@code momentum_score > 0} and non-zero composite trend signal.
  *       May fall back to {@code quality_score DESC} when eligible candidates are short of the
- *       requested limit; fallback entity IDs are reported via {@link #lastQualityFallbackIds()} so
- *       the caller can mark them with a {@code reason_code='quality_fallback'} in the ranked
+ *       requested limit; fallback entity IDs are reported via {@link Outcome#qualityFallbackIds()}
+ *       so the caller can mark them with a {@code reason_code='quality_fallback'} in the ranked
  *       protobuf response.
  *   <li>Other surfaces — same gate (sum(breakout,growth,momentum) &gt; 0), no additional
  *       per-surface requirement and no quality fallback.
