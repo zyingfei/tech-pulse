@@ -37,6 +37,10 @@ import polars as pl
 import psycopg2
 from psycopg2.extras import execute_values
 
+sys.path.insert(0, str(Path(__file__).parent))
+
+from _trend_window import DEFAULT_ANCHOR_METRIC_TYPES, find_effective_data_max
+
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_DB_URL = os.getenv("DATABASE_URL", "postgresql://techpulse:techpulse@localhost:5432/techpulse")
 FEATURES_DIR = ROOT_DIR / "data" / "features"
@@ -51,26 +55,44 @@ def load_trend_metrics(conn, window_days: int) -> pl.DataFrame:
     """Load trend_metric rows within the lookback window.
 
     Anchors the window at the latest data timestamp rather than NOW() so that
-    historical pipeline runs produce meaningful scores.
+    historical pipeline runs produce meaningful scores. Uses the shared
+    ``find_effective_data_max`` helper to reject isolated future-dated
+    outliers (see ``_trend_window`` module docstring for rationale).
     """
-    with conn.cursor() as cur:
-        cur.execute("SELECT MAX(timestamp) FROM trend_metric")
-        row = cur.fetchone()
-    anchor = row[0] if (row and row[0]) else datetime.now(timezone.utc)
+    # Use the same window the caller cares about as the "preceding density"
+    # threshold — an anchor is only trustworthy if the window right behind it
+    # contains real signal. Anchor scan is filtered to hn_mentions (the
+    # shared default in _trend_window.DEFAULT_ANCHOR_METRIC_TYPES); snapshot
+    # or derived sources live in other tables and must not influence the
+    # anchor choice.
+    effective = find_effective_data_max(
+        conn, window_days, min_preceding_rows=100
+    )
+    if effective is None:
+        # Empty-table fallback: fresh pipeline before any trend data lands.
+        anchor = datetime.now(timezone.utc)
+        print("[trend] trend_metric empty or too sparse — anchoring to now()")
+    else:
+        anchor = effective
     if anchor.tzinfo is None:
         anchor = anchor.replace(tzinfo=timezone.utc)
     cutoff = anchor - timedelta(days=window_days)
     print(f"[trend] data anchor={anchor.date()}, window cutoff={cutoff.date()}")
 
     with conn.cursor() as cur:
+        # Explicit metric_type allowlist. Snapshot sources (gh_hourly_activity
+        # in entity_snapshot_signal) and derived sources (depends_on in
+        # tech_adjacency) must not contribute to trend features. Keep this in
+        # sync with _trend_window.DEFAULT_ANCHOR_METRIC_TYPES.
         cur.execute(
             """
             SELECT tech_id, metric_type, value, timestamp
             FROM trend_metric
             WHERE timestamp >= %s
+              AND metric_type = ANY(%s::text[])
             ORDER BY tech_id, metric_type, timestamp
             """,
-            (cutoff,),
+            (cutoff, list(DEFAULT_ANCHOR_METRIC_TYPES)),
         )
         rows = cur.fetchall()
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { SearchTechnologiesQuery } from './generated/graphql';
 import { DiscoverCard } from './components/DiscoverCard';
+import { FreshnessChip } from './components/FreshnessChip';
 import { RelatedTechList } from './components/RelatedTechList';
 import { ResultList } from './components/ResultList';
 import { Sparkline } from './components/Sparkline';
@@ -532,6 +533,9 @@ export function App() {
                 Debug
               </label>
             )}
+            <div style={{ marginLeft: mode === 'discover' ? '8px' : 'auto', display: 'flex', alignItems: 'center' }}>
+              <FreshnessChip />
+            </div>
           </div>
 
           {mode === 'search' && (

@@ -11,8 +11,11 @@ import sys
 import gzip
 import io
 import json
+from datetime import timezone
 import polars as pl
 from pathlib import Path
+
+from _coverage import write_coverage
 from utils import download_with_cache
 
 CONFIG = {
@@ -69,6 +72,32 @@ def main() -> int:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     df.write_parquet(output_path)
     print(f"✅  Written: {output_path}")
+
+    # Additive: per-source coverage JSON.  Failures here must not break the
+    # ingest — the coverage gate will catch missing/empty coverage separately.
+    try:
+        min_ts = None
+        max_ts = None
+        if len(df) > 0 and "timestamp" in df.columns:
+            ts_min = df["timestamp"].min()
+            ts_max = df["timestamp"].max()
+            # Polars returns naive or aware datetimes depending on the schema;
+            # normalise to UTC-aware for the JSON encoder.
+            if ts_min is not None and ts_min.tzinfo is None:
+                ts_min = ts_min.replace(tzinfo=timezone.utc)
+            if ts_max is not None and ts_max.tzinfo is None:
+                ts_max = ts_max.replace(tzinfo=timezone.utc)
+            min_ts, max_ts = ts_min, ts_max
+        write_coverage(
+            source="gh_archive",
+            run_id=os.getenv("PIPELINE_RUN_ID"),
+            rows_ingested=len(df),
+            entities_covered=None,  # computed downstream in compute_mention_signals
+            observed_at_min=min_ts,
+            observed_at_max=max_ts,
+        )
+    except Exception as e:
+        print(f"[gh_archive] WARNING: coverage write failed: {e}", file=sys.stderr)
 
     return 0
 

@@ -1,0 +1,6 @@
+query DataFreshness {
+  dataFreshness {
+    lastPipelineRun
+    trendDataThrough
+  }
+}

@@ -243,3 +243,86 @@ class TestCacheMirror:
         assert pp._parquet_is_current("data/sample.parquet", max_age_hours=24)
         assert src.exists()
         assert src.read_bytes() == b"payload"
+
+
+class TestPartitionedDirectoryCache:
+    """HN slice-and-flush writes a directory of part-*.parquet. The cache
+    helpers must treat a directory as first-class — copy/restore via
+    copytree, check freshness against part mtimes, count rows via glob."""
+
+    def _write_parts(self, dir_path, part_payloads):
+        dir_path.mkdir(parents=True, exist_ok=True)
+        for i, payload in enumerate(part_payloads):
+            (dir_path / f"part-{i:04d}.parquet").write_bytes(payload)
+
+    def test_mirror_directory_to_cache(self, clean_env, monkeypatch, tmp_path):
+        workspace = tmp_path / "workspace"
+        cache = tmp_path / "cache"
+        (workspace / "data").mkdir(parents=True)
+        monkeypatch.setattr(pp, "ROOT_DIR", workspace)
+        monkeypatch.setenv("TECHPULSE_CACHE_ROOT", str(cache))
+
+        src_dir = workspace / "data" / "discussion_signals.parquet"
+        self._write_parts(src_dir, [b"chunk-0", b"chunk-1"])
+
+        dest = pp._mirror_to_cache("data/discussion_signals.parquet")
+        assert dest is not None
+        assert dest.is_dir()
+        assert (dest / "part-0000.parquet").read_bytes() == b"chunk-0"
+        assert (dest / "part-0001.parquet").read_bytes() == b"chunk-1"
+
+    def test_parquet_is_current_directory_round_trip(
+        self, clean_env, monkeypatch, tmp_path
+    ):
+        workspace = tmp_path / "workspace"
+        cache = tmp_path / "cache"
+        (workspace / "data").mkdir(parents=True)
+        monkeypatch.setattr(pp, "ROOT_DIR", workspace)
+        monkeypatch.setenv("TECHPULSE_CACHE_ROOT", str(cache))
+
+        src_dir = workspace / "data" / "discussion_signals.parquet"
+        self._write_parts(src_dir, [b"a", b"b", b"c"])
+        pp._mirror_to_cache("data/discussion_signals.parquet")
+
+        # Simulate runner cleanup — remove workspace copy entirely.
+        import shutil
+        shutil.rmtree(src_dir)
+        assert not src_dir.exists()
+
+        # _parquet_is_current should copytree the cached directory back.
+        assert pp._parquet_is_current(
+            "data/discussion_signals.parquet", max_age_hours=24
+        )
+        assert src_dir.is_dir()
+        assert {p.name for p in src_dir.glob("part-*.parquet")} == {
+            "part-0000.parquet",
+            "part-0001.parquet",
+            "part-0002.parquet",
+        }
+
+    def test_empty_directory_not_current(self, clean_env, monkeypatch, tmp_path):
+        workspace = tmp_path / "workspace"
+        monkeypatch.setattr(pp, "ROOT_DIR", workspace)
+        monkeypatch.delenv("TECHPULSE_CACHE_ROOT", raising=False)
+
+        empty = workspace / "data" / "discussion_signals.parquet"
+        empty.mkdir(parents=True)
+        assert (
+            pp._parquet_is_current(
+                "data/discussion_signals.parquet", max_age_hours=24
+            )
+            is False
+        )
+
+    def test_count_parquet_rows_directory(self, monkeypatch, tmp_path):
+        import polars as pl
+
+        monkeypatch.setattr(pp, "ROOT_DIR", tmp_path)
+        out = tmp_path / "data" / "discussion_signals.parquet"
+        out.mkdir(parents=True)
+        pl.DataFrame({"x": [1, 2]}).write_parquet(out / "part-0000.parquet")
+        pl.DataFrame({"x": [3, 4, 5]}).write_parquet(out / "part-0001.parquet")
+
+        rows, size = pp._count_parquet_rows("data/discussion_signals.parquet")
+        assert rows == 5
+        assert size > 0

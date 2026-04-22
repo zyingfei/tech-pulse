@@ -1,16 +1,22 @@
 #!/usr/bin/env python3
-"""Compute per-tech weekly mention signals from HN and GH Archive data.
+"""Compute per-tech mention signals from HN and GH Archive data.
 
 Reads:
   - data/discussion_signals.parquet  (HN posts: id, title, score, timestamp, date)
   - data/gh_archive_events.parquet   (GH events: repo_name, type, timestamp)
   - data/entity_snapshot.parquet     (resolved entities: entity_id, display_name, aliases)
 
-Writes to Postgres trend_metric table:
-  (tech_id, metric_type, value, timestamp)
-  metric_type: 'hn_mentions' | 'gh_events'
+Writes two routed outputs (see docs/architecture/signal_sources.md):
+  - trend_metric             (tech_id, metric_type='hn_mentions', value, timestamp)
+                             HN is a dense time-series with many weekly buckets.
+  - entity_snapshot_signal   (tech_id, source='gh_archive',
+                              signal_type='gh_hourly_activity', value, observed_at)
+                             GH Archive ingest fetches a SINGLE HOUR of events;
+                             it is a point-in-time snapshot, not a trend.
+                             Mixing it into trend_metric previously corrupted
+                             the label-window anchor (see V15 migration note).
 
-This is idempotent — uses ON CONFLICT DO UPDATE.
+Both paths are idempotent — uses ON CONFLICT DO UPDATE.
 
 Matching strategy — 100% Polars/Rust, zero Python iteration over titles:
   1. Single-word entities  → tokenize → hash join (O(words))
@@ -21,11 +27,15 @@ Matching strategy — 100% Polars/Rust, zero Python iteration over titles:
 import os
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import polars as pl
 import psycopg2
 from psycopg2.extras import execute_values
+
+from _coverage import write_coverage
+from _io_utils import EmptyParquetError, load_parquet_any
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / "data"
@@ -250,7 +260,13 @@ def compute_hn_signals(
         print("[signals] discussion_signals.parquet not found — skipping HN signals")
         return _empty
 
-    df = pl.read_parquet(discussion_path)
+    try:
+        df = load_parquet_any(discussion_path)
+    except EmptyParquetError as e:
+        # Ingest dir exists but holds no part-*.parquet — e.g. a prior run
+        # flushed zero rows, or PIPELINE_SKIP_HN=1 left the dir untouched.
+        print(f"[signals] HN discussion parquet is empty — skipping: {e}")
+        return _empty
     if "title" not in df.columns or "timestamp" not in df.columns:
         print("[signals] unexpected schema in discussion_signals.parquet — skipping")
         return _empty
@@ -288,47 +304,51 @@ def compute_gh_signals(
     return result
 
 
-def upsert_trend_metrics(
-    conn,
-    hn_result: pl.DataFrame,
-    gh_result: pl.DataFrame,
-) -> int:
-    """Combine HN and GH DataFrames and upsert in one batch.
+def _live_tech_ids(conn) -> set[str]:
+    """Read the live id set from the technology table.
 
-    DataFrames flow directly here — no Python dict intermediary.
-    The only Python iteration is .rows() at the psycopg2 boundary.
+    Both trend_metric.tech_id and entity_snapshot_signal.tech_id have FKs to
+    technology; load_postgres dedups entity_snapshot by LOWER(name) and drops
+    some ids, so we filter before upsert to avoid FK violations.
     """
-    combined = pl.concat([
-        hn_result.with_columns(pl.lit("hn_mentions").alias("metric_type")),
-        gh_result.with_columns(pl.lit("gh_events").alias("metric_type")),
-    ]).select(["entity_id", "metric_type", "count", "week"])
-
-    if len(combined) == 0:
-        print("[signals] no trend metric rows to upsert")
-        return 0
-
-    # Filter to tech_ids that actually exist in the technology table.
-    # load_postgres dedups entity_snapshot by LOWER(name) and drops some ids;
-    # trend_metric.tech_id has a FK so we'd fail on those.
     with conn.cursor() as cur:
         cur.execute("SELECT id FROM technology")
-        live_ids = {row[0] for row in cur.fetchall()}
+        return {row[0] for row in cur.fetchall()}
 
-    before = len(combined)
-    combined = combined.filter(pl.col("entity_id").is_in(live_ids))
-    dropped = before - len(combined)
+
+def upsert_trend_metrics(conn, hn_result: pl.DataFrame) -> int:
+    """Upsert HN weekly mention counts into trend_metric.
+
+    Only HN is a real weekly time-series. GH Archive — which today fetches a
+    single hour — is a point-in-time snapshot and is routed to
+    entity_snapshot_signal via upsert_snapshot_signals(). See
+    docs/architecture/signal_sources.md.
+    """
+    hn_rows = hn_result.with_columns(
+        pl.lit("hn_mentions").alias("metric_type")
+    ).select(["entity_id", "metric_type", "count", "week"])
+
+    if len(hn_rows) == 0:
+        print("[signals] no HN trend_metric rows to upsert")
+        return 0
+
+    live_ids = _live_tech_ids(conn)
+
+    before = len(hn_rows)
+    hn_rows = hn_rows.filter(pl.col("entity_id").is_in(live_ids))
+    dropped = before - len(hn_rows)
     if dropped:
         print(
-            f"[signals] dropped {dropped} rows referencing "
+            f"[signals] dropped {dropped} HN rows referencing "
             f"tech_ids not in technology (deduped by load_postgres)"
         )
 
-    if len(combined) == 0:
-        print("[signals] all rows filtered out — no trend metric to upsert")
+    if len(hn_rows) == 0:
+        print("[signals] all HN rows filtered out — no trend_metric to upsert")
         return 0
 
     # Single conversion at the DB boundary — unavoidable for psycopg2
-    rows = combined.rows()
+    rows = hn_rows.rows()
 
     with conn.cursor() as cur:
         execute_values(
@@ -344,6 +364,104 @@ def upsert_trend_metrics(
     conn.commit()
     print(f"[signals] upserted {len(rows)} rows into trend_metric")
     return len(rows)
+
+
+def upsert_snapshot_signals(
+    conn,
+    gh_result: pl.DataFrame,
+    observed_at: datetime,
+    source_run_id: str | None,
+) -> int:
+    """Upsert GH Archive hourly activity counts into entity_snapshot_signal.
+
+    GH Archive's current ingest URL references a single hour (e.g.
+    2025-04-17-12.json.gz). That is a snapshot — not a weekly trend — so it
+    is stored separately from trend_metric. observed_at reflects the hour the
+    source records; available_at falls through to the DB DEFAULT now() to
+    stamp when we could have known about it.
+
+    source_run_id is the pipeline run identifier (from PIPELINE_RUN_ID env)
+    so downstream analysis can scope or de-duplicate by run.
+    """
+    if len(gh_result) == 0:
+        print("[signals] no GH snapshot rows to upsert")
+        return 0
+
+    gh_rows = gh_result.with_columns([
+        pl.lit("gh_archive").alias("source"),
+        pl.lit("gh_hourly_activity").alias("signal_type"),
+        pl.lit(observed_at).alias("observed_at"),
+        pl.lit(source_run_id).alias("source_run_id"),
+    ]).select([
+        "entity_id",
+        "source",
+        "signal_type",
+        "count",
+        "observed_at",
+        "source_run_id",
+    ])
+
+    live_ids = _live_tech_ids(conn)
+
+    before = len(gh_rows)
+    gh_rows = gh_rows.filter(pl.col("entity_id").is_in(live_ids))
+    dropped = before - len(gh_rows)
+    if dropped:
+        print(
+            f"[signals] dropped {dropped} GH snapshot rows referencing "
+            f"tech_ids not in technology (deduped by load_postgres)"
+        )
+
+    if len(gh_rows) == 0:
+        print("[signals] all GH rows filtered out — no snapshot to upsert")
+        return 0
+
+    # Single conversion at the DB boundary — unavoidable for psycopg2
+    rows = gh_rows.rows()
+
+    with conn.cursor() as cur:
+        execute_values(
+            cur,
+            """
+            INSERT INTO entity_snapshot_signal
+                (tech_id, source, signal_type, value, observed_at, source_run_id)
+            VALUES %s
+            ON CONFLICT (tech_id, source, signal_type, observed_at)
+            DO UPDATE SET value = EXCLUDED.value
+            """,
+            rows,
+        )
+    conn.commit()
+    print(f"[signals] upserted {len(rows)} rows into entity_snapshot_signal")
+    return len(rows)
+
+
+_GH_ARCHIVE_URL_RE = re.compile(r"(\d{4}-\d{2}-\d{2})-(\d{2})\.json\.gz")
+
+
+def _parse_gh_archive_observed_at(url: str | None) -> datetime:
+    """Parse the hour encoded in a GH Archive URL, e.g.
+    `https://data.gharchive.org/2025-04-17-12.json.gz` → 2025-04-17 12:00 UTC.
+
+    Falls back to datetime.now(timezone.utc) (with a warning) when the URL is
+    missing or doesn't match the expected filename pattern.
+    """
+    if url:
+        m = _GH_ARCHIVE_URL_RE.search(url)
+        if m:
+            date_part, hour_part = m.group(1), m.group(2)
+            try:
+                return datetime.strptime(
+                    f"{date_part} {hour_part}", "%Y-%m-%d %H"
+                ).replace(tzinfo=timezone.utc)
+            except ValueError:
+                pass
+    print(
+        f"[signals] WARNING: GH_ARCHIVE_URL {url!r} did not match "
+        "'YYYY-MM-DD-HH.json.gz'; falling back to now() for observed_at",
+        file=sys.stderr,
+    )
+    return datetime.now(timezone.utc)
 
 
 def main() -> int:
@@ -363,20 +481,90 @@ def main() -> int:
     hn_result = compute_hn_signals(discussion_path, ci_word_df, cs_word_df, phrase_pat, phrase_eid_df)
     gh_result = compute_gh_signals(gh_archive_path, ci_word_df, cs_word_df, phrase_pat, phrase_eid_df)
 
+    observed_at = _parse_gh_archive_observed_at(os.getenv("GH_ARCHIVE_URL"))
+    source_run_id = os.getenv("PIPELINE_RUN_ID") or None
+
+    hn_total = 0
+    gh_total = 0
     if len(hn_result) == 0 and len(gh_result) == 0:
+        # Fall through so we still emit zero-row coverage records — the
+        # CoverageGate needs to see them to detect silent regressions.
         print("[signals] no signals computed — trend_metric will remain empty")
-        return 0
+    else:
+        try:
+            conn = psycopg2.connect(db_url)
+            hn_total = upsert_trend_metrics(conn, hn_result)
+            gh_total = upsert_snapshot_signals(conn, gh_result, observed_at, source_run_id)
+            conn.close()
+            print(
+                f"[signals] done. {hn_total} trend_metric rows + "
+                f"{gh_total} entity_snapshot_signal rows written."
+            )
+        except Exception as e:
+            print(f"[signals] ERROR: {e}", file=sys.stderr)
+            return 1
+
+    # Additive: per-source coverage JSON — distinct from the raw-ingest
+    # `hn` / `gh_archive` names so the summary disambiguates ingest-stage
+    # coverage from mention-stage coverage.  Wrapped in try/except because
+    # coverage is observability, not part of the signals contract.
+    run_id = os.getenv("PIPELINE_RUN_ID")
+    try:
+        if len(hn_result) > 0:
+            hn_entities = hn_result.select("entity_id").unique().height
+            hn_week_min = hn_result["week"].min()
+            hn_week_max = hn_result["week"].max()
+            hn_min_dt = _to_utc(hn_week_min)
+            hn_max_dt = _to_utc(hn_week_max)
+        else:
+            hn_entities = 0
+            hn_min_dt = None
+            hn_max_dt = None
+        write_coverage(
+            source="hn_mentions",
+            run_id=run_id,
+            rows_ingested=hn_total,
+            entities_covered=hn_entities,
+            observed_at_min=hn_min_dt,
+            observed_at_max=hn_max_dt,
+        )
+    except Exception as e:
+        print(f"[signals] WARNING: hn_mentions coverage write failed: {e}", file=sys.stderr)
 
     try:
-        conn = psycopg2.connect(db_url)
-        total = upsert_trend_metrics(conn, hn_result, gh_result)
-        conn.close()
-        print(f"[signals] done. {total} trend_metric rows written.")
+        if len(gh_result) > 0:
+            gh_entities = gh_result.select("entity_id").unique().height
+        else:
+            gh_entities = 0
+        write_coverage(
+            source="gh_hourly_activity",
+            run_id=run_id,
+            rows_ingested=gh_total,
+            entities_covered=gh_entities,
+            observed_at_min=observed_at,
+            observed_at_max=observed_at,
+        )
     except Exception as e:
-        print(f"[signals] ERROR: {e}", file=sys.stderr)
-        return 1
+        print(
+            f"[signals] WARNING: gh_hourly_activity coverage write failed: {e}",
+            file=sys.stderr,
+        )
 
     return 0
+
+
+def _to_utc(value):
+    """Normalise a polars week value (Date / Datetime naive or aware) to
+    UTC-aware datetime.  Returns None if value is None.
+    """
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+    # date (no tzinfo) — week buckets land as date when truncated at '1w'.
+    return datetime(value.year, value.month, value.day, tzinfo=timezone.utc)
 
 
 if __name__ == "__main__":

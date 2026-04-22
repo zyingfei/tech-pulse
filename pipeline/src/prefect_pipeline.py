@@ -94,7 +94,15 @@ DEFAULT_HF_HOME = Path.home() / ".cache" / "huggingface"
 # ---------------------------------------------------------------------------
 
 
-KNOWN_STAGES: tuple[str, ...] = ("ingest", "resolve", "load", "features", "index", "train")
+KNOWN_STAGES: tuple[str, ...] = (
+    "ingest",
+    "resolve",
+    "load",
+    "features",
+    "index",
+    "train",
+    "verify",
+)
 
 
 @dataclass(frozen=True)
@@ -254,40 +262,91 @@ def _cached_parquet_path(relative_path: str) -> Optional[Path]:
     )
 
 
+def _parquet_path_meta(p: Path) -> tuple[bool, int, float]:
+    """Return (exists_and_nonempty, total_size_bytes, newest_mtime) for a parquet output.
+
+    Handles both layouts:
+      - Single file: ``foo.parquet`` → stat directly.
+      - Partitioned directory: ``foo.parquet/part-*.parquet`` → sum sizes,
+        max of the part mtimes. The directory's own mtime can lag behind
+        its children's, so we read from the parts.
+
+    Empty directories (no matching parts) count as not-populated.
+    """
+    if not p.exists():
+        return (False, 0, 0.0)
+    if p.is_file():
+        st = p.stat()
+        return (st.st_size > 0, st.st_size, st.st_mtime)
+    parts = list(p.glob("part-*.parquet"))
+    if not parts:
+        return (False, 0, 0.0)
+    stats = [pp.stat() for pp in parts]
+    total_bytes = sum(s.st_size for s in stats)
+    newest_mtime = max(s.st_mtime for s in stats)
+    return (total_bytes > 0, total_bytes, newest_mtime)
+
+
 def _parquet_is_current(relative_path: str, max_age_hours: float) -> bool:
     """Return True if the parquet exists (in workspace or cache), is non-empty, and fresh.
 
-    If found in the persistent cache but missing from the workspace, copies it
-    into the workspace so downstream steps can use it.
+    If found in the persistent cache but missing from the workspace, restores it
+    into the workspace so downstream steps can use it. Works for both single-file
+    and partitioned-directory layouts (HN slice-and-flush uses a directory).
     """
+    import shutil
+
     p = ROOT_DIR / relative_path
     cached = _cached_parquet_path(relative_path)
-    if cached is not None and cached.exists() and cached.stat().st_size > 0:
-        if not p.exists() or p.stat().st_size == 0:
+    if cached is not None:
+        cached_ok, _, _ = _parquet_path_meta(cached)
+        workspace_ok, _, _ = _parquet_path_meta(p)
+        if cached_ok and not workspace_ok:
             p.parent.mkdir(parents=True, exist_ok=True)
-            import shutil
-            shutil.copy2(cached, p)
-    if not p.exists() or p.stat().st_size == 0:
+            if cached.is_file():
+                shutil.copy2(cached, p)
+            else:
+                # Directory restore: clear any stale workspace remnant first,
+                # then copytree so the part-*.parquet layout is preserved.
+                if p.exists():
+                    if p.is_file():
+                        p.unlink()
+                    else:
+                        shutil.rmtree(p)
+                shutil.copytree(cached, p)
+    ok, _, newest_mtime = _parquet_path_meta(p)
+    if not ok:
         return False
-    return (time.time() - p.stat().st_mtime) / 3600 < max_age_hours
+    return (time.time() - newest_mtime) / 3600 < max_age_hours
 
 
 def _mirror_to_cache(relative_path: str) -> Optional[Path]:
-    """Copy a freshly-produced parquet into the durable cache.
+    """Copy a freshly-produced parquet (or partitioned dir) into the durable cache.
 
     Called after a successful step so the next run (including on a cleaned
-    self-hosted runner workspace) can restore the file via `_parquet_is_current`.
+    self-hosted runner workspace) can restore the file via ``_parquet_is_current``.
     Returns the cache path written, or None if caching is disabled / source is missing.
     """
+    import shutil
+
     src = ROOT_DIR / relative_path
-    if not src.exists() or src.stat().st_size == 0:
+    ok, _, _ = _parquet_path_meta(src)
+    if not ok:
         return None
     cached = _cached_parquet_path(relative_path)
     if cached is None:
         return None
     cached.parent.mkdir(parents=True, exist_ok=True)
-    import shutil
-    shutil.copy2(src, cached)
+    if src.is_file():
+        shutil.copy2(src, cached)
+    else:
+        # Replace any prior cache entry to avoid mixing stale + fresh parts.
+        if cached.exists():
+            if cached.is_file():
+                cached.unlink()
+            else:
+                shutil.rmtree(cached)
+        shutil.copytree(src, cached)
     return cached
 
 
@@ -305,6 +364,20 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
     force = os.getenv("PIPELINE_FORCE", "0") == "1"
     max_age = float(os.getenv("PIPELINE_MAX_PARQUET_AGE_HOURS", "24"))
     active_stages = _resolve_active_stages()
+
+    # Prelude: wipe data/coverage/ so orphaned per-source files from a prior
+    # run (after a source was renamed or removed) don't leak into this run's
+    # summary.  Individual ingest steps recreate the directory as they write.
+    # Only run the reset when 'ingest' is in scope — a pure load/features run
+    # should preserve the coverage from the last ingest.
+    if "ingest" in active_stages:
+        try:
+            sys.path.insert(0, str(ROOT_DIR / "pipeline" / "src"))
+            from _coverage import reset_coverage
+            reset_coverage()
+        except Exception as e:  # noqa: BLE001
+            # Coverage reset must never block the plan build.
+            print(f"[pipeline] WARNING: reset_coverage failed: {e}", file=sys.stderr)
 
     steps: list[PipelineStep] = []
     skip_messages: list[str] = []
@@ -590,6 +663,23 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
             )
         )
 
+    # ---- Stage 7: Verify — coverage gate ----------------------------------
+    # Reads data/coverage/*.json and fails the run if any required source is
+    # missing or reports zero rows.  Defaults to requiring hn + hn_mentions;
+    # override via PIPELINE_REQUIRED_SOURCES=... (or empty to disable).
+    verify_env: dict[str, str] = {}
+    for var in ("PIPELINE_REQUIRED_SOURCES", "TECHPULSE_CORPUS_PROFILE"):
+        if os.getenv(var) is not None:
+            verify_env[var] = os.environ[var]
+    _maybe_add(
+        PipelineStep(
+            name="Coverage Gate",
+            script="pipeline/src/coverage_gate.py",
+            stage="verify",
+            env_overrides=verify_env,
+        )
+    )
+
     return steps, skip_messages
 
 
@@ -627,17 +717,24 @@ class StepMetrics:
 
 
 def _count_parquet_rows(path: str) -> tuple[int, int]:
-    """Return (row_count, file_size_bytes) for a parquet file, or (0, 0) if missing."""
+    """Return (row_count, total_bytes) for a parquet output, or (0, 0) if missing.
+
+    Handles both single-file and partitioned-directory layouts (e.g. HN's
+    ``discussion_signals.parquet/part-*.parquet`` from the slice-and-flush
+    ingest).
+    """
     import polars as pl
 
     p = ROOT_DIR / path
-    if not p.exists():
-        return 0, 0
+    ok, total_bytes, _ = _parquet_path_meta(p)
+    if not ok:
+        return 0, total_bytes
     try:
-        rows = pl.scan_parquet(p).select(pl.len()).collect()[0, 0]
-        return rows, p.stat().st_size
+        scan_target = str(p / "part-*.parquet") if p.is_dir() else p
+        rows = pl.scan_parquet(scan_target).select(pl.len()).collect()[0, 0]
+        return rows, total_bytes
     except Exception:
-        return 0, p.stat().st_size if p.exists() else 0
+        return 0, total_bytes
 
 
 def _emit_metrics_summary(
