@@ -35,6 +35,9 @@ export function RelatedTechList({
   // Track how many rows each group currently shows — allows per-group paging
   // without refetching the whole list.
   const [shownByGroup, setShownByGroup] = useState<Record<string, number>>({});
+  // When >1 relation type is present let the user focus on one at a time.
+  // "all" is the default; otherwise a single relation key is shown.
+  const [relationFilter, setRelationFilter] = useState<string>('all');
 
   const groups = useMemo(() => groupByRelation(relatedTech?.items ?? []), [relatedTech]);
 
@@ -54,9 +57,43 @@ export function RelatedTechList({
     );
   }
 
+  const visibleGroups =
+    relationFilter === 'all'
+      ? groups
+      : groups.filter((g) => g.relation === relationFilter);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      {groups.map(({ relation, items }) => {
+      {groups.length > 1 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+          {[{ key: 'all', label: `All · ${groups.reduce((s, g) => s + g.items.length, 0)}` }].concat(
+            groups.map((g) => ({
+              key: g.relation,
+              label: `${RELATION_LABEL[g.relation] ?? g.relation} · ${g.items.length}`,
+            })),
+          ).map((opt) => (
+            <button
+              key={opt.key}
+              type="button"
+              onClick={() => setRelationFilter(opt.key)}
+              aria-pressed={relationFilter === opt.key}
+              style={{
+                padding: '2px 8px',
+                fontSize: 11,
+                background:
+                  relationFilter === opt.key ? 'var(--accent, #3b82f6)' : 'transparent',
+                color: relationFilter === opt.key ? '#fff' : 'var(--text-muted)',
+                border: '1px solid var(--border, #ddd)',
+                borderRadius: 4,
+                cursor: 'pointer',
+              }}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {visibleGroups.map(({ relation, items }) => {
         const shown = shownByGroup[relation] ?? INITIAL_PER_GROUP;
         const visible = items.slice(0, shown);
         const remaining = items.length - shown;

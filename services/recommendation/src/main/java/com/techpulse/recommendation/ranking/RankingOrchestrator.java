@@ -84,7 +84,15 @@ public class RankingOrchestrator {
         Scorer scorer;
         String scoredModelId;
         if (scorerOverride == null || scorerOverride.isBlank() || "active".equals(scorerOverride)) {
-            scoredModelId = policy.modelRef() == null ? "" : policy.modelRef();
+            // When the active policy has no model_ref pinned we're running
+            // LinearScorer (feature-weighted sum). Surface a friendly label
+            // so the UI can show "scored by baseline-linear" rather than
+            // null — otherwise active mode looks like "unknown scorer" which
+            // is confusing next to the named shadow model.
+            scoredModelId =
+                    policy.modelRef() == null || policy.modelRef().isBlank()
+                            ? "baseline-linear"
+                            : policy.modelRef();
             scorer = scorerFactory.resolveScorer(policy.modelRef());
         } else if ("shadow".equals(scorerOverride)) {
             ScorerFactory.ResolvedScorer rs = scorerFactory.resolveByStatus("shadow");
