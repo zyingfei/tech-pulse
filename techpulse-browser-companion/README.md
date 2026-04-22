@@ -1,0 +1,106 @@
+# TechPulse Browser Companion
+
+TechPulse Browser Companion is a **Manifest V3 Chrome side panel extension** built with [WXT](https://wxt.dev/) + React + TypeScript.
+
+The MVP is intentionally thin:
+- Side panel owns UI, identity/settings, privacy guards, and local buffering.
+- Backend does all ranking, entity resolution, graph ranking, and recommendations.
+
+## Repo shape
+
+- `entrypoints/background.ts` service-worker entry
+- `entrypoints/sidepanel/main.tsx` React bootstrap
+- `entrypoints/sidepanel/App.tsx` UI shell and event dispatch
+- `entrypoints/sidepanel.html` side panel host
+- `src/background/*` coordinator, storage, identity, config, backend client, event queue
+- `src/content/*` extractor and policy helpers
+- `src/sidepanel/{state,components}` typed UI modules
+- `src/shared/*` contracts, storage, utils, privacy boundaries, schemas
+- `fixtures/` sample backend responses
+- `tests/` unit tests for extractor helpers, policy, queue, and sidepanel states
+- `docs/` local dev and test notes
+
+## High-level flow
+
+1. User opens side panel and taps **Analyze this page**.
+2. Side panel sends `ANALYZE_ACTIVE_PAGE` to service worker.
+3. Background validates active tab and policy (`src/content/pageAccessPolicy.ts`).
+4. Background injects `extractPageSnapshot` with `chrome.scripting.executeScript` and applies extraction caps.
+5. Service worker sends `POST /api/browser/annotate-page` via façade client.
+6. Side panel renders backend response cards by category.
+7. Interaction events are emitted to background and queued for `POST /api/browser/events:batch`.
+
+## Why thin client
+
+The extension intentionally avoids local ML/recommender work:
+- no local vector search
+- no local ranking engine
+- no local entity resolution
+
+All analysis intelligence remains in TechPulse browser façade endpoints.
+
+## Permissions
+
+Declared in `wxt.config.ts`:
+
+- `activeTab`
+- `scripting`
+- `sidePanel`
+- `storage`
+
+No static `content_scripts`, no `tabs`, no history permissions.
+
+Host permissions are restricted to backend host(s) configured at runtime.
+
+## Backend contract boundary
+
+This extension only calls:
+- `GET /api/browser/config`
+- `POST /api/browser/annotate-page`
+- `POST /api/browser/events:batch`
+
+No internal GraphQL/gRPC calls are made from the extension.
+
+## Privacy and extraction guardrails
+
+- No full DOM capture
+- No cookies or localStorage data
+- No screenshots
+- No hidden-input/value collection
+- Optional selected text and bounded visible text only
+- Extraction caps:
+  - visible text: 40,000 chars
+  - selected text: 5,000 chars
+  - headings: 50
+  - links: 100
+- Obvious auth/payment/dashboard/banned-page checks happen before sending any text.
+- Raw page text is not persisted in extension storage.
+
+## Environment config
+
+Use `.env` variables prefixed with `WXT_PUBLIC_` (or project env equivalent):
+
+- `WXT_PUBLIC_TECHPULSE_BACKEND_BASE`: base URL for backend façade
+- `WXT_PUBLIC_TECHPULSE_BACKEND_HOSTS`: comma-separated host allow-list for `host_permissions`
+- `WXT_PUBLIC_TECHPULSE_USER_EXCLUDED_DOMAINS`: comma-separated domain allow list to exclude
+- `WXT_PUBLIC_TECHPULSE_BROWSER_DEBUG=1` to enable internal debug signal in UI
+
+An example file is available as [`.env.example`](.env.example).
+
+## Local development
+
+- `npm install`
+- `npm run dev` for watch build
+- `npm run build` for release-like output
+- `npm run compile` for strict TypeScript check
+- `npm test` for unit tests
+- `npm run validate:fixtures` to run fixture/schema contract check
+
+## Loading unpacked locally
+
+Build first, then load `.output/chrome-mv3` in Chrome Extensions (Developer mode).
+
+## Notes
+
+- First render uses fixture response `fixtures/sampleAnnotationResponse.json`.
+- Fixture and runtime responses follow JSON schema contracts under `src/shared/contracts/schemas`.

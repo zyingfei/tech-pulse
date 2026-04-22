@@ -1,0 +1,41 @@
+{
+  "name": "techpulse-browser-companion",
+  "description": "TechPulse Browser Companion side panel extension",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "build": "wxt build",
+    "build:firefox": "wxt build -b firefox",
+    "zip": "wxt zip",
+    "zip:firefox": "wxt zip -b firefox",
+    "compile": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit tests/sidepanel",
+    "validate:fixtures": "npm run test -- tests/unit/contracts/fixtureSchema.test.ts",
+    "postinstall": "wxt prepare"
+  },
+  "dependencies": {
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "uuid": "^11.0.5"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.1.0",
+    "@types/chrome": "^0.1.40",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@vitest/expect": "^2.1.8",
+    "@vitest/ui": "^2.1.8",
+    "@wxt-dev/module-react": "^1.1.5",
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "jsdom": "^26.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.8",
+    "wxt": "^0.20.25"
+  }
+}

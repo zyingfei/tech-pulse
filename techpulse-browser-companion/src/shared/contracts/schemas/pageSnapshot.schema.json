@@ -1,0 +1,73 @@
+{
+  "$id": "pageSnapshot",
+  "type": "object",
+  "required": [
+    "url",
+    "canonicalUrl",
+    "domain",
+    "title",
+    "visibleText",
+    "headings",
+    "links",
+    "contentHash",
+    "extractionMeta"
+  ],
+  "properties": {
+    "url": { "type": "string", "format": "uri" },
+    "canonicalUrl": { "type": "string", "format": "uri" },
+    "domain": { "type": "string", "minLength": 1 },
+    "title": { "type": "string" },
+    "visibleText": { "type": "string" },
+    "selectedText": { "type": ["string", "null"] },
+    "headings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["level", "text"],
+        "properties": {
+          "level": { "type": "integer", "minimum": 1, "maximum": 6 },
+          "text": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["href", "text"],
+        "properties": {
+          "href": { "type": "string", "format": "uri" },
+          "text": { "type": ["string", "null"] }
+        },
+        "additionalProperties": false
+      }
+    },
+    "contentHash": { "type": "string", "minLength": 8 },
+    "extractionMeta": {
+      "type": "object",
+      "required": [
+        "visibleTextLength",
+        "selectedTextLength",
+        "headingsCollected",
+        "linksCollected",
+        "visibleTextTruncated",
+        "selectedTextTruncated",
+        "headingsTruncated",
+        "linksTruncated"
+      ],
+      "properties": {
+        "visibleTextLength": { "type": "integer", "minimum": 0 },
+        "selectedTextLength": { "type": "integer", "minimum": 0 },
+        "headingsCollected": { "type": "integer", "minimum": 0 },
+        "linksCollected": { "type": "integer", "minimum": 0 },
+        "visibleTextTruncated": { "type": "boolean" },
+        "selectedTextTruncated": { "type": "boolean" },
+        "headingsTruncated": { "type": "boolean" },
+        "linksTruncated": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
