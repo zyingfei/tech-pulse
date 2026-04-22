@@ -31,7 +31,7 @@ def find_effective_data_max(
     label_window_days: int,
     min_preceding_rows: int = 100,
     metric_types: Sequence[str] | None = None,
-    min_distinct_buckets: int = 3,
+    min_distinct_buckets: int = 2,
 ) -> datetime | None:
     """Return the most-recent trend_metric timestamp surrounded by real signal.
 
@@ -45,6 +45,12 @@ def find_effective_data_max(
     ``min_preceding_rows`` rows AND span at least ``min_distinct_buckets``
     distinct timestamps. Row-count alone is not enough — a single timestamp
     with many entities should not count as "dense time series".
+
+    Default ``min_distinct_buckets=2`` is calibrated for weekly bucketing:
+    a 14-day label window fits at most 2 weekly buckets, so requiring 3+
+    would reject every otherwise-valid anchor. 2 still excludes the single
+    outlier case, which is the failure mode this helper exists to prevent.
+    Callers with daily-bucketed sources may pass a higher value.
     """
     allowed = tuple(metric_types) if metric_types is not None else DEFAULT_ANCHOR_METRIC_TYPES
     if not allowed:

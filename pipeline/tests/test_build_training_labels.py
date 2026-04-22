@@ -178,7 +178,7 @@ class TestFindEffectiveDataMax:
             100,
             ["hn_mentions"],
             14,
-            3,  # default min_distinct_buckets
+            2,  # default min_distinct_buckets — calibrated for weekly HN bucketing
         )
 
     def test_custom_metric_types_filter(self):

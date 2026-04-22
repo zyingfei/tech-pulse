@@ -335,10 +335,13 @@ def build_labels(
             eff = find_effective_data_max(conn, label_window_days, min_preceding_rows)
             if eff is None:
                 raise RuntimeError(
-                    f"No trend_metric bucket has ≥ {min_preceding_rows} rows in the "
-                    f"preceding {label_window_days} days — data is too sparse to "
-                    f"train a future-engagement ranker. Check upstream ingest "
-                    f"(tech-pulse-lo9) or lower min_preceding_rows."
+                    f"No trend_metric bucket passes both anchor constraints "
+                    f"(metric_type in DEFAULT_ANCHOR_METRIC_TYPES, ≥ "
+                    f"{min_preceding_rows} rows and ≥ 2 distinct buckets in "
+                    f"the preceding {label_window_days} days). Data is too "
+                    f"sparse to train a future-engagement ranker. Check "
+                    f"upstream ingest (tech-pulse-lo9), or if HN is indeed "
+                    f"populated, run with lower min_preceding_rows."
                 )
             effective_max = eff
             cutoff = effective_max - timedelta(days=label_window_days)
