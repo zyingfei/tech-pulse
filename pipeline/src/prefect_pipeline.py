@@ -631,6 +631,19 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
         )
     )
 
+    # Phantom cleanup: set suppressed_at on technology rows whose canonical_name
+    # matches data/seeds/entity_stop_phrases.yaml. Reversible (suppressed_at
+    # = NULL un-suppresses), so running --confirm in the pipeline is safe.
+    _maybe_add(
+        PipelineStep(
+            name="Cleanup Phantom Entities",
+            script="pipeline/src/cleanup_phantom_entities.py",
+            stage="enrich",
+            env_overrides={"DATABASE_URL": db_url},
+            cli_args=("--confirm",),
+        )
+    )
+
     # Stage 4: offline feature computation.
     # run_feature_jobs.py skips when the snapshot version already exists.
     # --promote=bootstrap makes the fresh snapshot the new active one without
