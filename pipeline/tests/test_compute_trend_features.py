@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import polars as pl
 import pytest
@@ -20,6 +21,7 @@ from compute_trend_features import (
     compute_from_metrics,
     compute_from_quality,
     compute_window_features,
+    load_trend_metrics,
     merge_features,
 )
 
@@ -207,3 +209,70 @@ class TestMergeFeatures:
         result = merge_features(metric, quality)
         # Value should remain 0.8, not 0.8 * 0.3
         assert result["t"]["composite"]["growth_90d"] == 0.8
+
+
+class TestLoadTrendMetricsAnchor:
+    """Ensure load_trend_metrics uses outlier-resistant anchor, not naive MAX."""
+
+    def _fake_conn(self, effective_max: datetime | None, select_rows: list):
+        """Build a MagicMock connection that:
+        1. Returns ``effective_max`` for the find_effective_data_max query.
+        2. Returns ``select_rows`` for the subsequent SELECT … FROM trend_metric.
+
+        Both queries share the same cursor context-manager pattern.
+        """
+        conn = MagicMock()
+        cur = conn.cursor.return_value.__enter__.return_value
+        # fetchone is called by find_effective_data_max; fetchall by load_trend_metrics' SELECT.
+        cur.fetchone.return_value = (effective_max,) if effective_max is not None else (None,)
+        cur.fetchall.return_value = select_rows
+        return conn
+
+    def test_isolated_future_outlier_does_not_anchor(self):
+        """With only find_effective_data_max returning the real tail, load_trend_metrics
+        must compute cutoff from that tail — not from a far-future outlier."""
+        real_tail = datetime(2023, 6, 5, tzinfo=timezone.utc)
+        # Simulate: DB contains outlier at 2025-04-17 but find_effective_data_max
+        # (mocked here) correctly rejects it and returns the real tail.
+        conn = self._fake_conn(effective_max=real_tail, select_rows=[])
+        load_trend_metrics(conn, window_days=90)
+
+        cur = conn.cursor.return_value.__enter__.return_value
+        # The SELECT is the second execute() call (first was find_effective_data_max).
+        call_args = cur.execute.call_args_list[-1]
+        sql, params = call_args[0]
+        cutoff = params[0]
+        # Anchored on real_tail (2023-06-05), cutoff = real_tail - 90d = 2023-03-07.
+        # If load_trend_metrics had naively used MAX, cutoff would be in 2025.
+        assert cutoff.year == 2023
+        assert cutoff < real_tail
+
+    def test_empty_trend_metric_falls_back_to_now(self):
+        """When find_effective_data_max returns None (empty/sparse table),
+        load_trend_metrics anchors on now() and still emits a SELECT."""
+        conn = self._fake_conn(effective_max=None, select_rows=[])
+        now_before = datetime.now(timezone.utc)
+        load_trend_metrics(conn, window_days=30)
+        now_after = datetime.now(timezone.utc)
+
+        cur = conn.cursor.return_value.__enter__.return_value
+        call_args = cur.execute.call_args_list[-1]
+        sql, params = call_args[0]
+        cutoff = params[0]
+        # Cutoff should be approximately (now - 30d).
+        expected_min = now_before - timedelta(days=30, seconds=5)
+        expected_max = now_after - timedelta(days=30) + timedelta(seconds=5)
+        assert expected_min <= cutoff <= expected_max
+
+    def test_select_uses_metric_type_allowlist(self):
+        """Defense-in-depth: SELECT must filter to allowlisted metric_types only."""
+        real_tail = datetime(2023, 6, 5, tzinfo=timezone.utc)
+        conn = self._fake_conn(effective_max=real_tail, select_rows=[])
+        load_trend_metrics(conn, window_days=30)
+
+        cur = conn.cursor.return_value.__enter__.return_value
+        call_args = cur.execute.call_args_list[-1]
+        sql = call_args[0][0]
+        assert "metric_type IN" in sql
+        assert "'hn_mentions'" in sql
+        assert "'depends_on'" in sql

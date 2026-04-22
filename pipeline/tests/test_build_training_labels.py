@@ -12,9 +12,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from _trend_window import find_effective_data_max
 from build_training_labels import (
     build_labeled_dataset,
-    find_effective_data_max,
     normalize_labels,
 )
 
