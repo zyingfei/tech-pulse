@@ -3,12 +3,15 @@
 
 Full pipeline
 -------------
-  Stage 1 — Ingest   : fetch raw signals from external APIs/datasets → parquet
-  Stage 2 — Resolve  : entity resolution → entity_snapshot.parquet
-  Stage 3 — Load     : upsert entity snapshot into Postgres (idempotent)
-  Stage 4 — Features : compute offline graph + trend features (idempotent)
-  Stage 5 — Index    : build/refresh MeiliSearch technology index (idempotent)
-  Stage 6 — Train    : (optional) build labels + train ML ranker (PIPELINE_TRAIN=1)
+  Stage 1   — Ingest   : fetch raw signals from external APIs/datasets → parquet
+  Stage 2   — Resolve  : entity resolution → entity_snapshot.parquet
+  Stage 3   — Load     : upsert entity snapshot into Postgres (idempotent)
+  Stage 3.5 — Enrich   : derive edges directly from loaded DB state
+                         (e.g. semantically_related via pgvector top-K;
+                         graceful no-op when prerequisite tables are empty)
+  Stage 4   — Features : compute offline graph + trend features (idempotent)
+  Stage 5   — Index    : build/refresh MeiliSearch technology index (idempotent)
+  Stage 6   — Train    : (optional) build labels + train ML ranker (PIPELINE_TRAIN=1)
 
 Idempotency
 -----------
@@ -29,7 +32,7 @@ cached source data even after the runner workspace has been cleaned.
 Env vars
 --------
   PIPELINE_FORCE                  "1" to skip all parquet-existence checks
-  PIPELINE_STAGES                 CSV subset of {ingest,resolve,load,features,index}
+  PIPELINE_STAGES                 CSV subset of {ingest,resolve,load,enrich,features,index}
   PIPELINE_MAX_PARQUET_AGE_HOURS  Hours before a parquet is considered stale (default 24)
   PIPELINE_SKIP_GH_ARCHIVE        "1" to skip GitHub Archive ingest
   PIPELINE_SKIP_HF                "1" to skip HuggingFace-backed ingests
@@ -98,6 +101,7 @@ KNOWN_STAGES: tuple[str, ...] = (
     "ingest",
     "resolve",
     "load",
+    "enrich",
     "features",
     "index",
     "train",
@@ -614,6 +618,19 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
         )
     )
 
+    # ---- Stage 3.5 (enrich): graph enrichment from already-loaded state ----
+    # Runs AFTER load (so the technology + technology_embedding tables are
+    # populated) and BEFORE features (so graph-feature computation sees the
+    # new edges). Direct DB upsert — no intermediate parquet.
+    _maybe_add(
+        PipelineStep(
+            name="Extract Semantic Edges",
+            script="pipeline/src/extract_semantic_edges.py",
+            stage="enrich",
+            env_overrides={"DATABASE_URL": db_url},
+        )
+    )
+
     # Stage 4: offline feature computation.
     # run_feature_jobs.py skips when the snapshot version already exists.
     # --promote=bootstrap makes the fresh snapshot the new active one without
@@ -1011,6 +1028,7 @@ def techpulse_batch_pipeline() -> None:
       2.   Resolve      — entity resolution → entity_snapshot.parquet
       2.5  Extract edges— derive relationship edges from ingested data
       3.   Load Postgres— upsert snapshot + edges → technology + tech_adjacency tables
+      3.5  Enrich       — DB-native edge derivation (semantic top-K via pgvector)
       4.   Feature jobs — graph + trend features (skipped if snapshot already registered)
       5.   Search index — MeiliSearch index (skipped if doc count matches)
       6.   Train        — (optional, PIPELINE_TRAIN=1) build labels + train ML ranker
