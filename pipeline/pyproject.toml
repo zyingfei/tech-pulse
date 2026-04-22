@@ -36,9 +36,14 @@ embeddings = [
 ]
 dev = [
     "pytest>=8.0",
+    "pytest-bdd>=8.1",
     "ruff>=0.4",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-v"
+markers = [
+    "live: scenarios that hit a live environment via BDD_* env vars",
+    "data-quality-v1: scenarios locking in data-quality-v1 contracts",
+]
