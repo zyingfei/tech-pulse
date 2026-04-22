@@ -66,6 +66,8 @@ CSV_COLUMNS: list[str] = [
     "reason",
     "negative",
     "scorer",
+    "entity_id",
+    "canonical_name",
     "score",
     "reason_codes",
     "top_feature",
@@ -120,6 +122,8 @@ class EvalResult:
             "reason": "",
             "negative": self.query_row.negative,
             "scorer": self.scorer,
+            "entity_id": self.entity_id,
+            "canonical_name": self.canonical_name,
             "score": f"{self.score:.6f}",
             "reason_codes": ",".join(self.reason_codes),
             "top_feature": self.top_feature,
@@ -210,6 +214,73 @@ query Discover($input: DiscoverInput) {
 """.strip()
 
 
+SEARCH_QUERY = """
+query Search($q: String!, $limit: Int!) {
+  searchTechnologies(query: $q, limit: $limit) {
+    items { technology { id canonicalName } }
+  }
+}
+""".strip()
+
+
+def resolve_seed_entities(
+    gateway_url: str,
+    query: str,
+    *,
+    limit: int = 3,
+    timeout: float = DEFAULT_HTTP_TIMEOUT,
+    post_fn: Callable[[str, bytes, float], dict[str, Any]] | None = None,
+) -> list[str]:
+    """Search for candidate seed entity IDs from a natural-language query.
+
+    Strategy: extract the key noun by taking the first meaningful word
+    (strip stop-words) and search. If the full query returns hits, use
+    those; otherwise fall back to the first token. Returns up to `limit`
+    entity_ids, empty list if nothing resolves.
+
+    The eval harness uses this to convert queries like 'Redis alternative
+    for caching' into a seed set [redis_id] so discoverTechnologies can
+    surface alternatives rather than falling through to generic trending.
+    """
+    post = post_fn or _default_post
+    candidates = [query]
+    # Also try the first non-stopword token — for "Redis alternative ..."
+    # that's "Redis" which is likely to match an entity directly.
+    tokens = [
+        t for t in query.replace(",", " ").split()
+        if t.lower() not in {
+            "the", "a", "an", "for", "to", "of", "in", "on", "with", "and",
+            "or", "what", "who", "did", "does", "is", "was", "were", "are",
+            "how", "why", "when", "alternative", "alternatives", "like",
+            "instead", "from", "by", "company", "creator", "created",
+        }
+    ]
+    if tokens:
+        candidates.append(tokens[0])
+
+    for q_attempt in candidates:
+        body = json.dumps(
+            {"query": SEARCH_QUERY, "variables": {"q": q_attempt, "limit": limit}}
+        ).encode("utf-8")
+        try:
+            payload = post(gateway_url, body, timeout)
+        except Exception:  # noqa: BLE001
+            continue
+        if not isinstance(payload, dict) or payload.get("errors"):
+            continue
+        items = (
+            (payload.get("data") or {}).get("searchTechnologies") or {}
+        ).get("items") or []
+        ids = [
+            (it.get("technology") or {}).get("id")
+            for it in items
+            if (it.get("technology") or {}).get("id")
+        ]
+        if ids:
+            return ids[:limit]
+    return []
+
+
 class GraphQLError(RuntimeError):
     pass
 
@@ -239,15 +310,23 @@ def call_discover(
 
     Raises GraphQLError on any transport/HTTP error or GraphQL-level errors.
     """
-    variables = {
-        "input": {
-            "query": query,
-            "limit": limit,
-            "debug": True,
-            "surface": surface,
-            "scorer": scorer,
-        }
+    # Resolve seed entity IDs from the query text. Without this, the
+    # recommendation service falls through to generic trending for
+    # intents like "Redis alternative" — the natural-language `query`
+    # field is not used to seed candidates on the server side.
+    seed_ids = resolve_seed_entities(
+        gateway_url, query, limit=3, timeout=timeout, post_fn=post_fn,
+    )
+    input_payload = {
+        "query": query,
+        "limit": limit,
+        "debug": True,
+        "surface": surface,
+        "scorer": scorer,
     }
+    if seed_ids:
+        input_payload["entityIds"] = seed_ids
+    variables = {"input": input_payload}
     body = json.dumps({"query": DISCOVER_QUERY, "variables": variables}).encode(
         "utf-8"
     )

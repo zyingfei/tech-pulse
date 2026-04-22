@@ -217,9 +217,17 @@ class TestCallDiscover:
         )
         assert len(items) == 1
         assert items[0]["technology"]["canonicalName"] == "T1"
-        assert post.calls[0]["scorer"] == "active"  # type: ignore[attr-defined]
-        assert post.calls[0]["input"]["limit"] == 5  # type: ignore[attr-defined]
-        assert post.calls[0]["input"]["debug"] is True  # type: ignore[attr-defined]
+        # The client now does search→discover. The discover call is the
+        # one carrying scorer/limit/debug — find it (may not be calls[0]
+        # because resolve_seed_entities fires search first).
+        discover_calls = [
+            c for c in post.calls  # type: ignore[attr-defined]
+            if c.get("scorer")
+        ]
+        assert discover_calls, "no discover call captured"
+        assert discover_calls[-1]["scorer"] == "active"
+        assert discover_calls[-1]["input"]["limit"] == 5
+        assert discover_calls[-1]["input"]["debug"] is True
 
     def test_raises_on_graphql_error(self):
         post = _make_post_fn({}, per_scorer_error={"active": "boom"})
@@ -468,6 +476,8 @@ def test_csv_columns_match_spec():
         "reason",
         "negative",
         "scorer",
+        "entity_id",
+        "canonical_name",
         "score",
         "reason_codes",
         "top_feature",
