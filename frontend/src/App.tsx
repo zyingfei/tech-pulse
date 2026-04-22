@@ -72,6 +72,16 @@ export function App() {
   const [trendingResult, setTrendingResult] = useState<TrendingNowResult | null>(null);
   const [selectedTrendingId, setSelectedTrendingId] = useState<string | null>(null);
 
+  // Source-of-truth for "which list did the user most recently click?" —
+  // used when entering Discover to pick the right seed. Without this, a
+  // stale selection in one surface (trending) overrides a fresh click in
+  // another (search). Reported 2026-04-22: selected Google Cloud in Search
+  // → Discover anchored on Express.js because selectedTrendingId still
+  // held the old value.
+  const [lastSelectionSource, setLastSelectionSource] = useState<'search' | 'trending' | null>(
+    null,
+  );
+
   // Discover has one anchor seed that is captured when the user enters the
   // tab (from Search / Trending) and is NOT updated by clicking within the
   // Discover list — that would create a feedback loop where every click
@@ -145,14 +155,29 @@ export function App() {
     if (mode !== 'discover') return;
     setSelectedDiscoverItem(null);
 
+    // Seed priority: whichever surface the user interacted with MOST
+    // RECENTLY. lastSelectionSource is updated inside the search and
+    // trending click handlers, so its value here is authoritative.
+    // Fallback chain if lastSelectionSource is somehow null: search, then
+    // trending (search is the primary entry point for most flows).
     let seedTech = null;
-    if (selectedTrendingId && trendingResult) {
-      const match = trendingResult.items.find(
-        (i) => i.technology.id === selectedTrendingId,
-      );
-      if (match) seedTech = match.technology;
+    const resolveFromTrending = () => {
+      if (selectedTrendingId && trendingResult) {
+        const match = trendingResult.items.find(
+          (i) => i.technology.id === selectedTrendingId,
+        );
+        if (match) return match.technology;
+      }
+      return null;
+    };
+    const resolveFromSearch = () => selectedHit?.technology ?? null;
+
+    if (lastSelectionSource === 'trending') {
+      seedTech = resolveFromTrending() ?? resolveFromSearch();
+    } else {
+      // 'search' or null (fresh load) — prefer search, fall back to trending.
+      seedTech = resolveFromSearch() ?? resolveFromTrending();
     }
-    if (!seedTech && selectedHit) seedTech = selectedHit.technology;
 
     if (seedTech) {
       setDiscoverSeedId(seedTech.id);
@@ -162,9 +187,9 @@ export function App() {
       setDiscoverSeedName(null);
     }
     // Intentional: only reseed on mode transition and when the seed's
-    // *source* state changes; not every re-render.
+    // source state changes; not every re-render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, selectedHit, selectedTrendingId, trendingResult]);
+  }, [mode, selectedHit, selectedTrendingId, trendingResult, lastSelectionSource]);
 
   useEffect(() => {
     if (mode !== 'discover' || !activeQuery.trim()) {
@@ -204,7 +229,10 @@ export function App() {
       .then((r) => {
         setTrendingResult(r);
         // Auto-select rank #1 so the detail panel hydrates immediately.
-        if (r && r.items.length > 0) setSelectedTrendingId(r.items[0].technology.id);
+        if (r && r.items.length > 0) {
+          setSelectedTrendingId(r.items[0].technology.id);
+          setLastSelectionSource('trending');
+        }
       })
       .catch(() => {});
   }, [mode]);
@@ -280,6 +308,7 @@ export function App() {
       setResult(nextResult);
       setSource(execution.source);
       setSelectedTechnologyId(nextResult?.items[0]?.technology.id ?? null);
+      setLastSelectionSource('search');
       setStatus('ready');
 
       trackAnalytics({
@@ -304,6 +333,7 @@ export function App() {
 
   function handleSelect(hit: SearchHit, index: number): void {
     setSelectedTechnologyId(hit.technology.id);
+    setLastSelectionSource('search');
     if (!source) {
       return;
     }
@@ -618,7 +648,10 @@ export function App() {
                       key={item.technology.id}
                       item={item}
                       selected={item.technology.id === selectedTrendingId}
-                      onSelect={() => setSelectedTrendingId(item.technology.id)}
+                      onSelect={() => {
+                        setSelectedTrendingId(item.technology.id);
+                        setLastSelectionSource('trending');
+                      }}
                     />
                   ))}
                 </div>
