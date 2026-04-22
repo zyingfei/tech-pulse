@@ -23,8 +23,11 @@ from splink import DuckDBAPI, Linker, SettingsCreator, block_on, comparison_libr
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / "data"
+# Seeds live OUTSIDE /app/data in the pipeline container (that path is
+# PVC-mounted and shadows image-baked files); resolve via env var.
+SEEDS_DIR = Path(os.getenv("TECHPULSE_SEEDS_DIR") or (DATA_DIR / "seeds"))
 STOP_PHRASES_PATH = Path(
-    os.getenv("ENTITY_STOP_PHRASES_PATH", DATA_DIR / "seeds" / "entity_stop_phrases.yaml")
+    os.getenv("ENTITY_STOP_PHRASES_PATH") or (SEEDS_DIR / "entity_stop_phrases.yaml")
 )
 
 DEFAULT_SNAPSHOT_PATH = Path(os.getenv("ENTITY_SNAPSHOT_PATH", DATA_DIR / "entity_snapshot.parquet"))

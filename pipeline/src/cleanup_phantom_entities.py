@@ -37,7 +37,12 @@ import yaml
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / "data"
-DEFAULT_STOP_PATH = DATA_DIR / "seeds" / "entity_stop_phrases.yaml"
+# Seeds live OUTSIDE /app/data in the pipeline container because that
+# path is PVC-mounted at runtime and shadows image-baked files. Prefer
+# the env-var path (set to /app/seeds in the Dockerfile) and fall
+# through to data/seeds/ for local dev outside containers.
+SEEDS_DIR = Path(os.getenv("TECHPULSE_SEEDS_DIR") or (DATA_DIR / "seeds"))
+DEFAULT_STOP_PATH = SEEDS_DIR / "entity_stop_phrases.yaml"
 DEFAULT_OUTPUT_DIR = DATA_DIR / "cleanup"
 
 

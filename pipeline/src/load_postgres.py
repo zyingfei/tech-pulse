@@ -417,7 +417,12 @@ def _load_curated_aliases(cur, loaded_ids: set) -> None:
     import yaml  # lazy import — only needed here
     from pathlib import Path
 
-    curated_path = Path(__file__).resolve().parents[2] / "data" / "seeds" / "curated_aliases.yaml"
+    # Seeds live OUTSIDE /app/data in the pipeline container (that path is
+    # PVC-mounted and shadows image-baked files); resolve via env var.
+    seeds_dir = Path(os.getenv("TECHPULSE_SEEDS_DIR") or (
+        Path(__file__).resolve().parents[2] / "data" / "seeds"
+    ))
+    curated_path = seeds_dir / "curated_aliases.yaml"
     if not curated_path.exists():
         print(f"[load] curated_aliases.yaml not found at {curated_path} — skipping")
         return
