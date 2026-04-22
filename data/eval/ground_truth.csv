@@ -1,0 +1,339 @@
+query,rank,expected_canonical_name,relevance,relation_type,reason
+what's trending in web frameworks,1,Next.js,5,direct_match,Modern React meta-framework for web development and SSR.
+what's trending in web frameworks,2,Svelte,5,direct_match,Lightweight reactive web framework gaining popularity.
+what's trending in web frameworks,3,Astro,5,direct_match,Static-first web framework optimized for content.
+what's trending in web frameworks,4,Remix,4,direct_match,Full-stack React framework for modern web apps.
+what's trending in web frameworks,5,SvelteKit,5,direct_match,Official application framework for Svelte.
+what's trending in web frameworks,6,Nuxt.js,4,direct_match,Vue.js meta-framework for production applications.
+what's trending in web frameworks,7,Vite,4,related_concept,Modern build tool used by many web frameworks.
+what's trending in web frameworks,8,Gatsby,3,related_concept,React-based framework for static site generation.
+new databases 2026,1,PostgreSQL,5,direct_match,Advanced relational database popular in 2026.
+new databases 2026,2,DuckDB,5,direct_match,Embedded OLAP database gaining adoption.
+new databases 2026,3,Clickhouse,5,direct_match,Columnar database for real-time analytics.
+new databases 2026,4,TiDB,4,direct_match,Distributed NewSQL database compatible with MySQL.
+new databases 2026,5,Cockroachdb,4,direct_match,Distributed SQL database with strong consistency.
+new databases 2026,6,Supabase,4,same_ecosystem,PostgreSQL-based open-source Firebase alternative.
+new databases 2026,7,PlanetScale,3,same_ecosystem,MySQL-compatible serverless database platform.
+new databases 2026,8,Neon,3,same_ecosystem,Serverless PostgreSQL with auto-scaling.
+rust web frameworks,1,Axum,5,direct_match,Popular async web framework for Rust.
+rust web frameworks,2,Actix-web,5,direct_match,High-performance web framework for Rust.
+rust web frameworks,3,Tauri,4,direct_match,Lightweight Rust framework for desktop apps.
+rust web frameworks,4,Leptos,4,direct_match,Full-stack Rust web framework with reactivity.
+rust web frameworks,5,Rocket,4,direct_match,Web framework emphasizing ease of use in Rust.
+rust web frameworks,6,Warp,3,related_concept,Lightweight HTTP server library for Rust.
+emerging languages for systems programming,1,Rust,5,direct_match,Memory-safe systems programming language.
+emerging languages for systems programming,2,Zig,5,direct_match,Low-level language for systems programming.
+emerging languages for systems programming,3,Nim,4,direct_match,Efficient systems language with Python-like syntax.
+emerging languages for systems programming,4,Odin,4,direct_match,Modern language for game and systems development.
+emerging languages for systems programming,5,V Language,4,direct_match,Simple language for systems programming.
+emerging languages for systems programming,6,Mojo,4,direct_match,Superset of Python for systems programming.
+emerging languages for systems programming,7,Go,3,alternative,Popular systems language but established.
+latest javascript runtimes,1,Bun,5,direct_match,All-in-one JavaScript runtime and toolkit.
+latest javascript runtimes,2,Deno,5,direct_match,Modern JavaScript runtime with TypeScript support.
+latest javascript runtimes,3,Node.js,4,direct_match,Original JavaScript runtime for server-side.
+latest javascript runtimes,4,Electron,3,related_concept,Framework for building desktop apps with JavaScript.
+trending ml inference frameworks,1,Ollama,4,direct_match,Local LLM inference made simple.
+trending ml inference frameworks,2,vLLM,5,direct_match,High-throughput LLM inference engine.
+trending ml inference frameworks,3,TensorFlow,4,alternative,Machine learning framework with inference support.
+trending ml inference frameworks,4,PyTorch,4,alternative,Deep learning framework with inference capabilities.
+trending ml inference frameworks,5,ONNX,4,related_concept,Open standard for ML model exchange.
+trending ml inference frameworks,6,TensorFlow.js,3,related_concept,JavaScript framework for ML inference.
+kubernetes alternatives gaining traction,1,Docker Swarm,4,alternative,Native container orchestration in Docker.
+kubernetes alternatives gaining traction,2,Nomad,4,alternative,HashiCorp orchestrator for diverse workloads.
+kubernetes alternatives gaining traction,3,OpenShift,3,alternative,Kubernetes distribution with enterprise features.
+kubernetes alternatives gaining traction,4,Podman,4,same_ecosystem,Container runtime alternative to Docker.
+new observability tools,1,Datadog,5,direct_match,Comprehensive monitoring and observability platform.
+new observability tools,2,New Relic,4,direct_match,Application performance monitoring solution.
+new observability tools,3,Grafana,5,direct_match,Visualization platform for metrics and logs.
+new observability tools,4,Prometheus,4,direct_match,Open-source metrics collection and alerting.
+new observability tools,5,Jaeger,4,direct_match,Distributed tracing system for microservices.
+new observability tools,6,Loki,4,direct_match,Log aggregation system from Grafana Labs.
+new observability tools,7,OpenTelemetry,5,direct_match,Standard for observability instrumentation.
+new observability tools,8,Sentry,4,direct_match,Error tracking and performance monitoring platform.
+hot python web frameworks right now,1,FastAPI,5,direct_match,Modern async Python web framework.
+hot python web frameworks right now,2,Django,4,direct_match,Full-featured Python web framework.
+hot python web frameworks right now,3,Flask,4,direct_match,Lightweight Python web framework.
+hot python web frameworks right now,4,Starlette,4,dependency,Async ASGI framework used by FastAPI.
+hot python web frameworks right now,5,Quart,3,related_concept,Async Python web framework.
+hot python web frameworks right now,6,Falcon,3,related_concept,High-performance Python API framework.
+emerging cloud cost optimization tools,1,CloudOptimizer,4,direct_match,Tools for reducing cloud infrastructure costs.
+emerging cloud cost optimization tools,2,Terraform,4,related_concept,Infrastructure as code for cost optimization.
+emerging cloud cost optimization tools,3,Pulumi,4,related_concept,IaC tool with cost management features.
+trending security scanning tools,1,Snyk,5,direct_match,Container and dependency vulnerability scanning.
+trending security scanning tools,2,Codeql,5,direct_match,Semantic code analysis for security.
+trending security scanning tools,3,Trivy,5,direct_match,Comprehensive vulnerability scanner.
+trending security scanning tools,4,OWASP,3,related_concept,Security testing best practices framework.
+fast build systems,1,Turborepo,5,direct_match,Monorepo build system with caching.
+fast build systems,2,Vite,5,direct_match,Fast build tool and dev server.
+fast build systems,3,esbuild,5,direct_match,Extremely fast JavaScript bundler.
+fast build systems,4,SWC,5,direct_match,Rust-based JavaScript compiler.
+fast build systems,5,Parcel,4,direct_match,Zero-config bundler with fast builds.
+fast build systems,6,Webpack,3,alternative,Traditional bundler but slower than alternatives.
+fast build systems,7,Rollup,3,alternative,Module bundler with tree-shaking.
+PostgreSQL alternative,1,MySQL,5,alternative,Most popular relational database.
+PostgreSQL alternative,2,MariaDB,5,alternative,MySQL fork with additional features.
+PostgreSQL alternative,3,MongoDB,5,alternative,Document database for flexible schemas.
+PostgreSQL alternative,4,CockroachDB,4,alternative,Distributed SQL compatible with PostgreSQL.
+PostgreSQL alternative,5,DuckDB,4,alternative,Embedded OLAP database.
+PostgreSQL alternative,6,Cassandra,4,alternative,Distributed NoSQL database.
+PostgreSQL alternative,7,ClickHouse,4,alternative,Columnar database for analytics.
+MongoDB alternatives for document storage,1,CouchDB,5,alternative,Document database with JSON-like structure.
+MongoDB alternatives for document storage,2,Firebase,5,alternative,Google's database with document storage.
+MongoDB alternatives for document storage,3,Supabase,5,alternative,PostgreSQL-based alternative to Firebase.
+MongoDB alternatives for document storage,4,RavenDB,4,alternative,Document database optimized for .NET.
+MongoDB alternatives for document storage,5,DynamoDB,4,alternative,AWS NoSQL document database.
+MongoDB alternatives for document storage,6,Cloud Firestore,4,alternative,Google's serverless document database.
+MongoDB alternatives for document storage,7,Couchbase,4,alternative,Distributed document database.
+React alternative for building UIs,1,Vue,5,alternative,Progressive framework for building UIs.
+React alternative for building UIs,2,Svelte,5,alternative,Compiler-based reactive framework.
+React alternative for building UIs,3,Angular,5,alternative,Full-featured framework for complex UIs.
+React alternative for building UIs,4,Preact,4,alternative,Lightweight React-like framework.
+React alternative for building UIs,5,Solid,4,alternative,Reactive UI library.
+React alternative for building UIs,6,Ember,4,alternative,Opinionated framework for web apps.
+Docker alternative,1,Podman,5,alternative,Daemonless container runtime.
+Docker alternative,2,containerd,5,alternative,Container runtime from Docker project.
+Docker alternative,3,Singularity,4,alternative,Container platform for HPC environments.
+Docker alternative,4,LXC,4,alternative,Linux container technology.
+Docker alternative,5,CRIO,4,alternative,Kubernetes-focused container runtime.
+Kubernetes alternative,1,Docker Swarm,5,alternative,Native Docker orchestration.
+Kubernetes alternative,2,Nomad,5,alternative,General-purpose orchestrator by HashiCorp.
+Kubernetes alternative,3,OpenShift,4,alternative,Kubernetes distribution with extra features.
+Kubernetes alternative,4,Amazon ECS,4,alternative,AWS container orchestration service.
+Kubernetes alternative,5,Cloud Run,4,alternative,Google serverless container platform.
+Airflow alternative for workflow orchestration,1,Dagster,5,alternative,Data orchestration with built-in testing.
+Airflow alternative for workflow orchestration,2,Prefect,5,alternative,Modern workflow orchestration platform.
+Airflow alternative for workflow orchestration,3,Nextflow,4,alternative,Workflow framework for bioinformatics.
+Airflow alternative for workflow orchestration,4,Temporal,4,alternative,Microservice orchestration platform.
+AWS alternative,1,Google Cloud,5,alternative,Google's comprehensive cloud platform.
+AWS alternative,2,Microsoft Azure,5,alternative,Microsoft's enterprise cloud platform.
+AWS alternative,3,DigitalOcean,4,alternative,Simpler cloud provider for developers.
+AWS alternative,4,Hetzner,4,alternative,European cloud provider.
+AWS alternative,5,Linode,4,alternative,Cloud hosting with flexible pricing.
+AWS alternative,6,Vultr,4,alternative,Global cloud infrastructure provider.
+GraphQL alternative,1,REST API,4,alternative,Traditional API architecture pattern.
+GraphQL alternative,2,gRPC,5,alternative,High-performance RPC framework.
+GraphQL alternative,3,OpenAPI,4,related_concept,REST API specification standard.
+GraphQL alternative,4,Thrift,4,alternative,Service communication framework.
+VSCode alternative,1,Sublime Text,4,alternative,Lightweight code editor.
+VSCode alternative,2,Vim,5,alternative,Highly customizable text editor.
+VSCode alternative,3,Neovim,5,alternative,Modern Vim fork with better plugins.
+VSCode alternative,4,IntelliJ IDEA,4,alternative,Full-featured IDE.
+VSCode alternative,5,Emacs,4,alternative,Extensible text editor.
+Redis alternative for caching,1,Memcached,5,alternative,Simple memory cache.
+Redis alternative for caching,2,Valkey,5,alternative,Redis fork maintaining open-source spirit.
+Redis alternative for caching,3,Dragonfly,4,alternative,Drop-in Redis replacement.
+Redis alternative for caching,4,KeyDB,4,alternative,Multi-threaded Redis alternative.
+Redis alternative for caching,5,Tarantool,4,alternative,In-memory database with caching.
+TensorFlow alternative for ML,1,PyTorch,5,alternative,Most popular deep learning framework.
+TensorFlow alternative for ML,2,JAX,4,alternative,Composable numerical computing library.
+TensorFlow alternative for ML,3,Keras,4,alternative,High-level neural networks API.
+TensorFlow alternative for ML,4,MLflow,3,related_concept,ML lifecycle management platform.
+Angular alternative,1,React,5,alternative,Most popular UI library.
+Angular alternative,2,Vue,5,alternative,Progressive framework.
+Angular alternative,3,Svelte,4,alternative,Compiler-based framework.
+Angular alternative,4,Preact,4,alternative,Lightweight React-like library.
+Webpack alternative,1,Vite,5,alternative,Modern fast build tool.
+Webpack alternative,2,Parcel,5,alternative,Zero-config bundler.
+Webpack alternative,3,esbuild,5,alternative,Extremely fast bundler.
+Webpack alternative,4,Rollup,4,alternative,Module bundler.
+Webpack alternative,5,Turbopack,4,alternative,Rust-based bundler by Vercel.
+Kafka alternative for streaming,1,Apache Pulsar,5,alternative,Distributed pub/sub messaging.
+Kafka alternative for streaming,2,Apache Spark,4,alternative,Streaming and batch processing.
+Kafka alternative for streaming,3,RabbitMQ,5,alternative,Message broker platform.
+Kafka alternative for streaming,4,NATS,5,alternative,Lightweight messaging system.
+Kafka alternative for streaming,5,AWS Kinesis,4,alternative,AWS streaming service.
+Java alternative that runs on JVM,1,Kotlin,5,alternative,JVM language with concise syntax.
+Java alternative that runs on JVM,2,Scala,5,alternative,Functional programming on JVM.
+Java alternative that runs on JVM,3,Clojure,5,alternative,Lisp dialect for the JVM.
+Java alternative that runs on JVM,4,Groovy,4,alternative,Dynamic language for JVM.
+Django alternative in Python,1,FastAPI,5,alternative,Modern async Python framework.
+Django alternative in Python,2,Flask,4,alternative,Lightweight Python framework.
+Django alternative in Python,3,Pyramid,4,alternative,Flexible Python web framework.
+Django alternative in Python,4,Tornado,3,related_concept,Asynchronous web framework.
+SQL database like Postgres,1,MySQL,5,direct_match,Another popular relational database.
+SQL database like Postgres,2,MariaDB,5,direct_match,MySQL compatible fork.
+SQL database like Postgres,3,Oracle Database,4,direct_match,Enterprise relational database.
+SQL database like Postgres,4,Microsoft SQL Server,4,direct_match,SQL database for Windows servers.
+cache layer instead of Redis,1,Memcached,5,alternative,Simple memory cache.
+cache layer instead of Redis,2,Valkey,5,alternative,Redis fork.
+cache layer instead of Redis,3,Dragonfly,4,alternative,Redis replacement.
+cache layer instead of Redis,4,KeyDB,4,alternative,Multi-threaded Redis.
+Laravel alternative for PHP,1,Symfony,5,alternative,Full-featured PHP framework.
+Laravel alternative for PHP,2,Zend Framework,4,alternative,Enterprise PHP framework.
+Laravel alternative for PHP,3,Cake PHP,4,alternative,MVC framework for PHP.
+Laravel alternative for PHP,4,CodeIgniter,3,alternative,Lightweight PHP framework.
+message queue like RabbitMQ,1,Apache Kafka,5,alternative,Distributed streaming platform.
+message queue like RabbitMQ,2,AWS SQS,4,alternative,AWS managed queue service.
+message queue like RabbitMQ,3,NATS,5,alternative,Cloud-native messaging.
+message queue like RabbitMQ,4,Apache Pulsar,4,alternative,Cloud-native pub/sub.
+service mesh instead of Istio,1,Linkerd,5,alternative,Lightweight service mesh.
+service mesh instead of Istio,2,Consul,4,alternative,Service mesh and discovery.
+service mesh instead of Istio,3,OpenShift Service Mesh,4,alternative,Istio-based service mesh.
+service mesh instead of Istio,4,AWS App Mesh,4,alternative,AWS managed service mesh.
+vector database for semantic search inside Postgres,1,Pgvector,5,direct_match,PostgreSQL vector extension.
+vector database for semantic search inside Postgres,2,Weaviate,5,related_concept,Vector database for semantic search.
+vector database for semantic search inside Postgres,3,Pinecone,4,related_concept,Managed vector database.
+vector database for semantic search inside Postgres,4,Milvus,4,related_concept,Open-source vector database.
+observability stack for microservices,1,Prometheus,5,same_ecosystem,Metrics collection standard.
+observability stack for microservices,2,Grafana,5,same_ecosystem,Visualization and dashboards.
+observability stack for microservices,3,Jaeger,5,same_ecosystem,Distributed tracing.
+observability stack for microservices,4,Loki,4,same_ecosystem,Log aggregation.
+observability stack for microservices,5,OpenTelemetry,5,same_ecosystem,Observability instrumentation standard.
+observability stack for microservices,6,Datadog,4,related_concept,Commercial observability platform.
+Kubernetes networking solutions,1,Cilium,5,direct_match,eBPF-based networking for Kubernetes.
+Kubernetes networking solutions,2,Flannel,5,direct_match,Simple overlay network for Kubernetes.
+Kubernetes networking solutions,3,Weave,5,direct_match,Networking solution for containers.
+Kubernetes networking solutions,4,Calico,5,direct_match,Network policy engine for Kubernetes.
+Kubernetes networking solutions,5,Kube-router,4,direct_match,Networking and service proxy.
+tracing and monitoring setup,1,Jaeger,5,direct_match,Distributed tracing system.
+tracing and monitoring setup,2,Prometheus,5,direct_match,Metrics monitoring.
+tracing and monitoring setup,3,Grafana,5,direct_match,Visualization platform.
+tracing and monitoring setup,4,Elastic Stack,5,direct_match,Logging and monitoring suite.
+tracing and monitoring setup,5,Datadog,4,related_concept,Enterprise monitoring platform.
+api gateway for microservices,1,NGINX,5,direct_match,Reverse proxy and API gateway.
+api gateway for microservices,2,Kong,5,direct_match,API gateway platform.
+api gateway for microservices,3,Ambassador,5,direct_match,API gateway for Kubernetes.
+api gateway for microservices,4,AWS API Gateway,4,direct_match,AWS managed API gateway.
+api gateway for microservices,5,Azure API Management,4,direct_match,Azure managed API gateway.
+container registry options,1,Docker Hub,5,direct_match,Default container registry.
+container registry options,2,Amazon ECR,5,direct_match,AWS container registry.
+container registry options,3,Google Container Registry,5,direct_match,Google container registry.
+container registry options,4,Azure Container Registry,5,direct_match,Azure container registry.
+container registry options,5,Harbor,5,direct_match,Open-source container registry.
+container registry options,6,Quay,4,direct_match,Enterprise container registry.
+load balancing solutions,1,HAProxy,5,direct_match,Reliable load balancer.
+load balancing solutions,2,NGINX,5,direct_match,Web server and load balancer.
+load balancing solutions,3,AWS ELB,5,direct_match,AWS load balancing.
+load balancing solutions,4,Google Cloud Load Balancing,4,direct_match,Google load balancer.
+load balancing solutions,5,Azure Load Balancer,4,direct_match,Azure load balancer.
+infrastructure as code tools,1,Terraform,5,direct_match,Most popular IaC tool.
+infrastructure as code tools,2,Pulumi,5,direct_match,Infrastructure as code using programming languages.
+infrastructure as code tools,3,Ansible,5,direct_match,Configuration management and IaC.
+infrastructure as code tools,4,CloudFormation,4,direct_match,AWS native IaC.
+infrastructure as code tools,5,ARM Templates,4,direct_match,Azure infrastructure templates.
+infrastructure as code tools,6,Helm,4,related_concept,Kubernetes package manager.
+database replication and backup strategies,1,Streaming Replication,4,direct_match,Continuous database replication.
+database replication and backup strategies,2,pgBackRest,5,direct_match,Backup solution for PostgreSQL.
+database replication and backup strategies,3,Percona XtraBackup,4,direct_match,Backup for MySQL.
+database replication and backup strategies,4,WAL-G,4,direct_match,Write-ahead log archival.
+metrics and alerting system,1,Prometheus,5,direct_match,Metrics collection and alerting.
+metrics and alerting system,2,Alertmanager,5,direct_match,Alert routing and management.
+metrics and alerting system,3,Grafana,4,direct_match,Visualization with alerting.
+metrics and alerting system,4,Datadog,4,related_concept,Commercial metrics platform.
+secrets management in Kubernetes,1,Sealed Secrets,5,direct_match,Encrypted secrets for Kubernetes.
+secrets management in Kubernetes,2,External Secrets,5,direct_match,External secret management integration.
+secrets management in Kubernetes,3,Vault,5,direct_match,Centralized secret management.
+secrets management in Kubernetes,4,AWS Secrets Manager,4,direct_match,AWS secret management.
+secrets management in Kubernetes,5,Azure Key Vault,4,direct_match,Azure secret management.
+service mesh for observability,1,Istio,5,direct_match,Feature-rich service mesh.
+service mesh for observability,2,Linkerd,5,direct_match,Lightweight service mesh.
+service mesh for observability,3,Consul,4,direct_match,Service mesh with discovery.
+service mesh for observability,4,OpenShift Service Mesh,4,alternative,Managed Istio.
+multi-cloud strategy tools,1,Terraform,5,same_ecosystem,Multi-cloud IaC tool.
+multi-cloud strategy tools,2,Pulumi,5,same_ecosystem,Multi-cloud programming approach.
+multi-cloud strategy tools,3,CloudFormation,3,prerequisite,AWS-specific but works in hybrid setups.
+multi-cloud strategy tools,4,Kubernetes,5,same_ecosystem,Cloud-agnostic orchestration.
+multi-cloud strategy tools,5,ArgoCD,4,related_concept,GitOps for multi-cloud deployment.
+configuration management solutions,1,Ansible,5,direct_match,Agentless configuration management.
+configuration management solutions,2,Chef,5,direct_match,Configuration management platform.
+configuration management solutions,3,Puppet,5,direct_match,Infrastructure automation.
+configuration management solutions,4,SaltStack,4,direct_match,Infrastructure automation tool.
+configuration management solutions,5,Terraform,4,alternative,Infrastructure as code approach.
+canary deployment tools,1,ArgoCD,5,direct_match,GitOps-based canary deployments.
+canary deployment tools,2,Flagger,5,direct_match,Progressive delivery controller.
+canary deployment tools,3,Spinnaker,4,direct_match,Continuous deployment platform.
+canary deployment tools,4,Jenkins X,4,related_concept,Cloud-native CI/CD.
+distributed tracing solutions,1,Jaeger,5,direct_match,CNCF distributed tracing.
+distributed tracing solutions,2,Zipkin,5,direct_match,Distributed tracing system.
+distributed tracing solutions,3,Tempo,5,direct_match,Grafana's distributed tracing.
+distributed tracing solutions,4,Elastic APM,4,direct_match,Elastic's tracing solution.
+api versioning strategies,1,OpenAPI,5,direct_match,API specification standard.
+api versioning strategies,2,Swagger,4,direct_match,API documentation tool.
+api versioning strategies,3,gRPC,3,related_concept,Protocol for service communication.
+cloud cost management,1,CloudHealth,5,direct_match,Cloud cost optimization.
+cloud cost management,2,Kubecost,5,direct_match,Kubernetes cost monitoring.
+cloud cost management,3,Terraform Cost Estimation,4,related_concept,Cost analysis in IaC.
+cloud cost management,4,AWS Cost Explorer,4,related_concept,AWS cost analysis.
+backup and disaster recovery solutions,1,Velero,5,direct_match,Kubernetes backup and restore.
+backup and disaster recovery solutions,2,Veeam,5,direct_match,Enterprise backup solution.
+backup and disaster recovery solutions,3,Bacula,4,direct_match,Open-source backup software.
+backup and disaster recovery solutions,4,AWS Backup,4,direct_match,AWS backup service.
+backup and disaster recovery solutions,5,Azure Backup,4,direct_match,Azure backup service.
+what open source came from Uber,1,Jaeger,5,produced_by,Distributed tracing system created by Uber.
+what open source came from Uber,2,UberFX,4,produced_by,Database migration tool by Uber.
+Kafka creator,1,Apache Kafka,5,produced_by,Message streaming platform created at LinkedIn.
+Docker who created it,1,Docker,5,produced_by,Containerization platform created by Docker Inc.
+projects from Meta engineering,1,React,5,produced_by,UI library created by Meta.
+projects from Meta engineering,2,PyTorch,5,produced_by,Machine learning framework from Meta.
+projects from Meta engineering,3,Flow,4,produced_by,Static type checker for JavaScript.
+projects from Meta engineering,4,Relay,4,produced_by,JavaScript GraphQL client library.
+projects from Meta engineering,5,Hack,4,produced_by,PHP dialect created at Meta.
+what did Netflix release open source,1,Hystrix,5,produced_by,Fault tolerance library by Netflix.
+what did Netflix release open source,2,Eureka,5,produced_by,Service registry created by Netflix.
+what did Netflix release open source,3,Zuul,4,produced_by,API gateway created by Netflix.
+Google open source projects,1,Angular,5,produced_by,Web framework created by Google.
+Google open source projects,2,Kubernetes,5,produced_by,Container orchestration by Google.
+Google open source projects,3,TensorFlow,5,produced_by,Machine learning framework by Google.
+Google open source projects,4,Go,5,produced_by,Programming language created at Google.
+Google open source projects,5,Protocol Buffers,4,produced_by,Serialization format by Google.
+Google open source projects,6,gRPC,5,produced_by,RPC framework by Google.
+Google open source projects,7,Flutter,4,produced_by,Mobile framework by Google.
+Google open source projects,8,Dart,4,produced_by,Programming language by Google.
+Apache projects from Databricks,1,Apache Spark,5,produced_by,Distributed computing framework from Databricks.
+Apache projects from Databricks,2,Databricks Delta Lake,5,produced_by,ACID data lake by Databricks.
+React who built it,1,React,5,produced_by,UI library created by Meta/Facebook.
+Kubernetes creator,1,Kubernetes,5,produced_by,Container orchestration by Google.
+Redis maintainers,1,Redis,5,produced_by,In-memory data store created by Salvatore Sanfilippo.
+Elasticsearch who made it,1,Elasticsearch,5,produced_by,Search engine created by Elastic.
+open source from Amazon,1,AWS CDK,5,produced_by,Infrastructure as code by AWS.
+open source from Amazon,2,NVIDIA Triton,3,related_concept,Inference server often used with AWS.
+TypeScript where did it come from,1,TypeScript,5,produced_by,Programming language created by Microsoft.
+Prometheus created by,1,Prometheus,5,produced_by,Monitoring system from SoundCloud.
+Hadoop origin,1,Hadoop,5,produced_by,Big data framework by Yahoo.
+Node.js creator,1,Node.js,5,produced_by,JavaScript runtime created by Joyent.
+Vue.js who created,1,Vue.js,5,produced_by,JavaScript framework created by Evan You.
+tools built by Airbnb,1,Lottie,5,produced_by,Animation library created by Airbnb.
+tools built by Airbnb,2,react-dates,4,produced_by,React date picker by Airbnb.
+Java who invented,1,Java,5,produced_by,Programming language created by Sun Microsystems.
+what company maintains Go,1,Go,5,produced_by,Programming language maintained by Google.
+low-code platforms 2026,1,Bubble,5,direct_match,Visual web application builder.
+low-code platforms 2026,2,OutSystems,5,direct_match,Enterprise low-code platform.
+low-code platforms 2026,3,Mendix,4,direct_match,Low-code platform for enterprise apps.
+low-code platforms 2026,4,Microsoft Power Apps,4,direct_match,Microsoft low-code platform.
+low-code platforms 2026,5,Retool,4,direct_match,Internal tool builder platform.
+databases for real-time analytics,1,ClickHouse,5,direct_match,Columnar database for real-time analytics.
+databases for real-time analytics,2,Druid,5,direct_match,Real-time OLAP datastore.
+databases for real-time analytics,3,Apache Pinot,5,direct_match,Real-time analytics database.
+databases for real-time analytics,4,TimescaleDB,4,direct_match,Time-series database for analytics.
+databases for real-time analytics,5,QuestDB,4,direct_match,Time-series database.
+container runtimes beyond docker,1,Podman,5,alternative,Daemonless container runtime.
+container runtimes beyond docker,2,containerd,5,alternative,Container runtime specification.
+container runtimes beyond docker,3,Singularity,4,alternative,Container platform for HPC.
+container runtimes beyond docker,4,CRI-O,5,direct_match,Kubernetes-native container runtime.
+modern serverless platforms,1,AWS Lambda,5,direct_match,Serverless computing by AWS.
+modern serverless platforms,2,Google Cloud Functions,5,direct_match,Serverless by Google.
+modern serverless platforms,3,Azure Functions,5,direct_match,Serverless by Microsoft.
+modern serverless platforms,4,Vercel,4,direct_match,Serverless platform for Next.js.
+modern serverless platforms,5,Netlify,4,direct_match,Serverless platform for static sites.
+modern serverless platforms,6,Fly.io,4,direct_match,Global serverless platform.
+trending api gateway solutions,1,Kong,5,direct_match,API gateway and service mesh.
+trending api gateway solutions,2,NGINX,5,direct_match,Web server and reverse proxy.
+trending api gateway solutions,3,Ambassador,5,direct_match,Kubernetes API gateway.
+trending api gateway solutions,4,AWS API Gateway,4,direct_match,AWS managed API gateway.
+trending api gateway solutions,5,Traefik,5,direct_match,Cloud-native reverse proxy.
+new testing frameworks 2026,1,Vitest,5,direct_match,Vite-native unit testing framework.
+new testing frameworks 2026,2,Playwright,5,direct_match,Browser automation and testing.
+new testing frameworks 2026,3,Cypress,5,direct_match,End-to-end testing framework.
+new testing frameworks 2026,4,Jest,4,direct_match,JavaScript testing framework.
+new testing frameworks 2026,5,Mocha,4,alternative,Older JavaScript test framework.
+frontend meta-frameworks,1,Next.js,5,direct_match,React meta-framework.
+frontend meta-frameworks,2,Nuxt.js,5,direct_match,Vue meta-framework.
+frontend meta-frameworks,3,SvelteKit,5,direct_match,Svelte meta-framework.
+frontend meta-frameworks,4,Astro,5,direct_match,Static-first meta-framework.
+frontend meta-frameworks,5,Remix,5,direct_match,Full-stack React framework.
+frontend meta-frameworks,6,Qwik,4,direct_match,Resumable framework.
+langchain alternatives,1,LlamaIndex,5,alternative,LLM framework and tool use.
+langchain alternatives,2,Semantic Kernel,4,alternative,AI orchestration framework.
+langchain alternatives,3,OpenAI Assistant API,4,alternative,Built-in LLM orchestration.
+langchain alternatives,4,Promptflow,4,alternative,LLM application development.
+langchain alternatives,5,Hugging Face Transformers,4,related_concept,LLM and NLP library.

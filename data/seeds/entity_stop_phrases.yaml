@@ -29,6 +29,23 @@ stop_phrases:
   - "the solution"
   - "the product"
   - "application language"
+  # --- Haiku-augmented (Phase 0b), conservative subset ---
+  # Only phrases that are clearly placeholder/malformed/generic descriptors.
+  # Risky candidates (e.g. "Visual Studio Solution", "GCC Machine Description",
+  # "GameMaker", "Linden Scripting") are EXCLUDED because they refer to real
+  # technologies or file formats.
+  - "a mathematical"
+  - "c intermediate"
+  - "confidential consortium"
+  - "construye tus propios bloques"
+  - "luminoth python"
+  - "nanosat mo"
+  - "other (please specify):"
+  - "other linux-based"
+  - "relative expression based object"
+  - "structured terminal forms"
+  - "www common"
+  - "automated testing"
 
 stop_regex:
   # Single article-word + single noun: "The API", "A framework"

@@ -34,8 +34,8 @@ aliases:
     aliases: ["ec2", "EC2"]
   - canonical: "Amazon RDS"
     aliases: ["rds", "RDS"]
-  - canonical: "NVIDIA CUDA"
-    aliases: ["CUDA", "cuda"]
+  - canonical: "CUDA"
+    aliases: ["cuda", "NVIDIA CUDA"]
   - canonical: "C++"
     aliases: ["cpp", "cxx", "c++"]
   - canonical: "C#"
@@ -54,3 +54,100 @@ aliases:
     aliases: ["vue", "vuejs"]
   - canonical: "Angular"
     aliases: ["angularjs"]
+  # --- Haiku-augmented (Phase 0b) ---
+  - canonical: "Firebase"
+    aliases: ["firebase", "fir"]
+  - canonical: "Docker"
+    aliases: ["docker"]
+  - canonical: "Terraform"
+    aliases: ["terraform", "tf"]
+  - canonical: "Spring Boot"
+    aliases: ["springboot", "spring-boot"]
+  - canonical: "Apache Kafka"
+    aliases: ["kafka"]
+  - canonical: "Flask"
+    aliases: ["flask"]
+  - canonical: "FastAPI"
+    aliases: ["fastapi"]
+  - canonical: "NumPy"
+    aliases: ["numpy", "np"]
+  - canonical: "Pandas"
+    aliases: ["pandas", "pd"]
+  - canonical: "scikit-learn"
+    aliases: ["sklearn", "scikit"]
+  - canonical: "TensorFlow"
+    aliases: ["tensorflow", "tf"]
+  - canonical: "PyTorch"
+    aliases: ["pytorch", "torch"]
+  - canonical: "Keras"
+    aliases: ["keras"]
+  - canonical: "MLflow"
+    aliases: ["mlflow"]
+  - canonical: "MongoDB"
+    aliases: ["mongodb", "mongo"]
+  - canonical: "MySQL"
+    aliases: ["mysql"]
+  - canonical: "SQLite"
+    aliases: ["sqlite"]
+  - canonical: "Neo4j"
+    aliases: ["neo4j"]
+  - canonical: "Cassandra"
+    aliases: ["cassandra"]
+  - canonical: "Snowflake"
+    aliases: ["snowflake"]
+  - canonical: "BigQuery"
+    aliases: ["bigquery", "bq"]
+  - canonical: "Databricks"
+    aliases: ["databricks"]
+  - canonical: "Elasticsearch"
+    aliases: ["elasticsearch", "es"]
+  - canonical: "Oracle"
+    aliases: ["oracle"]
+  - canonical: "IBM DB2"
+    aliases: ["db2"]
+  - canonical: "Hadoop"
+    aliases: ["hadoop"]
+  - canonical: "Apache Spark"
+    aliases: ["spark"]
+  - canonical: "Cosmos DB"
+    aliases: ["cosmosdb"]
+  - canonical: "OpenGL"
+    aliases: ["opengl"]
+  - canonical: "DirectX"
+    aliases: ["directx"]
+  - canonical: "Metal"
+    aliases: ["metal"]
+  - canonical: "GLSL"
+    aliases: ["glsl"]
+  - canonical: "gRPC"
+    aliases: ["grpc"]
+  - canonical: "GraphQL"
+    aliases: ["graphql"]
+  - canonical: "WebAssembly"
+    aliases: ["wasm", "webassembly"]
+  - canonical: "NGINX"
+    aliases: ["nginx"]
+  - canonical: "OpenShift"
+    aliases: ["openshift"]
+  - canonical: "Oracle Cloud Infrastructure"
+    aliases: ["oci"]
+  - canonical: "Supabase"
+    aliases: ["supabase"]
+  - canonical: "Cloudflare"
+    aliases: ["cloudflare"]
+  - canonical: "SQLAlchemy"
+    aliases: ["sqlalchemy"]
+  - canonical: "OpenAPI"
+    aliases: ["openapi"]
+  - canonical: "Istio"
+    aliases: ["istio"]
+  - canonical: "Envoy"
+    aliases: ["envoy"]
+  - canonical: "Prometheus"
+    aliases: ["prometheus"]
+  - canonical: "CNCF"
+    aliases: ["cncf"]
+  - canonical: "Argo CD"
+    aliases: ["argocd", "argo-cd"]
+  - canonical: "containerd"
+    aliases: ["containerd"]
