@@ -1,0 +1,50 @@
+{
+  "headStatus": "complete",
+  "pageEntities": [
+    {
+      "id": "tech-entity-react",
+      "label": "React",
+      "score": 0.92,
+      "description": "A sample page entity discovered from this page.",
+      "source": "backend"
+    }
+  ],
+  "alternatives": [
+    {
+      "id": "alternative-vite",
+      "title": "Vite docs",
+      "summary": "Compare this page against the Vite ecosystem.",
+      "url": "https://vitejs.dev"
+    }
+  ],
+  "graphRelations": [
+    {
+      "id": "relation-react-vite",
+      "from": "React",
+      "to": "Vite",
+      "type": "ecosystem"
+    }
+  ],
+  "bridgeSuggestions": [
+    {
+      "id": "bridge-ts",
+      "title": "TypeScript migration guide",
+      "reason": "Bridge from JavaScript to TypeScript patterns.",
+      "confidence": 0.72
+    }
+  ],
+  "memoryRecall": [
+    {
+      "id": "recall-state",
+      "label": "React state management",
+      "snippet": "You previously opened content related to React state and hooks."
+    }
+  ],
+  "searchLinks": [
+    {
+      "id": "search-react-architecture",
+      "title": "Search for React architecture",
+      "url": "https://www.google.com/search?q=react+architecture"
+    }
+  ]
+}

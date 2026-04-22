@@ -1,0 +1,36 @@
+{
+  "$id": "browserConfig",
+  "type": "object",
+  "required": ["backendBaseUrl", "backendHostPatterns", "userExcludedDomains", "extractionDefaults", "features"],
+  "properties": {
+    "backendBaseUrl": { "type": "string", "format": "uri" },
+    "backendHostPatterns": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "userExcludedDomains": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "extractionDefaults": {
+      "type": "object",
+      "required": ["visibleTextMaxChars", "selectedTextMaxChars", "headingsMaxCount", "linksMaxCount"],
+      "properties": {
+        "visibleTextMaxChars": { "type": "number", "minimum": 1 },
+        "selectedTextMaxChars": { "type": "number", "minimum": 1 },
+        "headingsMaxCount": { "type": "number", "minimum": 1 },
+        "linksMaxCount": { "type": "number", "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "features": {
+      "type": "object",
+      "required": ["debug"],
+      "properties": {
+        "debug": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

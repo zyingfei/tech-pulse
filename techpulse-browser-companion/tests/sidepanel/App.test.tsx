@@ -1,0 +1,128 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import App from '../../entrypoints/sidepanel/App';
+
+const buildChromeMock = () => {
+  const sendMessage = vi.fn(async (message: { type: string }) => {
+    if (message.type === 'GET_SESSION_CONTEXT') {
+      return { status: 'ok', identity: { visitorId: 'visitor-1', sessionId: 'session-1' } };
+    }
+    if (message.type === 'ANALYZE_ACTIVE_PAGE') {
+      return {
+        status: 'ok',
+        uiStatus: 'ready',
+        data: {
+          headStatus: 'complete',
+          pageEntities: [{ id: 'e1', label: 'React', score: 0.9, description: 'desc', source: 'backend' }],
+          alternatives: [],
+          graphRelations: [],
+          bridgeSuggestions: [],
+          memoryRecall: [],
+          searchLinks: [],
+        },
+        tabId: 7,
+        tabSessionId: 'tab-session-1',
+        snapshot: { url: 'https://example.com' },
+      };
+    }
+    if (message.type === 'TRACK_EVENT') {
+      return { status: 'ok' };
+    }
+    return { status: 'error', reason: 'unknown' };
+  });
+
+  return {
+    runtime: {
+      sendMessage,
+    },
+    storage: {
+      local: {
+        get: async () => ({ techpulse_debug: false }),
+      },
+    },
+    sidePanel: {
+      setPanelBehavior: vi.fn(async () => undefined),
+    },
+    tabs: {
+      query: async () => [{ id: 1 }],
+    },
+    alarms: { create: vi.fn() },
+    scripting: { executeScript: vi.fn() },
+  };
+};
+
+describe('sidepanel App', () => {
+  const openSpy = vi.fn();
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubGlobal('open', openSpy);
+    globalThis.chrome = buildChromeMock() as unknown as typeof globalThis.chrome;
+  });
+
+  it('renders idle state without fixture cards and shows the analyze button', async () => {
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText('TechPulse Browser Companion')).toBeInTheDocument();
+      expect(screen.getByText('Analyze this page')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('React')).not.toBeInTheDocument();
+  });
+
+  it('moves to blocked state when analyze returns blocked result', async () => {
+    const runtime = buildChromeMock();
+    runtime.runtime.sendMessage = vi.fn(async (message: { type: string }) => {
+      if (message.type === 'GET_SESSION_CONTEXT') {
+        return { status: 'ok', identity: { visitorId: 'visitor-1', sessionId: 'session-1' } };
+      }
+      return { status: 'blocked', reason: 'policy blocked', tabSessionId: undefined, data: undefined, snapshot: undefined };
+    }) as typeof runtime.runtime.sendMessage;
+    globalThis.chrome = runtime as unknown as typeof globalThis.chrome;
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Analyze this page/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('policy blocked')).toBeInTheDocument();
+      expect(screen.getByText('Page blocked by policy before extraction.')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('React')).not.toBeInTheDocument();
+  });
+
+  it('opens card actions and preserves the analyzed tab context for tracking', async () => {
+    const runtime = buildChromeMock();
+    globalThis.chrome = runtime as unknown as typeof globalThis.chrome;
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Analyze this page/i }));
+
+    const openButton = await screen.findByRole('button', { name: 'Open' });
+    fireEvent.click(openButton);
+
+    await waitFor(() => {
+      expect(openSpy).toHaveBeenCalledWith(
+        'https://www.google.com/search?q=React',
+        '_blank',
+        'noopener,noreferrer',
+      );
+    });
+
+    await waitFor(() => {
+      expect(runtime.runtime.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'TRACK_EVENT',
+          event: expect.objectContaining({
+            type: 'entity_click',
+            tabId: 7,
+            tabSessionId: 'tab-session-1',
+            pageUrl: 'https://example.com',
+            payload: expect.objectContaining({
+              cardId: 'e1',
+              source: 'pageEntities',
+            }),
+          }),
+        }),
+      );
+    });
+  });
+});
