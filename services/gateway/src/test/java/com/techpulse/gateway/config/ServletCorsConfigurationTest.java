@@ -21,7 +21,8 @@ import org.springframework.http.ResponseEntity;
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
       "grpc.server.port=0",
-      "techpulse.frontend.allowed-origin-patterns=http://localhost:*,http://127.0.0.1:*,http://test-env.example:*"
+      "techpulse.frontend.allowed-origin-patterns=http://localhost:*,http://127.0.0.1:*,http://test-env.example:*",
+      "techpulse.browser.allowed-origin-patterns=chrome-extension://*"
     })
 class ServletCorsConfigurationTest {
 
@@ -87,6 +88,7 @@ class ServletCorsConfigurationTest {
     assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
     assertThat(response.getHeaders().getAccessControlAllowOrigin())
         .isEqualTo("chrome-extension://abcdefghijklmnop");
-    assertThat(response.getHeaders().getAccessControlAllowCredentials()).isTrue();
+    assertThat(Boolean.TRUE.equals(response.getHeaders().getAccessControlAllowCredentials()))
+        .isFalse();
   }
 }

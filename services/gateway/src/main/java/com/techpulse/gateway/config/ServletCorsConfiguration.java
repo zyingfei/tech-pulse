@@ -15,7 +15,8 @@ public class ServletCorsConfiguration {
   @Bean
   CorsFilter corsFilter(
       @Value("${techpulse.frontend.allowed-origin-patterns:http://localhost:*,http://127.0.0.1:*}")
-          String allowedOriginPatternsCsv) {
+          String allowedOriginPatternsCsv,
+      @Value("${techpulse.browser.allowed-origin-patterns}") String browserAllowedOriginPatternsCsv) {
     CorsConfiguration frontendConfiguration = new CorsConfiguration();
     frontendConfiguration.setAllowCredentials(true);
     frontendConfiguration.setAllowedOriginPatterns(parsePatterns(allowedOriginPatternsCsv));
@@ -25,7 +26,9 @@ public class ServletCorsConfiguration {
 
     CorsConfiguration browserConfiguration = new CorsConfiguration(frontendConfiguration);
     browserConfiguration.setAllowedOriginPatterns(
-        mergePatterns(parsePatterns(allowedOriginPatternsCsv), List.of("chrome-extension://*")));
+        mergePatterns(
+            parsePatterns(allowedOriginPatternsCsv), parsePatterns(browserAllowedOriginPatternsCsv)));
+    browserConfiguration.setAllowCredentials(false);
 
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration("/graphql", frontendConfiguration);

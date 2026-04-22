@@ -5,6 +5,7 @@ import static org.mockito.Mockito.when;
 
 import com.techpulse.gateway.Application;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
+import com.techpulse.gateway.rest.dto.BrowserConfigResponse;
 import com.techpulse.proto.catalog.BatchEntityResponse;
 import com.techpulse.proto.catalog.BatchGetEntitiesRequest;
 import com.techpulse.proto.catalog.CatalogServiceGrpc;
@@ -267,21 +268,15 @@ class BrowserFacadeControllerTest {
 
     @Test
     void configReturnsBrowserContract() {
-        ResponseEntity<Map> response =
-                restTemplate.getForEntity(uri("/api/browser/config"), Map.class);
+        ResponseEntity<BrowserConfigResponse> response =
+                restTemplate.getForEntity(uri("/api/browser/config"), BrowserConfigResponse.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody())
-                .containsKeys(
-                        "userExcludedDomains",
-                        "extractionDefaults",
-                        "features");
-
-        @SuppressWarnings("unchecked")
-        Map<String, Object> extractionDefaults =
-                (Map<String, Object>) response.getBody().get("extractionDefaults");
-        assertThat(extractionDefaults.get("visibleTextMaxChars")).isEqualTo(40000);
-        assertThat(extractionDefaults.get("selectedTextMaxChars")).isEqualTo(5000);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().userExcludedDomains()).isEmpty();
+        assertThat(response.getBody().extractionDefaults().visibleTextMaxChars()).isEqualTo(40000);
+        assertThat(response.getBody().extractionDefaults().selectedTextMaxChars()).isEqualTo(5000);
+        assertThat(response.getBody().features().debug()).isFalse();
     }
 
     @Test
@@ -415,6 +410,126 @@ class BrowserFacadeControllerTest {
         assertThat(recordedEvents.get(0).getEvent().getSource()).isEqualTo("extension");
         assertThat(recordedEvents.get(0).getEvent().getEntityId()).isEqualTo("postgres");
         assertThat(recordedEvents.get(0).getEvent().getEventType()).isEqualTo("entity_click");
+        assertThat(recordedEvents.get(0).getEvent().getPayloadJson()).contains("\"eventId\":\"evt-1\"");
+    }
+
+    @Test
+    void annotatePageReturnsEmptyHeadStatusWhenNoMatchesAreFound() {
+        Map<String, Object> body =
+                Map.of(
+                        "visitorId",
+                                "visitor-empty",
+                        "sessionId",
+                                "session-empty",
+                        "tabSessionId",
+                                "tab-session-empty",
+                        "snapshot",
+                                Map.of(
+                                        "url",
+                                                "https://example.com/plain-article",
+                                        "canonicalUrl",
+                                                "https://example.com/plain-article",
+                                        "domain",
+                                                "example.com",
+                                        "title",
+                                                "General engineering notes",
+                                        "visibleText",
+                                                "This article discusses process and teamwork without naming technologies.",
+                                        "headings",
+                                                List.of(Map.of("level", 1, "text", "General engineering notes")),
+                                        "links",
+                                                List.of(),
+                                        "selectedText",
+                                                "",
+                                        "contentHash",
+                                                "hash-empty",
+                                        "extractionMeta",
+                                                Map.of(
+                                                        "visibleTextLength",
+                                                                71,
+                                                        "selectedTextLength",
+                                                                0,
+                                                        "headingsCollected",
+                                                                1,
+                                                        "linksCollected",
+                                                                0,
+                                                        "visibleTextTruncated",
+                                                                false,
+                                                        "selectedTextTruncated",
+                                                                false,
+                                                        "headingsTruncated",
+                                                                false,
+                                                        "linksTruncated",
+                                                                false)));
+
+        ResponseEntity<Map> response =
+                restTemplate.postForEntity(uri("/api/browser/annotate-page"), body, Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().get("headStatus")).isEqualTo("empty");
+        assertThat((List<?>) response.getBody().get("pageEntities")).isEmpty();
+    }
+
+    @Test
+    void eventsBatchLeavesCompositeGraphRelationIdsOutOfEntityField() {
+        Map<String, Object> body =
+                Map.of(
+                        "events",
+                                List.of(
+                                        Map.of(
+                                                "eventId",
+                                                        "evt-graph",
+                                                "type",
+                                                        "graph_relation_click",
+                                                "occurredAt",
+                                                        "2026-04-22T19:30:00Z",
+                                                "visitorId",
+                                                        "visitor-1",
+                                                "sessionId",
+                                                        "session-1",
+                                                "tabSessionId",
+                                                        "tab-session-1",
+                                                "tabId",
+                                                        7,
+                                                "pageUrl",
+                                                        "https://example.com/postgres-kafka-react",
+                                                "payload",
+                                                        Map.of(
+                                                                "cardId",
+                                                                        "postgres|zookeeper|used_with",
+                                                                "source",
+                                                                        "graphRelations")),
+                                        Map.of(
+                                                "eventId",
+                                                        "evt-search",
+                                                "type",
+                                                        "search_link_click",
+                                                "occurredAt",
+                                                        "2026-04-22T19:31:00Z",
+                                                "visitorId",
+                                                        "visitor-1",
+                                                "sessionId",
+                                                        "session-1",
+                                                "tabSessionId",
+                                                        "tab-session-1",
+                                                "tabId",
+                                                        7,
+                                                "pageUrl",
+                                                        "https://example.com/postgres-kafka-react",
+                                                "payload",
+                                                        Map.of(
+                                                                "cardId",
+                                                                        "search:postgres",
+                                                                "source",
+                                                                        "searchLinks"))));
+
+        ResponseEntity<Map> response =
+                restTemplate.postForEntity(uri("/api/browser/events:batch"), body, Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(recordedEvents).hasSize(2);
+        assertThat(recordedEvents.get(0).getEvent().getEntityId()).isBlank();
+        assertThat(recordedEvents.get(1).getEvent().getEntityId()).isEqualTo("postgres");
     }
 
     private URI uri(String path) {

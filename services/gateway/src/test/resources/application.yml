@@ -8,6 +8,7 @@ spring:
 techpulse:
   browser:
     frontend-base-url: ""
+    allowed-origin-patterns: chrome-extension://*
     event-batch-max-size: 100
     page-entity-limit: 6
     related-per-entity-limit: 8

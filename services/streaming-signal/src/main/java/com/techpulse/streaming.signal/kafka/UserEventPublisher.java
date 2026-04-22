@@ -1,5 +1,6 @@
 package com.techpulse.streaming.signal.kafka;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.techpulse.proto.streaming.UserEventEnvelope;
 import java.util.UUID;
@@ -26,7 +27,7 @@ public class UserEventPublisher {
         // the GraphQL client AND persisted by the consumer in the user_event
         // table. Previously the client saw "${visitor}-${millis}" while the
         // consumer generated its own UUID — the two never correlated.
-        String eventId = UUID.randomUUID().toString();
+        String eventId = resolveEventId(envelope);
         try {
             String key =
                     envelope.getSessionId().isBlank()
@@ -52,6 +53,34 @@ public class UserEventPublisher {
             log.error("Failed to publish user event", e);
             throw new RuntimeException("Publish failed", e);
         }
+    }
+
+    String resolveEventId(UserEventEnvelope envelope) {
+        String clientEventId = extractClientEventId(envelope.getPayloadJson());
+        if (!clientEventId.isBlank()) {
+            try {
+                return UUID.fromString(clientEventId).toString();
+            } catch (IllegalArgumentException ignored) {
+                log.warn("Ignoring non-UUID browser eventId '{}'", clientEventId);
+            }
+        }
+        return UUID.randomUUID().toString();
+    }
+
+    private String extractClientEventId(String payloadJson) {
+        if (payloadJson == null || payloadJson.isBlank()) {
+            return "";
+        }
+        try {
+            JsonNode payload = objectMapper.readTree(payloadJson);
+            JsonNode eventId = payload.get("eventId");
+            if (eventId != null && eventId.isTextual()) {
+                return eventId.asText().trim();
+            }
+        } catch (Exception e) {
+            log.warn("Failed to parse browser payload_json for eventId", e);
+        }
+        return "";
     }
 
     public record EventRecord(

@@ -3,6 +3,7 @@ package com.techpulse.gateway.rest;
 import com.techpulse.gateway.browser.BrowserFacadeService;
 import com.techpulse.gateway.rest.dto.BrowserAnnotateRequest;
 import com.techpulse.gateway.rest.dto.BrowserAnnotationResponse;
+import com.techpulse.gateway.rest.dto.BrowserConfigResponse;
 import com.techpulse.gateway.rest.dto.BrowserEventsBatchRequest;
 import com.techpulse.gateway.rest.dto.BrowserEventsBatchResponse;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -10,7 +11,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/browser")
@@ -22,7 +22,7 @@ public class BrowserFacadeController {
     }
 
     @GetMapping("/config")
-    public Map<String, Object> config() {
+    public BrowserConfigResponse config() {
         return browserFacadeService.getConfig();
     }
 

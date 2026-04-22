@@ -6,6 +6,7 @@ import com.techpulse.gateway.config.RequestContextFactory;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
 import com.techpulse.gateway.rest.dto.BrowserAnnotateRequest;
 import com.techpulse.gateway.rest.dto.BrowserAnnotationResponse;
+import com.techpulse.gateway.rest.dto.BrowserConfigResponse;
 import com.techpulse.gateway.rest.dto.BrowserEventsBatchRequest;
 import com.techpulse.gateway.rest.dto.BrowserEventsBatchResponse;
 import com.techpulse.proto.catalog.BatchEntityResponse;
@@ -68,22 +69,17 @@ public class BrowserFacadeService {
         this.objectMapper = objectMapper;
     }
 
-    public Map<String, Object> getConfig() {
-        return Map.of(
-                "userExcludedDomains",
+    public BrowserConfigResponse getConfig() {
+        return new BrowserConfigResponse(
+                null,
+                null,
                 properties.userExcludedDomains(),
-                "extractionDefaults",
-                Map.of(
-                        "visibleTextMaxChars",
+                new BrowserConfigResponse.ExtractionDefaults(
                         properties.visibleTextMaxChars(),
-                        "selectedTextMaxChars",
                         properties.selectedTextMaxChars(),
-                        "headingsMaxCount",
                         properties.headingsMaxCount(),
-                        "linksMaxCount",
                         properties.linksMaxCount()),
-                "features",
-                Map.of("debug", properties.debug()));
+                new BrowserConfigResponse.BrowserFeatures(properties.debug()));
     }
 
     public BrowserAnnotationResponse annotatePage(BrowserAnnotateRequest request) {
@@ -672,6 +668,9 @@ public class BrowserFacadeService {
             return "empty";
         }
         if (!hasRenderableData) {
+            if (!relatedDegraded && !recommendationDegraded) {
+                return "empty";
+            }
             return "partial";
         }
         if (relatedDegraded || recommendationDegraded) {
@@ -699,8 +698,30 @@ public class BrowserFacadeService {
         if (event.payload() == null) {
             return "";
         }
-        Object cardId = event.payload().get("cardId");
-        return cardId == null ? "" : cardId.toString();
+        String explicitEntityId = payloadString(event.payload(), "entityId");
+        if (!explicitEntityId.isBlank()) {
+            return explicitEntityId;
+        }
+
+        String cardId = payloadString(event.payload(), "cardId");
+        if (cardId.isBlank()) {
+            return "";
+        }
+        if (cardId.startsWith("search:")) {
+            return cardId.substring("search:".length());
+        }
+        if (cardId.contains("|")) {
+            return "";
+        }
+
+        String source = payloadString(event.payload(), "source");
+        if (source.isBlank()) {
+            return cardId;
+        }
+        return switch (source) {
+            case "pageEntities", "alternatives", "bridgeSuggestions", "memoryRecall" -> cardId;
+            default -> "";
+        };
     }
 
     private Integer extractNumericPosition(Map<String, Object> payload) {
@@ -712,6 +733,14 @@ public class BrowserFacadeService {
             return number.intValue();
         }
         return null;
+    }
+
+    private String payloadString(Map<String, Object> payload, String key) {
+        if (payload == null) {
+            return "";
+        }
+        Object value = payload.get(key);
+        return value == null ? "" : value.toString().trim();
     }
 
     private String serializePayload(BrowserEventsBatchRequest.BrowserEventEnvelope event) {
