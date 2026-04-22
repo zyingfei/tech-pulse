@@ -152,6 +152,12 @@ def _apply_suppression(dsn: str | None, ids: list[str]) -> int:
 
 
 def _default_dsn() -> str:
+    # Prefer DATABASE_URL — every other pipeline script reads this, and
+    # prefect_pipeline passes it in env_overrides. Fall through to
+    # piece-wise DB_* env vars for local-dev convenience.
+    db_url = os.getenv("DATABASE_URL")
+    if db_url:
+        return db_url
     host = os.getenv("DB_HOST", "localhost")
     port = os.getenv("DB_PORT", "5432")
     name = os.getenv("DB_NAME", "techpulse")
