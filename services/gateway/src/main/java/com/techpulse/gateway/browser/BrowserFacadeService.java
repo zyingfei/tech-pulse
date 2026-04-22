@@ -30,6 +30,8 @@ import com.techpulse.proto.streaming.RecordUserEventResponse;
 import com.techpulse.proto.streaming.StreamingSignalServiceGrpc;
 import com.techpulse.proto.streaming.UserEventEnvelope;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -40,6 +42,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -85,6 +88,7 @@ public class BrowserFacadeService {
     public BrowserAnnotationResponse annotatePage(BrowserAnnotateRequest request) {
         BrowserAnnotateRequest.PageSnapshot snapshot = requireSnapshot(request);
         validateSnapshot(snapshot);
+        String requestId = UUID.randomUUID().toString();
 
         RequestContext context =
                 contextFactory.create().toBuilder()
@@ -112,6 +116,8 @@ public class BrowserFacadeService {
 
         String headStatus =
                 determineHeadStatus(snapshot, pageEntities, related.degraded(), recommendations.degraded());
+        String generatedAt =
+                OffsetDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
 
         return new BrowserAnnotationResponse(
                 headStatus,
@@ -120,7 +126,15 @@ public class BrowserFacadeService {
                 graphRelations,
                 bridgeSuggestions,
                 List.of(),
-                searchLinks);
+                searchLinks,
+                List.of(),
+                new BrowserAnnotationResponse.Metadata(
+                        requestId,
+                        generatedAt,
+                        "browser_sidepanel",
+                        "browser_ranker",
+                        null,
+                        false));
     }
 
     public BrowserEventsBatchResponse ingestEvents(BrowserEventsBatchRequest request) {
