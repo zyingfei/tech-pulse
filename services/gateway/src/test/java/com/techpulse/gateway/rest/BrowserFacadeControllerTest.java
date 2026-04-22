@@ -1,11 +1,15 @@
 package com.techpulse.gateway.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.techpulse.gateway.Application;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
 import com.techpulse.gateway.rest.dto.BrowserConfigResponse;
+import com.techpulse.gateway.rest.dto.BrowserEventsBatchResponse;
 import com.techpulse.proto.catalog.BatchEntityResponse;
 import com.techpulse.proto.catalog.BatchGetEntitiesRequest;
 import com.techpulse.proto.catalog.CatalogServiceGrpc;
@@ -58,6 +62,8 @@ import org.springframework.http.ResponseEntity;
 class BrowserFacadeControllerTest {
 
     @LocalServerPort private int port;
+
+    @Autowired private ObjectMapper objectMapper;
 
     @Autowired private TestRestTemplate restTemplate;
 
@@ -411,6 +417,33 @@ class BrowserFacadeControllerTest {
         assertThat(recordedEvents.get(0).getEvent().getEntityId()).isEqualTo("postgres");
         assertThat(recordedEvents.get(0).getEvent().getEventType()).isEqualTo("entity_click");
         assertThat(recordedEvents.get(0).getEvent().getPayloadJson()).contains("\"eventId\":\"evt-1\"");
+    }
+
+    @Test
+    void browserEventsBatchResponseSerializesRejectedEventsAsStructuredObjects()
+            throws JsonProcessingException {
+        BrowserEventsBatchResponse response =
+                new BrowserEventsBatchResponse(
+                        0,
+                        List.of(
+                                new BrowserEventsBatchResponse.RejectedEvent(
+                                        "evt-123", "requestId_required")));
+
+        String json = objectMapper.writeValueAsString(response);
+
+        assertThat(json)
+                .isEqualTo(
+                        "{\"accepted\":0,\"rejected\":[{\"eventId\":\"evt-123\",\"reason\":\"requestId_required\"}]}");
+    }
+
+    @Test
+    void browserEventsBatchResponseRejectsLegacyStringRejectedPayload() {
+        assertThatThrownBy(
+                        () ->
+                                objectMapper.readValue(
+                                        "{\"accepted\":0,\"rejected\":[\"legacy-string\"]}",
+                                        BrowserEventsBatchResponse.class))
+                .isInstanceOf(JsonProcessingException.class);
     }
 
     @Test
