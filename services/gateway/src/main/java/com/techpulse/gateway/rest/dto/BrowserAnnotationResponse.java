@@ -1,0 +1,26 @@
+package com.techpulse.gateway.rest.dto;
+
+import java.util.List;
+
+public record BrowserAnnotationResponse(
+        String headStatus,
+        List<AnnotationEntity> pageEntities,
+        List<AnnotationAlternative> alternatives,
+        List<AnnotationRelation> graphRelations,
+        List<AnnotationBridgeSuggestion> bridgeSuggestions,
+        List<AnnotationMemoryRecall> memoryRecall,
+        List<AnnotationSearchLink> searchLinks) {
+    public record AnnotationEntity(
+            String id, String label, double score, String description, String source) {}
+
+    public record AnnotationAlternative(String id, String title, String summary, String url) {}
+
+    public record AnnotationRelation(String id, String from, String to, String type) {}
+
+    public record AnnotationBridgeSuggestion(
+            String id, String title, String reason, double confidence) {}
+
+    public record AnnotationMemoryRecall(String id, String label, String snippet) {}
+
+    public record AnnotationSearchLink(String id, String title, String url) {}
+}

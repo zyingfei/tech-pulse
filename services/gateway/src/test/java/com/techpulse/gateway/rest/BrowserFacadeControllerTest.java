@@ -1,0 +1,451 @@
+package com.techpulse.gateway.rest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+
+import com.techpulse.gateway.Application;
+import com.techpulse.gateway.grpc.InternalGrpcClients;
+import com.techpulse.proto.catalog.BatchEntityResponse;
+import com.techpulse.proto.catalog.BatchGetEntitiesRequest;
+import com.techpulse.proto.catalog.CatalogServiceGrpc;
+import com.techpulse.proto.catalog.Entity;
+import com.techpulse.proto.catalog.ResolveAliasRequest;
+import com.techpulse.proto.catalog.ResolveAliasResponse;
+import com.techpulse.proto.catalog.SearchEntitiesRequest;
+import com.techpulse.proto.catalog.SearchEntitiesResponse;
+import com.techpulse.proto.catalog.SearchHit;
+import com.techpulse.proto.graph.Adjacency;
+import com.techpulse.proto.graph.GetRelatedTechnologiesRequest;
+import com.techpulse.proto.graph.GetRelatedTechnologiesResponse;
+import com.techpulse.proto.graph.GraphServiceGrpc;
+import com.techpulse.proto.recommendation.DiscoverTechnologiesRequest;
+import com.techpulse.proto.recommendation.DiscoverTechnologiesResponse;
+import com.techpulse.proto.recommendation.Recommendation;
+import com.techpulse.proto.registry.ReasonRef;
+import com.techpulse.proto.registry.RelationRef;
+import com.techpulse.proto.streaming.RecordUserEventRequest;
+import com.techpulse.proto.streaming.RecordUserEventResponse;
+import com.techpulse.proto.streaming.StreamingSignalServiceGrpc;
+import io.grpc.ManagedChannel;
+import io.grpc.Server;
+import io.grpc.inprocess.InProcessChannelBuilder;
+import io.grpc.inprocess.InProcessServerBuilder;
+import io.grpc.stub.StreamObserver;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+
+@SpringBootTest(
+        classes = Application.class,
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "grpc.server.port=0")
+class BrowserFacadeControllerTest {
+
+    @LocalServerPort private int port;
+
+    @Autowired private TestRestTemplate restTemplate;
+
+    @MockBean private InternalGrpcClients internalGrpcClients;
+
+    private ManagedChannel channel;
+    private Server server;
+    private final List<RecordUserEventRequest> recordedEvents = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() throws Exception {
+        recordedEvents.clear();
+
+        Map<String, Entity> entities =
+                Map.of(
+                        "postgres",
+                                entity(
+                                        "postgres",
+                                        "PostgreSQL",
+                                        "Relational database",
+                                        "https://www.postgresql.org",
+                                        ""),
+                        "kafka",
+                                entity(
+                                        "kafka",
+                                        "Kafka",
+                                        "Distributed event streaming platform",
+                                        "https://kafka.apache.org",
+                                        ""),
+                        "react",
+                                entity(
+                                        "react",
+                                        "React",
+                                        "UI library for building interfaces",
+                                        "https://react.dev",
+                                        ""),
+                        "mysql",
+                                entity(
+                                        "mysql",
+                                        "MySQL",
+                                        "Open source relational database",
+                                        "https://www.mysql.com",
+                                        ""),
+                        "zookeeper",
+                                entity(
+                                        "zookeeper",
+                                        "ZooKeeper",
+                                        "Distributed coordination service",
+                                        "https://zookeeper.apache.org",
+                                        ""),
+                        "timescaledb",
+                                entity(
+                                        "timescaledb",
+                                        "TimescaleDB",
+                                        "Time-series extension for PostgreSQL",
+                                        "https://www.timescale.com",
+                                        ""));
+
+        String serverName = InProcessServerBuilder.generateName();
+        server =
+                InProcessServerBuilder.forName(serverName)
+                        .directExecutor()
+                        .addService(
+                                new CatalogServiceGrpc.CatalogServiceImplBase() {
+                                    @Override
+                                    public void resolveAlias(
+                                            ResolveAliasRequest request,
+                                            StreamObserver<ResolveAliasResponse> responseObserver) {
+                                        String alias = request.getAlias().toLowerCase(Locale.ROOT);
+                                        String canonicalId =
+                                                switch (alias) {
+                                                    case "postgres", "postgresql" -> "postgres";
+                                                    case "kafka" -> "kafka";
+                                                    case "react" -> "react";
+                                                    default -> "";
+                                                };
+                                        responseObserver.onNext(
+                                                ResolveAliasResponse.newBuilder()
+                                                        .setCanonicalId(canonicalId)
+                                                        .setFound(!canonicalId.isBlank())
+                                                        .build());
+                                        responseObserver.onCompleted();
+                                    }
+
+                                    @Override
+                                    public void batchGetEntities(
+                                            BatchGetEntitiesRequest request,
+                                            StreamObserver<BatchEntityResponse> responseObserver) {
+                                        BatchEntityResponse.Builder response = BatchEntityResponse.newBuilder();
+                                        for (String id : request.getIdsList()) {
+                                            Entity entity = entities.get(id);
+                                            if (entity != null) {
+                                                response.addEntities(entity);
+                                            }
+                                        }
+                                        responseObserver.onNext(response.build());
+                                        responseObserver.onCompleted();
+                                    }
+
+                                    @Override
+                                    public void searchEntities(
+                                            SearchEntitiesRequest request,
+                                            StreamObserver<SearchEntitiesResponse> responseObserver) {
+                                        String query = request.getQuery().toLowerCase(Locale.ROOT);
+                                        SearchEntitiesResponse.Builder response = SearchEntitiesResponse.newBuilder();
+                                        if (query.contains("postgres")) {
+                                            response.addResults(searchHit(entities.get("postgres"), 1.0f, 0.9f));
+                                        }
+                                        if (query.contains("kafka")) {
+                                            response.addResults(searchHit(entities.get("kafka"), 0.95f, 0.7f));
+                                        }
+                                        if (query.contains("react")) {
+                                            response.addResults(searchHit(entities.get("react"), 0.9f, 0.8f));
+                                        }
+                                        response.setTotalCount(response.getResultsCount());
+                                        responseObserver.onNext(response.build());
+                                        responseObserver.onCompleted();
+                                    }
+                                })
+                        .addService(
+                                new GraphServiceGrpc.GraphServiceImplBase() {
+                                    @Override
+                                    public void getRelatedTechnologies(
+                                            GetRelatedTechnologiesRequest request,
+                                            StreamObserver<GetRelatedTechnologiesResponse> responseObserver) {
+                                        GetRelatedTechnologiesResponse.Builder response =
+                                                GetRelatedTechnologiesResponse.newBuilder();
+                                        if ("postgres".equals(request.getEntityId())) {
+                                            response.addRelated(adjacency("mysql", "alternative_to", 0.82f));
+                                        }
+                                        if ("kafka".equals(request.getEntityId())) {
+                                            response.addRelated(adjacency("zookeeper", "used_with", 0.77f));
+                                        }
+                                        if ("react".equals(request.getEntityId())) {
+                                            response.addRelated(adjacency("mysql", "mentioned_with", 0.32f));
+                                        }
+                                        responseObserver.onNext(response.build());
+                                        responseObserver.onCompleted();
+                                    }
+                                })
+                        .addService(
+                                new com.techpulse.proto.recommendation.RecommendationServiceGrpc
+                                        .RecommendationServiceImplBase() {
+                                    @Override
+                                    public void discoverTechnologies(
+                                            DiscoverTechnologiesRequest request,
+                                            StreamObserver<DiscoverTechnologiesResponse> responseObserver) {
+                                        Recommendation recommendation =
+                                                Recommendation.newBuilder()
+                                                        .setEntityId("timescaledb")
+                                                        .setScore(
+                                                                request.getSeedEntityIdsCount() > 0
+                                                                        ? 0.88f
+                                                                        : 0.61f)
+                                                        .addReasonRefs(
+                                                                ReasonRef.newBuilder()
+                                                                        .setKey("semantic_match")
+                                                                        .build())
+                                                        .build();
+                                        responseObserver.onNext(
+                                                DiscoverTechnologiesResponse.newBuilder()
+                                                        .addRecommendations(recommendation)
+                                                        .build());
+                                        responseObserver.onCompleted();
+                                    }
+                                })
+                        .addService(
+                                new StreamingSignalServiceGrpc.StreamingSignalServiceImplBase() {
+                                    @Override
+                                    public void recordUserEvent(
+                                            RecordUserEventRequest request,
+                                            StreamObserver<RecordUserEventResponse> responseObserver) {
+                                        recordedEvents.add(request);
+                                        responseObserver.onNext(
+                                                RecordUserEventResponse.newBuilder()
+                                                        .setEventId("evt-" + recordedEvents.size())
+                                                        .setStatus("accepted")
+                                                        .build());
+                                        responseObserver.onCompleted();
+                                    }
+                                })
+                        .build()
+                        .start();
+
+        channel = InProcessChannelBuilder.forName(serverName).directExecutor().build();
+
+        when(internalGrpcClients.getCatalogServiceStub())
+                .thenReturn(CatalogServiceGrpc.newBlockingStub(channel));
+        when(internalGrpcClients.getGraphServiceStub())
+                .thenReturn(GraphServiceGrpc.newBlockingStub(channel));
+        when(internalGrpcClients.getRecommendationServiceStub())
+                .thenReturn(
+                        com.techpulse.proto.recommendation.RecommendationServiceGrpc
+                                .newBlockingStub(channel));
+        when(internalGrpcClients.getStreamingSignalServiceStub())
+                .thenReturn(StreamingSignalServiceGrpc.newBlockingStub(channel));
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (channel != null) {
+            channel.shutdownNow();
+        }
+        if (server != null) {
+            server.shutdownNow();
+        }
+    }
+
+    @Test
+    void configReturnsBrowserContract() {
+        ResponseEntity<Map> response =
+                restTemplate.getForEntity(uri("/api/browser/config"), Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody())
+                .containsKeys(
+                        "userExcludedDomains",
+                        "extractionDefaults",
+                        "features");
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> extractionDefaults =
+                (Map<String, Object>) response.getBody().get("extractionDefaults");
+        assertThat(extractionDefaults.get("visibleTextMaxChars")).isEqualTo(40000);
+        assertThat(extractionDefaults.get("selectedTextMaxChars")).isEqualTo(5000);
+    }
+
+    @Test
+    void annotatePageReturnsRenderableBrowserPayload() {
+        Map<String, Object> body =
+                Map.of(
+                        "visitorId",
+                                "visitor-1",
+                        "sessionId",
+                                "session-1",
+                        "tabSessionId",
+                                "tab-session-1",
+                        "snapshot",
+                                Map.of(
+                                        "url",
+                                                "https://example.com/postgres-kafka-react",
+                                        "canonicalUrl",
+                                                "https://example.com/postgres-kafka-react",
+                                        "domain",
+                                                "example.com",
+                                        "title",
+                                                "Postgres Kafka React stack",
+                                        "visibleText",
+                                                "We use Postgres and Kafka with React in production.",
+                                        "headings",
+                                                List.of(
+                                                        Map.of(
+                                                                "level",
+                                                                        1,
+                                                                "text",
+                                                                        "React on Kafka with Postgres")),
+                                        "links",
+                                                List.of(),
+                                        "selectedText",
+                                                "Postgres Kafka React",
+                                        "contentHash",
+                                                "hash-1",
+                                        "extractionMeta",
+                                                Map.of(
+                                                        "visibleTextLength",
+                                                                53,
+                                                        "selectedTextLength",
+                                                                21,
+                                                        "headingsCollected",
+                                                                1,
+                                                        "linksCollected",
+                                                                0,
+                                                        "visibleTextTruncated",
+                                                                false,
+                                                        "selectedTextTruncated",
+                                                                false,
+                                                        "headingsTruncated",
+                                                                false,
+                                                        "linksTruncated",
+                                                                false)));
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        ResponseEntity<Map> response =
+                restTemplate.postForEntity(
+                        uri("/api/browser/annotate-page"), new HttpEntity<>(body, headers), Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().get("headStatus")).isEqualTo("complete");
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> pageEntities =
+                (List<Map<String, Object>>) response.getBody().get("pageEntities");
+        assertThat(pageEntities)
+                .extracting(item -> item.get("id"))
+                .contains("postgres", "kafka", "react");
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> alternatives =
+                (List<Map<String, Object>>) response.getBody().get("alternatives");
+        assertThat(alternatives).extracting(item -> item.get("id")).contains("mysql");
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> graphRelations =
+                (List<Map<String, Object>>) response.getBody().get("graphRelations");
+        assertThat(graphRelations).extracting(item -> item.get("to")).contains("ZooKeeper");
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> bridgeSuggestions =
+                (List<Map<String, Object>>) response.getBody().get("bridgeSuggestions");
+        assertThat(bridgeSuggestions).extracting(item -> item.get("id")).contains("timescaledb");
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> memoryRecall =
+                (List<Map<String, Object>>) response.getBody().get("memoryRecall");
+        assertThat(memoryRecall).isEmpty();
+    }
+
+    @Test
+    void eventsBatchRoutesExtensionEventsThroughStreamingSignal() {
+        Map<String, Object> body =
+                Map.of(
+                        "events",
+                                List.of(
+                                        Map.of(
+                                                "eventId",
+                                                        "evt-1",
+                                                "type",
+                                                        "entity_click",
+                                                "occurredAt",
+                                                        "2026-04-22T19:30:00Z",
+                                                "visitorId",
+                                                        "visitor-1",
+                                                "sessionId",
+                                                        "session-1",
+                                                "tabSessionId",
+                                                        "tab-session-1",
+                                                "tabId",
+                                                        7,
+                                                "pageUrl",
+                                                        "https://example.com/postgres-kafka-react",
+                                                "payload",
+                                                        Map.of(
+                                                                "cardId",
+                                                                        "postgres",
+                                                                "source",
+                                                                        "pageEntities"))));
+
+        ResponseEntity<Map> response =
+                restTemplate.postForEntity(uri("/api/browser/events:batch"), body, Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().get("accepted")).isEqualTo(1);
+        assertThat(recordedEvents).hasSize(1);
+        assertThat(recordedEvents.get(0).getEvent().getSource()).isEqualTo("extension");
+        assertThat(recordedEvents.get(0).getEvent().getEntityId()).isEqualTo("postgres");
+        assertThat(recordedEvents.get(0).getEvent().getEventType()).isEqualTo("entity_click");
+    }
+
+    private URI uri(String path) {
+        return URI.create("http://localhost:" + port + path);
+    }
+
+    private Entity entity(
+            String id, String canonicalName, String description, String homepageUrl, String repositoryUrl) {
+        return Entity.newBuilder()
+                .setId(id)
+                .setCanonicalName(canonicalName)
+                .setDescription(description)
+                .setHomepageUrl(homepageUrl)
+                .setRepositoryUrl(repositoryUrl)
+                .setQualityScore(0.9f)
+                .build();
+    }
+
+    private static SearchHit searchHit(Entity entity, float lexicalScore, float semanticScore) {
+        return SearchHit.newBuilder()
+                .setEntity(entity)
+                .setLexicalScore(lexicalScore)
+                .setSemanticScore(semanticScore)
+                .build();
+    }
+
+    private static Adjacency adjacency(String targetId, String relationType, float weight) {
+        return Adjacency.newBuilder()
+                .setToEntityId(targetId)
+                .setRelationRef(RelationRef.newBuilder().setKey(relationType).build())
+                .setWeight(weight)
+                .build();
+    }
+}
