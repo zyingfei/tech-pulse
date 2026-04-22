@@ -23,9 +23,24 @@ REGISTRY="${LOCAL_REGISTRY:-localhost:5000}"
 IMAGE_TAG="techpulse/pipeline:${PIPELINE_K3S_IMAGE_TAG:-test-env}"
 REG_LATEST="${REGISTRY}/techpulse/pipeline:${PIPELINE_K3S_IMAGE_TAG:-test-env}"
 
-# Content hash: Dockerfile + all git-tracked pipeline files
+# Content hash: everything that affects what ends up in the image.
+# Keep this list in sync with what pipeline.Dockerfile actually COPYs.
+# Notably includes:
+#   - .dockerignore (controls what the build context includes — a change
+#     that un-ignores data/seeds/ must trigger a rebuild even if no
+#     pipeline/ file changed)
+#   - deploy/pipeline.Dockerfile
+#   - pipeline/ (all tracked source)
+#   - data/seeds/ (YAMLs bundled at image build time)
+#   - services/entity-catalog/src/main/resources/db/migration/ (Flyway
+#     migrations copied in by the Dockerfile)
 content_hash() {
-  git ls-files -- deploy/pipeline.Dockerfile pipeline \
+  git ls-files -- \
+    .dockerignore \
+    deploy/pipeline.Dockerfile \
+    pipeline \
+    data/seeds \
+    services/entity-catalog/src/main/resources/db/migration \
     | sort | xargs sha256sum 2>/dev/null | sha256sum | cut -c1-12
 }
 

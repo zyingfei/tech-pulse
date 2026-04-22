@@ -395,7 +395,100 @@ def load_entities_and_aliases(
             [(r["tech_id"], r["alias"]) for r in valid_alias_records],
         )
 
+        # Curated acronym aliases (data/seeds/curated_aliases.yaml).  These are
+        # the FLOOR of dogfood-query coverage: hard-coded aws → Amazon Web
+        # Services, k8s → Kubernetes, etc. Resolver-derived aliases AND
+        # Wikidata P1449 (Stream B) layer on top via separate paths; this
+        # one guarantees acronyms the user types match the canonical even
+        # when Wikidata nicknames are sparse.
+        _load_curated_aliases(cur, loaded_ids)
+
     conn.commit()
+
+
+def _load_curated_aliases(cur, loaded_ids: set) -> None:
+    """Read data/seeds/curated_aliases.yaml and insert (tech_id, alias) rows.
+
+    Matches each YAML canonical name against technology.name (display) or
+    technology.canonical_name (slug) case-insensitively.  Silently skips
+    entries whose canonical isn't in the loaded technology set — resolution
+    may have merged or dropped it.
+    """
+    import yaml  # lazy import — only needed here
+    from pathlib import Path
+
+    # Seeds live OUTSIDE /app/data in the pipeline container (that path is
+    # PVC-mounted and shadows image-baked files); resolve via env var.
+    seeds_dir = Path(os.getenv("TECHPULSE_SEEDS_DIR") or (
+        Path(__file__).resolve().parents[2] / "data" / "seeds"
+    ))
+    curated_path = seeds_dir / "curated_aliases.yaml"
+    if not curated_path.exists():
+        print(f"[load] curated_aliases.yaml not found at {curated_path} — skipping")
+        return
+
+    try:
+        doc = yaml.safe_load(curated_path.read_text()) or {}
+    except Exception as exc:  # noqa: BLE001
+        print(f"[load] WARNING: failed to parse curated_aliases.yaml: {exc}")
+        return
+
+    entries = doc.get("aliases") or []
+    if not entries:
+        return
+
+    rows = []
+    missed = []
+    for entry in entries:
+        canonical = (entry.get("canonical") or "").strip()
+        if not canonical:
+            continue
+        slug = canonical.lower().replace(" ", "-")
+        # Three-tier match, most-specific-first:
+        #  1. exact display name (lower)
+        #  2. exact canonical slug
+        #  3. canonical slug + "-*" prefix match — handles the case where
+        #     resolve_entities appended a parenthetical acronym to the slug,
+        #     e.g. curated "Amazon Web Services" → alpha canonical
+        #     "amazon-web-services-aws" (Name: "Amazon Web Services (AWS)").
+        #     Prefix on the slug avoids LIKE wildcards bleeding into unrelated
+        #     entities as long as the curated canonical is a full prefix.
+        cur.execute(
+            """
+            SELECT id FROM technology
+            WHERE lower(name) = lower(%s)
+               OR canonical_name = %s
+               OR canonical_name LIKE %s
+            ORDER BY (lower(name) = lower(%s)) DESC,
+                     (canonical_name = %s) DESC,
+                     length(canonical_name) ASC
+            LIMIT 1
+            """,
+            (canonical, slug, slug + "-%", canonical, slug),
+        )
+        row = cur.fetchone()
+        if not row:
+            missed.append(canonical)
+            continue
+        tech_id = row[0]
+        if tech_id not in loaded_ids:
+            missed.append(f"{canonical} (not in loaded set)")
+            continue
+        for alias in entry.get("aliases") or []:
+            if alias and alias.strip():
+                rows.append((tech_id, alias.strip()))
+
+    if rows:
+        execute_values(
+            cur,
+            "INSERT INTO technology_alias (tech_id, alias) VALUES %s ON CONFLICT DO NOTHING",
+            rows,
+        )
+        print(f"[load] inserted {len(rows)} curated alias rows from {curated_path.name}")
+
+    if missed:
+        print(f"[load] curated_aliases: {len(missed)} canonicals didn't match "
+              f"(examples: {missed[:5]})")
 
 
 def main(argv: list[str] | None = None) -> int:

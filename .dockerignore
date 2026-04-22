@@ -3,6 +3,13 @@
 **/build
 **/.gradle
 **/node_modules
-data
+# data/* (not bare `data`) so Docker descends into the directory and
+# applies the negations below. A bare `data` would exclude the whole
+# directory before checking — negations like `!data/seeds` would have
+# no effect. Local dev artifacts (discussion_signals.parquet, etc.)
+# still stay out because they're top-level files under data/.
+data/*
+!data/seeds
+!data/seeds/**
 tmp
 *.log

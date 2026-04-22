@@ -16,8 +16,10 @@ class PresetResolverTest {
     void resolvesHomelabSmallPresetWithDefaultStages() {
         PipelineRunSpec spec = resolver.resolve("homelab_small");
         assertThat(spec.getRunType()).isEqualTo("batch-etl");
+        // dq-v1 added the 'enrich' stage between 'load' and 'features' for
+        // semantic-edge extraction + phantom cleanup.
         assertThat(spec.getStages())
-                .containsExactly("ingest", "resolve", "load", "features", "index");
+                .containsExactly("ingest", "resolve", "load", "enrich", "features", "index");
     }
 
     @Test

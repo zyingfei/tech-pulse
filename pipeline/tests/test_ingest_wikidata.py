@@ -322,3 +322,65 @@ class TestFetchAliases:
         result = iw.fetch_aliases([f"Q{i}" for i in range(2500)])
         assert call_count[0] == 3
         assert result == {}
+
+
+class TestAliasQueryUnionP1449:
+    """B1: the alias SPARQL now UNION-fetches skos:altLabel AND wdt:P1449.
+
+    We don't hit the network — we assert the query template itself contains
+    both properties and the binding-parser demux correctly attributes each
+    alias to its bucket.
+    """
+
+    def test_alias_query_contains_both_properties(self):
+        # Template substitution with a single placeholder item.
+        rendered = iw.ALIAS_QUERY.format(items="wd:Q28865")
+        assert "skos:altLabel" in rendered, "altLabel arm missing from UNION"
+        assert "wdt:P1449" in rendered, "P1449 arm missing from UNION"
+        assert "UNION" in rendered, "altLabel and P1449 must be UNION-joined"
+        # English-only filter applies to BOTH arms — we don't want Japanese
+        # nicknames leaking into the English-only aliases bucket.
+        assert rendered.count('LANG(?') >= 2
+
+    def test_fetch_aliases_demuxes_altlabel_and_nickname(self, monkeypatch):
+        """SPARQL returns aliases/altlabels/nicknames per item; fetch_aliases
+        should keep the three buckets separate for downstream attribution."""
+        # Simulate the shape the real SPARQL engine returns with GROUP_CONCAT.
+        bindings = [
+            {
+                "item": {"value": "http://www.wikidata.org/entity/Q28865"},
+                "aliases": {"value": "Py|python3"},
+                "altlabels": {"value": "Py"},
+                "nicknames": {"value": "python3"},
+            },
+            {
+                "item": {"value": "http://www.wikidata.org/entity/Q251"},
+                "aliases": {"value": "JVM lang"},
+                "altlabels": {"value": "JVM lang"},
+                "nicknames": {"value": ""},
+            },
+        ]
+        monkeypatch.setattr(iw, "_sparql", lambda q: bindings)
+        result = iw.fetch_aliases(["Q28865", "Q251"])
+        assert set(result) == {"Q28865", "Q251"}
+        assert result["Q28865"]["aliases"] == "Py|python3"
+        assert result["Q28865"]["altlabels"] == "Py"
+        assert result["Q28865"]["nicknames"] == "python3"
+        # Q251 has no nickname — bucket is empty string, not missing.
+        assert result["Q251"]["nicknames"] == ""
+
+    def test_fetch_aliases_skips_rows_with_all_buckets_empty(self, monkeypatch):
+        """An OPTIONAL-only match on a Wikidata item with neither altLabel
+        nor P1449 should NOT create a wd_id entry (was: previously it would
+        add `aliases=""` which downstream code had to skip)."""
+        bindings = [
+            {
+                "item": {"value": "http://www.wikidata.org/entity/Q1"},
+                "aliases": {"value": ""},
+                "altlabels": {"value": ""},
+                "nicknames": {"value": ""},
+            }
+        ]
+        monkeypatch.setattr(iw, "_sparql", lambda q: bindings)
+        result = iw.fetch_aliases(["Q1"])
+        assert result == {}

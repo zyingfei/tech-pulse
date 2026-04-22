@@ -2,9 +2,15 @@
 """Compute per-tech mention signals from HN and GH Archive data.
 
 Reads:
-  - data/discussion_signals.parquet  (HN posts: id, title, score, timestamp, date)
-  - data/gh_archive_events.parquet   (GH events: repo_name, type, timestamp)
-  - data/entity_snapshot.parquet     (resolved entities: entity_id, display_name, aliases)
+  - data/discussion_signals.parquet      (HN posts from HF dataset: historical)
+  - data/discussion_signals_live.parquet (HN posts from Algolia/Firebase: last 30d)
+  - data/gh_archive_events.parquet       (GH events: repo_name, type, timestamp)
+  - data/entity_snapshot.parquet         (resolved entities: entity_id, display_name, aliases)
+
+The two HN parquet trees are UNIONed via ``_io_utils.load_parquet_any_union``
+before matching so weekly mention counts include both historical and live
+posts — the live directory is optional; if absent the pipeline degrades to
+historical-only without error.
 
 Writes two routed outputs (see docs/architecture/signal_sources.md):
   - trend_metric             (tech_id, metric_type='hn_mentions', value, timestamp)
@@ -35,7 +41,7 @@ import psycopg2
 from psycopg2.extras import execute_values
 
 from _coverage import write_coverage
-from _io_utils import EmptyParquetError, load_parquet_any
+from _io_utils import EmptyParquetError, load_parquet_any, load_parquet_any_union
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / "data"
@@ -252,16 +258,43 @@ def compute_hn_signals(
     cs_word_df: pl.DataFrame,
     phrase_pat: str | None,
     phrase_eid_df: pl.DataFrame,
+    discussion_live_path: Path | None = None,
 ) -> pl.DataFrame:
-    """Returns DataFrame(entity_id, week, count) or empty DataFrame."""
+    """Returns DataFrame(entity_id, week, count) or empty DataFrame.
+
+    ``discussion_live_path`` optionally points at the sibling
+    ``discussion_signals_live.parquet/`` directory produced by
+    ``ingest_hn_live.py``.  When present and non-empty it is UNIONed
+    with the historical HN parquet before counting, so live posts
+    fed by Algolia/Firebase surface in weekly mention signals without
+    needing a second pass through the matcher.  Absent/empty live
+    path degrades gracefully to historical-only behaviour.
+    """
     _empty = pl.DataFrame({"entity_id": pl.Series([], dtype=pl.Utf8), "week": pl.Series([], dtype=pl.Date), "count": pl.Series([], dtype=pl.UInt32)})
 
-    if not discussion_path.exists():
-        print("[signals] discussion_signals.parquet not found — skipping HN signals")
+    # Collect whichever HN parquet sources actually exist on disk.  If
+    # both live + historical are present we union; if just one, we read
+    # that one only.  If neither, we skip HN signals entirely.
+    source_paths: list[Path] = []
+    if discussion_path and discussion_path.exists():
+        source_paths.append(discussion_path)
+    if discussion_live_path and discussion_live_path.exists():
+        source_paths.append(discussion_live_path)
+
+    if not source_paths:
+        print("[signals] no HN discussion parquet found — skipping HN signals")
         return _empty
 
     try:
-        df = load_parquet_any(discussion_path)
+        if len(source_paths) == 1:
+            df = load_parquet_any(source_paths[0])
+        else:
+            # Dedup on HN item id — historical and live trees can both include
+            # the same post if their time windows overlap (today they don't,
+            # but the HF dataset may be refreshed with a later cutoff in the
+            # future, or Algolia's window may be extended). Without dedup the
+            # post would contribute twice to (entity, week) counts.
+            df = load_parquet_any_union(source_paths, dedup_on="id")
     except EmptyParquetError as e:
         # Ingest dir exists but holds no part-*.parquet — e.g. a prior run
         # flushed zero rows, or PIPELINE_SKIP_HN=1 left the dir untouched.
@@ -272,7 +305,10 @@ def compute_hn_signals(
         return _empty
 
     result = _count_signals(df, "title", ci_word_df, cs_word_df, phrase_pat, phrase_eid_df)
-    print(f"[signals] HN: {len(result)} (entity, week) mention pairs from {len(df)} posts")
+    print(
+        f"[signals] HN: {len(result)} (entity, week) mention pairs from "
+        f"{len(df)} posts across {len(source_paths)} source(s)"
+    )
     return result
 
 
@@ -469,6 +505,7 @@ def main() -> int:
 
     snapshot_path = DATA_DIR / "entity_snapshot.parquet"
     discussion_path = DATA_DIR / "discussion_signals.parquet"
+    discussion_live_path = DATA_DIR / "discussion_signals_live.parquet"
     gh_archive_path = DATA_DIR / "gh_archive_events.parquet"
 
     if not snapshot_path.exists():
@@ -478,7 +515,14 @@ def main() -> int:
     print("[signals] building entity lookup...")
     ci_word_df, cs_word_df, phrase_pat, phrase_eid_df = _build_lookup(snapshot_path)
 
-    hn_result = compute_hn_signals(discussion_path, ci_word_df, cs_word_df, phrase_pat, phrase_eid_df)
+    hn_result = compute_hn_signals(
+        discussion_path,
+        ci_word_df,
+        cs_word_df,
+        phrase_pat,
+        phrase_eid_df,
+        discussion_live_path=discussion_live_path,
+    )
     gh_result = compute_gh_signals(gh_archive_path, ci_word_df, cs_word_df, phrase_pat, phrase_eid_df)
 
     observed_at = _parse_gh_archive_observed_at(os.getenv("GH_ARCHIVE_URL"))

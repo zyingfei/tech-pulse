@@ -245,7 +245,11 @@ jobs:
           STAGES_EFFECTIVE="${STAGES_CSV}"
           if [ "${RUN_TRAINING}" = "true" ]; then
             if [ -z "${STAGES_EFFECTIVE}" ]; then
-              STAGES_EFFECTIVE="ingest,resolve,load,features,index,train"
+              # Hardcoded full pipeline when run_training=true and no explicit
+              # stage filter. Keep in sync with KNOWN_STAGES in
+              # pipeline/src/prefect_pipeline.py and with the `stages:` blocks
+              # in services/admin-service/src/main/resources/presets/*.yaml.
+              STAGES_EFFECTIVE="ingest,resolve,load,enrich,features,index,train"
             else
               case ",${STAGES_EFFECTIVE}," in
                 *,train,*) : ;;  # already includes train

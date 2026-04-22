@@ -5,18 +5,23 @@ import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class JdbcCatalogRepository implements CatalogRepository {
+    private static final Logger log = LoggerFactory.getLogger(JdbcCatalogRepository.class);
+
     private final NamedParameterJdbcTemplate jdbcTemplate;
 
     public JdbcCatalogRepository(NamedParameterJdbcTemplate jdbcTemplate) {
@@ -52,7 +57,8 @@ public class JdbcCatalogRepository implements CatalogRepository {
                         """
             SELECT id
             FROM technology
-            WHERE lower(id) = :alias OR lower(name) = :alias
+            WHERE (lower(id) = :alias OR lower(name) = :alias)
+              AND suppressed_at IS NULL
             ORDER BY CASE WHEN lower(id) = :alias THEN 0 ELSE 1 END
             """,
                         params,
@@ -68,6 +74,7 @@ public class JdbcCatalogRepository implements CatalogRepository {
             FROM technology_alias a
             JOIN technology t ON t.id = a.tech_id
             WHERE lower(a.alias) = :alias
+              AND t.suppressed_at IS NULL
             ORDER BY t.id
             """,
                         params,
@@ -126,11 +133,12 @@ public class JdbcCatalogRepository implements CatalogRepository {
               COALESCE(array_agg(DISTINCT a.alias ORDER BY a.alias) FILTER (WHERE a.alias IS NOT NULL), ARRAY[]::text[]) AS aliases
             FROM technology t
             LEFT JOIN technology_alias a ON a.tech_id = t.id
+            WHERE t.suppressed_at IS NULL
             """);
         if (!normalizedQuery.isEmpty()) {
             sql.append(
                     """
-            WHERE lower(t.id) LIKE :pattern
+              AND (lower(t.id) LIKE :pattern
               OR lower(t.name) LIKE :pattern
               OR lower(COALESCE(t.description, '')) LIKE :pattern
               OR lower(COALESCE(t.category_id, '')) LIKE :pattern
@@ -139,7 +147,7 @@ public class JdbcCatalogRepository implements CatalogRepository {
                 FROM technology_alias a2
                 WHERE a2.tech_id = t.id
                   AND lower(a2.alias) LIKE :pattern
-              )
+              ))
             """);
             params.addValue("pattern", "%" + normalizedQuery + "%");
         }
@@ -150,6 +158,53 @@ public class JdbcCatalogRepository implements CatalogRepository {
             """);
 
         return jdbcTemplate.query(sql.toString(), params, this::mapRow);
+    }
+
+    @Override
+    public Map<String, Double> similarityFromSeed(String seedId, List<String> candidateIds) {
+        if (seedId == null || seedId.isEmpty() || candidateIds == null || candidateIds.isEmpty()) {
+            return Map.of();
+        }
+        try {
+            MapSqlParameterSource params = new MapSqlParameterSource();
+            params.addValue("seed", seedId);
+            // lower-casing the candidates keeps the IN match case-insensitive.
+            List<String> normalizedCandidates =
+                    candidateIds.stream().map(JdbcCatalogRepository::normalize).toList();
+            params.addValue("candidates", normalizedCandidates);
+
+            // pgvector cosine distance: `<=>` returns 1 - cosine_similarity for normalized
+            // vectors. We flip to similarity in [0, 1] so higher = closer. Embeddings that
+            // don't exist are dropped by the INNER JOIN.
+            String sql =
+                    """
+                    SELECT te_c.tech_id AS tech_id,
+                           GREATEST(0.0, LEAST(1.0,
+                               1.0 - (te_s.embedding <=> te_c.embedding)
+                           )) AS similarity
+                    FROM technology_embedding te_s
+                    JOIN technology_embedding te_c
+                      ON te_c.tech_id != te_s.tech_id
+                    WHERE lower(te_s.tech_id) = lower(:seed)
+                      AND lower(te_c.tech_id) IN (:candidates)
+                    """;
+
+            Map<String, Double> out = new HashMap<>();
+            jdbcTemplate.query(
+                    sql,
+                    params,
+                    rs -> {
+                        out.put(rs.getString("tech_id"), rs.getDouble("similarity"));
+                    });
+            return out;
+        } catch (Exception e) {
+            log.debug(
+                    "similarityFromSeed failed for seed={}, candidates={}: {}",
+                    seedId,
+                    candidateIds.size(),
+                    e.getMessage());
+            return Map.of();
+        }
     }
 
     private List<Entity> loadEntitiesByIds(List<String> ids) {
@@ -172,6 +227,7 @@ public class JdbcCatalogRepository implements CatalogRepository {
         FROM technology t
         LEFT JOIN technology_alias a ON a.tech_id = t.id
         WHERE lower(t.id) IN (:ids)
+          AND t.suppressed_at IS NULL
         GROUP BY t.id, t.name, t.description, t.quality_score, t.category_id, t.homepage_url, t.repository_url
         ORDER BY COALESCE(t.quality_score, 0.0) DESC, t.name ASC, t.id ASC
         """,

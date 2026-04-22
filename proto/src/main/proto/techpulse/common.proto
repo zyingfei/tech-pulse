@@ -41,6 +41,22 @@ message ResponseMetadata {
   // Versioned artifact refs — not taxonomy terms, so ArtifactRef not TaxonomyRef.
   techpulse.registry.ArtifactRef entity_snapshot_ref = 14;
   techpulse.registry.ArtifactRef search_index_ref = 15;
+
+  // Candidate pipeline signals. When the candidate-generation stage couldn't
+  // fill the requested limit (e.g. trending_now with too few entities that
+  // actually have a trend_summary row), surface the actual/requested gap so
+  // clients and tests can detect shortfalls without inspecting feature values.
+  CandidateShortfall candidate_shortfall = 16;
+}
+
+// Reports candidate-generation shortfall for surfaces like `trending_now`
+// where quality fallback is intentionally disabled — the returned list is
+// shorter than `requested` and the caller should treat that as a signal,
+// not an error.
+message CandidateShortfall {
+  int32 actual = 1;
+  int32 requested = 2;
+  string surface = 3;
 }
 
 // Cursor-based pagination. Offset pagination is intentionally not supported.

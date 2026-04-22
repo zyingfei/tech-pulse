@@ -1,0 +1,13 @@
+query,intent,persona,time_context,negative
+rust web framework gaining traction,trend,backend,2026,
+new databases 2026,trend,data,2026,
+postgres with vector search,cloud-infra,data,current,
+redis alternative,alternative,backend,current,react
+airflow alternative for python pipelines,alternative,data,current,grafana
+service mesh alternatives,cloud-infra,devops,current,
+open source projects from uber,company-lineage,backend,,
+what projects came from meta infra,company-lineage,ml-infra,,
+company that created kafka,company-lineage,data,,
+observability stack for microservices,cloud-infra,devops,current,
+typescript alternative,alternative,frontend,current,angular
+trending ml frameworks,trend,ml-infra,2026,

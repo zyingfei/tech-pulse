@@ -1,0 +1,10 @@
+query,intent,persona,time_context,expected_entity,rank,relevance,relation_type,reason,negative,scorer,score,reason_codes,top_feature,user_relevance,user_comment
+redis alternative,alternative,backend,current,,1,,,,,active,0.4821,"popular,trending",momentum_7d=0.78,,
+redis alternative,alternative,backend,current,,2,,,,,active,0.4033,"popular",momentum_7d=0.65,,
+redis alternative,alternative,backend,current,,3,,,,,active,0.3512,"breakout",breakout_7d=0.44,,
+redis alternative,alternative,backend,current,,1,,,,,shadow,0.5410,"semantically_similar_to_seed",semantic_similarity=0.82,,
+redis alternative,alternative,backend,current,,2,,,,,shadow,0.4923,"semantically_similar_to_seed",semantic_similarity=0.74,,
+redis alternative,alternative,backend,current,,3,,,,,shadow,0.3876,"popular",momentum_7d=0.61,,
+redis alternative,alternative,backend,current,,1,,,,,baseline,0.2933,"popular",quality_score=0.91,,
+redis alternative,alternative,backend,current,,2,,,,,baseline,0.2710,"popular",quality_score=0.87,,
+redis alternative,alternative,backend,current,,3,,,,,baseline,0.2544,"popular",quality_score=0.84,,

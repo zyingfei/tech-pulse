@@ -146,15 +146,43 @@ def compute_window_features(
     if filtered.is_empty():
         return {"growth": 0.0, "momentum": 0.5, "breakout": 0.0, "confidence": 0.0}
 
-    # Weekly aggregation
+    # Weekly aggregation on ISO week boundaries, normalized by observed
+    # days so that a partial trailing week is NOT deflated just because
+    # it's short. Before this normalization a mid-week anchor summed
+    # 1-3 days of data into the last bucket, z-scored the deflated tail
+    # below the spike threshold, and drove breakout ≈ 0 catalog-wide
+    # (only 17/8956 entities had non-zero breakout on alpha).
     weekly = (
         filtered.with_columns(pl.col("timestamp").dt.truncate("1w").alias("week"))
         .group_by("week")
-        .agg(pl.col("value").sum().alias("agg_value"))
+        .agg(
+            pl.col("value").sum().alias("agg_value"),
+            pl.col("timestamp").n_unique().alias("observed_days"),
+        )
         .sort("week")
     )
-    values = weekly["agg_value"].to_list()
+    if weekly.height > 0:
+        weekly = weekly.with_columns(
+            (pl.col("agg_value") / pl.col("observed_days").cast(pl.Float64) * 7.0).alias(
+                "agg_value_normalized"
+            )
+        )
+        values = weekly["agg_value_normalized"].to_list()
+    else:
+        values = []
     n = len(values)
+
+    # Daily series for spike detection — weekly aggregation dilutes
+    # single-day spikes (e.g. 1,1,1,...,100 across a week becomes a
+    # modest 105 sum that z-scores at 1.0 and never trips the spike
+    # threshold). Daily granularity preserves the spike.
+    daily = (
+        filtered.with_columns(pl.col("timestamp").dt.truncate("1d").alias("day"))
+        .group_by("day")
+        .agg(pl.col("value").sum().alias("agg_value"))
+        .sort("day")
+    )
+    daily_values = daily["agg_value"].to_list() if daily.height > 0 else []
 
     if n < 2:
         return {"growth": 0.0, "momentum": 0.5, "breakout": 0.0, "confidence": 0.0}
@@ -185,8 +213,10 @@ def compute_window_features(
     else:
         growth = min(1.0, math.log1p(recent_avg) / 5.0)
 
-    # --- Breakout: z-score spike detection ---
-    z = _safe_zscore_last(values)
+    # --- Breakout: z-score spike detection on DAILY series ---
+    # Weekly buckets absorb individual-day spikes, so run the z-score
+    # on the daily values to keep sudden prominence visible.
+    z = _safe_zscore_last(daily_values) if daily_values else 0.0
     breakout = max(0.0, min(1.0, (z - 1.0) / 2.0)) if z > 1.0 else 0.0
 
     # --- Confidence: log-scaled evidence count ---

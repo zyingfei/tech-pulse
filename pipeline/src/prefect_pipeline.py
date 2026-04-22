@@ -3,12 +3,15 @@
 
 Full pipeline
 -------------
-  Stage 1 — Ingest   : fetch raw signals from external APIs/datasets → parquet
-  Stage 2 — Resolve  : entity resolution → entity_snapshot.parquet
-  Stage 3 — Load     : upsert entity snapshot into Postgres (idempotent)
-  Stage 4 — Features : compute offline graph + trend features (idempotent)
-  Stage 5 — Index    : build/refresh MeiliSearch technology index (idempotent)
-  Stage 6 — Train    : (optional) build labels + train ML ranker (PIPELINE_TRAIN=1)
+  Stage 1   — Ingest   : fetch raw signals from external APIs/datasets → parquet
+  Stage 2   — Resolve  : entity resolution → entity_snapshot.parquet
+  Stage 3   — Load     : upsert entity snapshot into Postgres (idempotent)
+  Stage 3.5 — Enrich   : derive edges directly from loaded DB state
+                         (e.g. semantically_related via pgvector top-K;
+                         graceful no-op when prerequisite tables are empty)
+  Stage 4   — Features : compute offline graph + trend features (idempotent)
+  Stage 5   — Index    : build/refresh MeiliSearch technology index (idempotent)
+  Stage 6   — Train    : (optional) build labels + train ML ranker (PIPELINE_TRAIN=1)
 
 Idempotency
 -----------
@@ -29,7 +32,7 @@ cached source data even after the runner workspace has been cleaned.
 Env vars
 --------
   PIPELINE_FORCE                  "1" to skip all parquet-existence checks
-  PIPELINE_STAGES                 CSV subset of {ingest,resolve,load,features,index}
+  PIPELINE_STAGES                 CSV subset of {ingest,resolve,load,enrich,features,index}
   PIPELINE_MAX_PARQUET_AGE_HOURS  Hours before a parquet is considered stale (default 24)
   PIPELINE_SKIP_GH_ARCHIVE        "1" to skip GitHub Archive ingest
   PIPELINE_SKIP_HF                "1" to skip HuggingFace-backed ingests
@@ -98,6 +101,7 @@ KNOWN_STAGES: tuple[str, ...] = (
     "ingest",
     "resolve",
     "load",
+    "enrich",
     "features",
     "index",
     "train",
@@ -491,6 +495,30 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
     else:
         skip_messages.append("HF_TOKEN not set — skipping HuggingFace-backed ingests.")
 
+    # Live HN ingest (Algolia/Firebase).  Independent of HF_TOKEN — the live
+    # API is public.  Output goes to a SEPARATE directory from the HF ingest
+    # above (discussion_signals_live.parquet vs discussion_signals.parquet)
+    # so the two can run in parallel without partition races.
+    # Skipped only if the operator opts out explicitly via PIPELINE_SKIP_HN_LIVE.
+    if os.getenv("PIPELINE_SKIP_HN_LIVE", "0") == "1":
+        skip_messages.append(
+            "PIPELINE_SKIP_HN_LIVE=1 — skipping live HN Algolia/Firebase ingest."
+        )
+    else:
+        _maybe_add(
+            PipelineStep(
+                name="Ingest Hacker News Live",
+                script="pipeline/src/ingest_hn_live.py",
+                stage="ingest",
+                env_overrides={
+                    "OUTPUT_PATH": "data/discussion_signals_live.parquet",
+                    "HN_LIVE_SOURCE": os.getenv("HN_LIVE_SOURCE", "algolia"),
+                    "HN_LIVE_WINDOW_DAYS": os.getenv("HN_LIVE_WINDOW_DAYS", "30"),
+                },
+                output_parquet="data/discussion_signals_live.parquet",
+            )
+        )
+
     # ---- Stage 2: Entity resolution ----------------------------------------
 
     _maybe_add(
@@ -587,6 +615,45 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
             script="pipeline/src/compute_mention_signals.py",
             stage="load",
             env_overrides={"DATABASE_URL": db_url},
+        )
+    )
+
+    # ---- Stage 3.5 (enrich): graph enrichment from already-loaded state ----
+    # Runs AFTER load (so the technology + technology_embedding tables are
+    # populated) and BEFORE features (so graph-feature computation sees the
+    # new edges). Direct DB upsert — no intermediate parquet.
+    _maybe_add(
+        PipelineStep(
+            name="Extract Semantic Edges",
+            script="pipeline/src/extract_semantic_edges.py",
+            stage="enrich",
+            env_overrides={"DATABASE_URL": db_url},
+        )
+    )
+
+    # Phantom cleanup: set suppressed_at on technology rows whose canonical_name
+    # matches data/seeds/entity_stop_phrases.yaml. Reversible (suppressed_at
+    # = NULL un-suppresses), so running in the pipeline is safe.
+    #
+    # Two steps: dry-run first (produces data/cleanup/<date>_phantom_candidates.csv)
+    # then confirm (reads that CSV as a safety gate). Running them sequentially
+    # in the DAG preserves the script's dry-run-before-confirm invariant while
+    # still fully automating the suppression.
+    _maybe_add(
+        PipelineStep(
+            name="Cleanup Phantom Entities (dry-run)",
+            script="pipeline/src/cleanup_phantom_entities.py",
+            stage="enrich",
+            env_overrides={"DATABASE_URL": db_url},
+        )
+    )
+    _maybe_add(
+        PipelineStep(
+            name="Cleanup Phantom Entities (confirm)",
+            script="pipeline/src/cleanup_phantom_entities.py",
+            stage="enrich",
+            env_overrides={"DATABASE_URL": db_url},
+            cli_args=("--confirm",),
         )
     )
 
@@ -918,6 +985,36 @@ def _execute_plan_parallel(
                     completed.append(f.result())
             return
 
+        # 'enrich' has one hard dependency: Cleanup Phantom Entities
+        # runs dry-run first (produces a CSV), then --confirm reads that
+        # CSV as a safety gate. Running both in parallel makes the
+        # confirm step refuse because the dry-run hasn't emitted yet.
+        # Extract Semantic Edges is independent and can run in parallel
+        # with the dry-run.
+        if stage_name == "enrich":
+            dry_run = [s for s in stage_steps if "dry-run" in s.name]
+            confirm = [s for s in stage_steps if "confirm" in s.name]
+            other = [s for s in stage_steps if s not in dry_run and s not in confirm]
+            # phase 1: dry-run + semantic edges in parallel
+            phase1 = dry_run + other
+            if len(phase1) == 1:
+                logger.info("▶ stage=%s  %s", stage_name, phase1[0].name)
+                completed.append(run_batch_step(phase1[0]))
+            elif phase1:
+                logger.info(
+                    "▶ stage=%s  parallel: %s",
+                    stage_name,
+                    ", ".join(s.name for s in phase1),
+                )
+                futures = [run_batch_step.submit(s) for s in phase1]
+                for f in futures:
+                    completed.append(f.result())
+            # phase 2: confirm (reads CSV from phase 1)
+            for s in confirm:
+                logger.info("▶ stage=%s  %s", stage_name, s.name)
+                completed.append(run_batch_step(s))
+            return
+
         # 'load' steps have a hard dependency: Compute Mention Signals
         # looks up technology.id rows that Load Postgres writes, so the
         # signals step FK-fails if run in parallel. Serialize within stage.
@@ -987,6 +1084,7 @@ def techpulse_batch_pipeline() -> None:
       2.   Resolve      — entity resolution → entity_snapshot.parquet
       2.5  Extract edges— derive relationship edges from ingested data
       3.   Load Postgres— upsert snapshot + edges → technology + tech_adjacency tables
+      3.5  Enrich       — DB-native edge derivation (semantic top-K via pgvector)
       4.   Feature jobs — graph + trend features (skipped if snapshot already registered)
       5.   Search index — MeiliSearch index (skipped if doc count matches)
       6.   Train        — (optional, PIPELINE_TRAIN=1) build labels + train ML ranker
