@@ -38,14 +38,29 @@ public class GraphServiceImpl extends GraphServiceGrpc.GraphServiceImplBase {
         MapSqlParameterSource params =
                 new MapSqlParameterSource("entityId", entityId).addValue("limit", limit);
 
+        // Per-relation-type quota. A plain ORDER BY weight DESC LIMIT N lets
+        // the most-populated relation (usually used_with) fill every slot,
+        // which hides the fact that commonly_mentioned_with / depends_on exist
+        // and breaks the UI's relation-filter tabs. ROW_NUMBER over partition
+        // gives each relation type up to perTypeCap rows; the outer limit
+        // then caps the merged total at the caller's requested N.
+        int perTypeCap = Math.max(10, limit / 3);
+        params.addValue("perTypeCap", perTypeCap);
         String sql =
                 """
-                SELECT ta.to_tech_id, ta.relation_type, ta.weight
-                FROM tech_adjacency ta
-                JOIN technology t ON t.id = ta.to_tech_id
-                WHERE ta.from_tech_id = :entityId
-                  AND COALESCE(t.quality_score, 0.0) >= 0.05
-                ORDER BY ta.weight DESC
+                SELECT to_tech_id, relation_type, weight FROM (
+                    SELECT ta.to_tech_id, ta.relation_type, ta.weight,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY ta.relation_type
+                               ORDER BY ta.weight DESC
+                           ) AS rn
+                    FROM tech_adjacency ta
+                    JOIN technology t ON t.id = ta.to_tech_id
+                    WHERE ta.from_tech_id = :entityId
+                      AND COALESCE(t.quality_score, 0.0) >= 0.05
+                ) ranked
+                WHERE rn <= :perTypeCap
+                ORDER BY weight DESC
                 LIMIT :limit
                 """;
 

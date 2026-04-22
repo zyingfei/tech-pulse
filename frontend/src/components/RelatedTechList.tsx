@@ -64,7 +64,12 @@ export function RelatedTechList({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      {groups.length > 1 && (
+      {/* Always show the filter row — even with one relation type it makes
+          the structure of the panel discoverable. When there's genuinely only
+          one type the row reads ["All · N"] ["Used together · N"], which is
+          redundant but not confusing. Hiding it altogether made users wonder
+          where the "other tabs" went (reported 2026-04-22). */}
+      {groups.length >= 1 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
           {[{ key: 'all', label: `All · ${groups.reduce((s, g) => s + g.items.length, 0)}` }].concat(
             groups.map((g) => ({
