@@ -111,4 +111,5 @@ message UserEventEnvelope {
   string occurred_at = 8;   // ISO-8601
   string schema_version = 9;
   string payload_json = 10; // additional structured payload
+  string request_id = 11;   // optional correlation ID from annotate-page metadata
 }
