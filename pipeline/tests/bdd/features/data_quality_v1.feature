@@ -20,6 +20,10 @@ Feature: Data quality v1 contracts
     Then every item with reason_code "quality_fallback" has a non-null quality_score
     And every item without reason_code "quality_fallback" has sum of breakout_score growth_score momentum_score greater than zero
 
+  Scenario: seeded discover surfaces graph-neighbor provenance
+    When I call discoverTechnologies with surface "discover" and seed "docker" and limit 10
+    Then at least 1 returned item has reason_code "graph_neighbor"
+
   Scenario: AWS search resolves to Amazon Web Services via alias
     When I call searchTechnologies with query "aws" and limit 5
     Then the top result canonicalName is "Amazon Web Services" or is reached via technology_alias

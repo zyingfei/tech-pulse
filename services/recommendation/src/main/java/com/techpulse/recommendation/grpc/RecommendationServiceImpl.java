@@ -23,8 +23,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import net.devh.boot.grpc.server.service.GrpcService;
 
@@ -59,7 +61,12 @@ public class RecommendationServiceImpl
         CandidateGatherResult gather = gatherCandidates(ctx);
         RankOptions opts =
                 new RankOptions(
-                        debug, sessionId, surface, scorerOverride, gather.qualityFallbackIds);
+                        debug,
+                        sessionId,
+                        surface,
+                        scorerOverride,
+                        gather.qualityFallbackIds,
+                        gather.candidateReasonKeys);
         RankResult result = ranker.rank(gather.candidates, limit, opts);
 
         DiscoverTechnologiesResponse.Builder resp =
@@ -76,7 +83,12 @@ public class RecommendationServiceImpl
             String alternate = "shadow".equals(primary) ? "active" : "shadow";
             RankOptions altOpts =
                     new RankOptions(
-                            debug, sessionId, surface, alternate, gather.qualityFallbackIds);
+                            debug,
+                            sessionId,
+                            surface,
+                            alternate,
+                            gather.qualityFallbackIds,
+                            gather.candidateReasonKeys);
             RankResult shadow = ranker.rank(gather.candidates, limit, altOpts);
             resp.addAllShadowRecommendations(shadow.recommendations())
                     .setShadowMetadata(buildMetadata(shadow, gather.shortfall));
@@ -139,15 +151,31 @@ public class RecommendationServiceImpl
     private CandidateGatherResult gatherCandidates(CandidateContext ctx) {
         if (!ctx.seedEntityIds().isEmpty()) {
             Set<String> seen = new LinkedHashSet<>();
+            Map<String, LinkedHashSet<String>> candidateReasonKeys = new LinkedHashMap<>();
             for (String preferred : List.of("graph_neighbor", "semantic")) {
                 for (CandidateProvider provider : candidateProviders) {
                     if (preferred.equals(provider.name())) {
-                        seen.addAll(provider.generateCandidates(ctx));
+                        String reasonKey = reasonKeyForProvider(provider.name());
+                        for (String candidateId : provider.generateCandidates(ctx)) {
+                            if (candidateId == null || candidateId.isBlank()) {
+                                continue;
+                            }
+                            seen.add(candidateId);
+                            if (reasonKey != null) {
+                                candidateReasonKeys
+                                        .computeIfAbsent(candidateId, ignored -> new LinkedHashSet<>())
+                                        .add(reasonKey);
+                            }
+                        }
                     }
                 }
             }
             if (!seen.isEmpty()) {
-                return new CandidateGatherResult(new ArrayList<>(seen), Set.of(), null);
+                return new CandidateGatherResult(
+                        new ArrayList<>(seen),
+                        Set.of(),
+                        null,
+                        freezeCandidateReasonKeys(candidateReasonKeys));
             }
         }
         Set<String> seen = new LinkedHashSet<>();
@@ -166,7 +194,32 @@ public class RecommendationServiceImpl
             }
         }
         return new CandidateGatherResult(
-                new ArrayList<>(seen), Collections.unmodifiableSet(fallbackIds), shortfall);
+                new ArrayList<>(seen),
+                Collections.unmodifiableSet(fallbackIds),
+                shortfall,
+                Map.of());
+    }
+
+    private static String reasonKeyForProvider(String providerName) {
+        return switch (providerName) {
+            case "graph_neighbor" -> "graph_neighbor";
+            case "semantic" -> "semantic_match";
+            default -> null;
+        };
+    }
+
+    private static Map<String, Set<String>> freezeCandidateReasonKeys(
+            Map<String, LinkedHashSet<String>> candidateReasonKeys) {
+        if (candidateReasonKeys.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Set<String>> frozen = new LinkedHashMap<>();
+        for (Map.Entry<String, LinkedHashSet<String>> entry : candidateReasonKeys.entrySet()) {
+            frozen.put(
+                    entry.getKey(),
+                    Collections.unmodifiableSet(new LinkedHashSet<>(entry.getValue())));
+        }
+        return Collections.unmodifiableMap(frozen);
     }
 
     private ResponseMetadata buildMetadata(
@@ -208,5 +261,6 @@ public class RecommendationServiceImpl
     private record CandidateGatherResult(
             List<String> candidates,
             Set<String> qualityFallbackIds,
-            TrendingCandidateProvider.Shortfall shortfall) {}
+            TrendingCandidateProvider.Shortfall shortfall,
+            Map<String, Set<String>> candidateReasonKeys) {}
 }

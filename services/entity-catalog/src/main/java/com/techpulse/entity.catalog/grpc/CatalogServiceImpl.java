@@ -19,6 +19,7 @@ import io.grpc.stub.StreamObserver;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import net.devh.boot.grpc.server.service.GrpcService;
 
@@ -70,22 +71,16 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
         int offset = Math.max(0, request.getOffset());
         int limit = request.getLimit() > 0 ? request.getLimit() : Integer.MAX_VALUE;
         CatalogSearchResult result =
-                catalogRepository.searchEntities(request.getQuery(), limit, offset);
+                catalogRepository.searchEntities(request.getQuery(), Integer.MAX_VALUE, 0);
 
-        String normalizedQuery = request.getQuery().trim().toLowerCase();
+        String normalizedQuery = request.getQuery().trim().toLowerCase(Locale.ROOT);
 
-        // Pass 1: lexical score per entity (same formula as before).
         List<Entity> entities = result.entities();
         List<Float> lexicalScores = new ArrayList<>(entities.size());
         for (Entity e : entities) {
             lexicalScores.add(computeLexicalScore(e, normalizedQuery));
         }
 
-        // Pass 2: semanticScore as cosine similarity to the top lexical
-        // hit's embedding. Honest framing — "how close is this result to
-        // the best text match?" — and costs only one pgvector lookup per
-        // search. The top hit itself gets 1.0. Before this, semanticScore
-        // was never populated and the frontend always showed 0.0.
         int seedIdx = -1;
         float topLex = -1.0f;
         for (int i = 0; i < entities.size(); i++) {
@@ -125,9 +120,19 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
                             .build());
         }
 
+        hits.sort(searchRankingComparator());
+
+        List<SearchHit> rankedHits;
+        if (offset >= hits.size()) {
+            rankedHits = List.of();
+        } else {
+            int endIndex = (int) Math.min(hits.size(), (long) offset + limit);
+            rankedHits = hits.subList(offset, endIndex);
+        }
+
         responseObserver.onNext(
                 SearchEntitiesResponse.newBuilder()
-                        .addAllResults(hits)
+                        .addAllResults(rankedHits)
                         .setTotalCount(result.totalCount())
                         .build());
         responseObserver.onCompleted();
@@ -189,6 +194,28 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
             if (alias.toLowerCase().contains(query)) return 0.4f;
         }
         return 0.3f;
+    }
+
+    private static Comparator<SearchHit> searchRankingComparator() {
+        return Comparator.comparingDouble(CatalogServiceImpl::compositeSearchScore)
+                .reversed()
+                .thenComparing(
+                        Comparator.comparingDouble((SearchHit hit) -> hit.getLexicalScore())
+                                .reversed())
+                .thenComparing(
+                        Comparator.comparingDouble((SearchHit hit) -> hit.getSemanticScore())
+                                .reversed())
+                .thenComparing(
+                        Comparator.comparingDouble(
+                                        (SearchHit hit) -> hit.getEntity().getQualityScore())
+                                .reversed())
+                .thenComparing(hit -> hit.getEntity().getId());
+    }
+
+    private static double compositeSearchScore(SearchHit hit) {
+        return (0.6d * hit.getLexicalScore())
+                + (0.3d * hit.getSemanticScore())
+                + (0.1d * hit.getEntity().getQualityScore());
     }
 
     private static int semanticNeighborScore(Entity candidate, String targetCategory) {

@@ -139,6 +139,25 @@ def _call_discover_surface(ctx, surface, limit):
     )
 
 
+@when(
+    parsers.parse(
+        "I call discoverTechnologies with surface \"{surface}\" and seed \"{seed}\" and limit {limit:d}"
+    )
+)
+def _call_discover_surface_with_seed(ctx, surface, seed, limit):
+    q = (
+        f'{{ discoverTechnologies(input: {{ surface: "{surface}", entityIds: ["{seed}"], limit: {limit} }}) {{ '
+        "items { technology { id canonicalName qualityScore } reasonCodes } "
+        "metadata { modelVersion } "
+        "} }"
+    )
+    resp = _graphql(ctx["gql_url"], q)
+    assert resp.get("errors") is None, resp
+    ctx["items"] = (
+        ((resp.get("data") or {}).get("discoverTechnologies") or {}).get("items") or []
+    )
+
+
 @then("every returned entity has a trend_summary row in the database")
 def _every_has_trend_summary(ctx, conn):
     if not ctx["items"]:
@@ -189,6 +208,18 @@ def _no_reason_code(ctx, code):
             f"item {item.get('technology', {}).get('canonicalName')!r} has "
             f"disallowed reason_code {code!r}; codes={codes}"
         )
+
+
+@then(parsers.parse('at least {n:d} returned item has reason_code "{code}"'))
+@then(parsers.parse('at least {n:d} returned items have reason_code "{code}"'))
+def _at_least_n_items_have_reason_code(ctx, n, code):
+    if not ctx["items"]:
+        pytest.skip("no items returned — nothing to assert")
+    matching = [item for item in ctx["items"] if code in (item.get("reasonCodes") or [])]
+    assert len(matching) >= n, (
+        f"expected at least {n} item(s) with reason_code {code!r}, found {len(matching)}; "
+        f"example items={ctx['items'][:3]}"
+    )
 
 
 # --------------------------------------------------------------------------

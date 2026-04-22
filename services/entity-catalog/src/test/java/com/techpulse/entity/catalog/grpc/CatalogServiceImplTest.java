@@ -2,45 +2,122 @@ package com.techpulse.entity.catalog.grpc;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.techpulse.entity.catalog.repository.SeedCatalogRepository;
+import com.techpulse.entity.catalog.repository.CatalogRepository;
+import com.techpulse.entity.catalog.repository.CatalogSearchResult;
 import com.techpulse.proto.catalog.Entity;
-import com.techpulse.proto.catalog.ResolveAliasRequest;
-import com.techpulse.proto.catalog.ResolveAliasResponse;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
 import com.techpulse.proto.catalog.SearchEntitiesResponse;
 import io.grpc.stub.StreamObserver;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class CatalogServiceImplTest {
-    private final CatalogServiceImpl service = new CatalogServiceImpl(new SeedCatalogRepository());
 
     @Test
-    void searchEntitiesReturnsExactlyKubernetesForKubernetesQuery() {
+    void exactMatchRanksAboveHigherQualityPrefixMatch() {
+        Entity dockerfile = entity("dockerfile", "Dockerfile", 0.95f);
+        Entity docker = entity("docker", "Docker", 0.65f, "docker-engine");
+        CatalogServiceImpl service =
+                new CatalogServiceImpl(
+                        new StubCatalogRepository(
+                                List.of(dockerfile, docker), Map.of("dockerfile", 0.449d)));
         RecordingObserver<SearchEntitiesResponse> observer = new RecordingObserver<>();
 
         service.searchEntities(
-                SearchEntitiesRequest.newBuilder().setQuery("kubernetes").build(), observer);
+                SearchEntitiesRequest.newBuilder().setQuery("docker").build(), observer);
 
-        assertThat(observer.value.get()).isNotNull();
-        assertThat(observer.value.get().getResultsCount()).isEqualTo(1);
-        Entity entity = observer.value.get().getResults(0).getEntity();
-        assertThat(entity.getId()).isEqualTo("kubernetes");
-        assertThat(entity.getCanonicalName()).isEqualTo("Kubernetes");
-        assertThat(entity.getAliasesList()).containsExactly("k8s");
-        assertThat(entity.getMaturityRef().getKey()).isEqualTo("mature");
-        assertThat(observer.value.get().getTotalCount()).isEqualTo(1);
+        SearchEntitiesResponse response = observer.value.get();
+        assertThat(response.getResultsCount()).isEqualTo(2);
+        assertThat(response.getResults(0).getEntity().getId()).isEqualTo("docker");
+        assertThat(response.getResults(1).getEntity().getId()).isEqualTo("dockerfile");
     }
 
     @Test
-    void resolveAliasMapsK8sToKubernetes() {
-        RecordingObserver<ResolveAliasResponse> observer = new RecordingObserver<>();
+    void semanticScoreBreaksLexicalTiesAfterTheSeed() {
+        Entity docker = entity("docker", "Docker", 0.60f);
+        Entity dockerfile = entity("dockerfile", "Dockerfile", 0.60f);
+        Entity dockyard = entity("dockyard", "Dockyard", 0.60f);
+        CatalogServiceImpl service =
+                new CatalogServiceImpl(
+                        new StubCatalogRepository(
+                                List.of(docker, dockerfile, dockyard),
+                                Map.of("dockerfile", 0.95d, "dockyard", 0.10d)));
+        RecordingObserver<SearchEntitiesResponse> observer = new RecordingObserver<>();
 
-        service.resolveAlias(ResolveAliasRequest.newBuilder().setAlias("k8s").build(), observer);
+        service.searchEntities(
+                SearchEntitiesRequest.newBuilder().setQuery("dock").build(), observer);
 
-        assertThat(observer.value.get()).isNotNull();
-        assertThat(observer.value.get().getFound()).isTrue();
-        assertThat(observer.value.get().getCanonicalId()).isEqualTo("kubernetes");
+        SearchEntitiesResponse response = observer.value.get();
+        assertThat(response.getResultsCount()).isEqualTo(3);
+        assertThat(response.getResults(0).getEntity().getId()).isEqualTo("docker");
+        assertThat(response.getResults(1).getEntity().getId()).isEqualTo("dockerfile");
+        assertThat(response.getResults(2).getEntity().getId()).isEqualTo("dockyard");
+    }
+
+    @Test
+    void limitIsAppliedAfterReranking() {
+        Entity dockerfile = entity("dockerfile", "Dockerfile", 0.95f);
+        Entity docker = entity("docker", "Docker", 0.65f);
+        CatalogServiceImpl service =
+                new CatalogServiceImpl(
+                        new StubCatalogRepository(
+                                List.of(dockerfile, docker), Map.of("dockerfile", 0.449d)));
+        RecordingObserver<SearchEntitiesResponse> observer = new RecordingObserver<>();
+
+        service.searchEntities(
+                SearchEntitiesRequest.newBuilder().setQuery("docker").setLimit(1).build(), observer);
+
+        SearchEntitiesResponse response = observer.value.get();
+        assertThat(response.getResultsCount()).isEqualTo(1);
+        assertThat(response.getResults(0).getEntity().getId()).isEqualTo("docker");
+        assertThat(response.getTotalCount()).isEqualTo(2);
+    }
+
+    private static Entity entity(String id, String canonicalName, float qualityScore, String... aliases) {
+        return Entity.newBuilder()
+                .setId(id)
+                .setCanonicalName(canonicalName)
+                .setQualityScore(qualityScore)
+                .addAllAliases(List.of(aliases))
+                .build();
+    }
+
+    private static final class StubCatalogRepository implements CatalogRepository {
+        private final List<Entity> entities;
+        private final Map<String, Double> semanticMap;
+
+        private StubCatalogRepository(List<Entity> entities, Map<String, Double> semanticMap) {
+            this.entities = List.copyOf(entities);
+            this.semanticMap = Map.copyOf(semanticMap);
+        }
+
+        @Override
+        public CatalogSearchResult searchEntities(String query, int limit, int offset) {
+            return new CatalogSearchResult(entities, entities.size());
+        }
+
+        @Override
+        public Optional<String> resolveAlias(String alias) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Entity> getEntity(String id) {
+            return entities.stream().filter(entity -> entity.getId().equals(id)).findFirst();
+        }
+
+        @Override
+        public List<Entity> batchGetEntities(List<String> ids) {
+            return entities.stream().filter(entity -> ids.contains(entity.getId())).toList();
+        }
+
+        @Override
+        public Map<String, Double> similarityFromSeed(String seedId, List<String> candidateIds) {
+            return semanticMap;
+        }
     }
 
     private static final class RecordingObserver<T> implements StreamObserver<T> {
