@@ -23,9 +23,12 @@ REGISTRY="${LOCAL_REGISTRY:-localhost:5000}"
 IMAGE_TAG="techpulse/pipeline:${PIPELINE_K3S_IMAGE_TAG:-test-env}"
 REG_LATEST="${REGISTRY}/techpulse/pipeline:${PIPELINE_K3S_IMAGE_TAG:-test-env}"
 
-# Content hash: Dockerfile + all git-tracked pipeline files
+# Content hash: Dockerfile + all git-tracked pipeline files + data/seeds/
+# (bundled into the image since commit 440167b for curated_aliases.yaml
+# + entity_stop_phrases.yaml). Without including data/seeds/ here, a
+# YAML-only change would reuse a stale cached image.
 content_hash() {
-  git ls-files -- deploy/pipeline.Dockerfile pipeline \
+  git ls-files -- deploy/pipeline.Dockerfile pipeline data/seeds \
     | sort | xargs sha256sum 2>/dev/null | sha256sum | cut -c1-12
 }
 

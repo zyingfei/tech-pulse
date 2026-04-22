@@ -220,6 +220,7 @@ def run(
     threshold: float,
     max_rows: int,
     dry_run: bool = False,
+    db_url: str | None = None,
 ) -> int:
     """Core logic — factored out of main() so tests can drive it with a fake conn.
 
@@ -283,16 +284,16 @@ def run(
     # not share a connection between the named read cursor and the write
     # path — the writer commits, which invalidates named cursors with
     #   psycopg2.ProgrammingError: named cursor isn't valid anymore
-    # Open a separate write connection from the same DSN so commits don't
-    # interfere with the long-lived SELECT iteration. In tests the fake
-    # conn has no .dsn; fall back to reusing it (mocks don't care about
+    # Open a separate write connection using the full DATABASE_URL
+    # (passed in as db_url). psycopg2's conn.dsn DROPS the password, so
+    # we can't reuse it for auth. In tests db_url is None and conn is
+    # a fake — fall back to reusing it (mocks don't care about
     # named-cursor invalidation semantics).
     write_conn = None
     owns_write_conn = False
-    dsn = getattr(conn, "dsn", None)
-    if dsn:
+    if db_url:
         try:
-            write_conn = psycopg2.connect(dsn)
+            write_conn = psycopg2.connect(db_url)
             owns_write_conn = True
         except Exception as exc:  # noqa: BLE001
             print(f"[semantic-edges] secondary connection failed ({exc}); "
@@ -369,6 +370,7 @@ def main(argv: list[str] | None = None) -> int:
             threshold=args.threshold,
             max_rows=args.max_rows,
             dry_run=args.dry_run,
+            db_url=args.db_url,
         )
         return 0
     except RuntimeError as exc:
