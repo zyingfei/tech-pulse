@@ -65,7 +65,11 @@ DEFAULT_DB_URL = os.getenv(
 )
 
 DEFAULT_TOP_K = 10
-DEFAULT_THRESHOLD = 0.7
+# 0.55 default based on empirical probe: all-MiniLM-L6-v2 produces
+# cosine similarities mostly in [0.3, 0.8] even for closely-related
+# tech. Initial 0.7 target yielded only ~10 edges across 8,956 entities.
+# 0.55 gives materially richer recall while still filtering true noise.
+DEFAULT_THRESHOLD = 0.55
 DEFAULT_MAX_ROWS = 300_000
 
 

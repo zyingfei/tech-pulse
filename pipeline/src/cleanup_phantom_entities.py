@@ -67,19 +67,29 @@ def load_stop_phrases(path: Path) -> tuple[list[str], list[re.Pattern[str]]]:
 def matches_stop(name: str, literals: Iterable[str], regexes: Iterable[re.Pattern[str]]) -> bool:
     """True when the canonical_name matches any literal or regex stop rule.
 
-    Literal matches are substring + exact case-insensitive (we treat the YAML
-    list as "this phrase is phantom if the name equals OR contains it"). Regex
-    matches run with IGNORECASE against the raw name.
+    Literal matches are substring + exact case-insensitive with a
+    normalization pass that treats hyphens and underscores as spaces.
+    This is critical because resolve_entities writes canonical_name
+    as a slug (`structural-query`) while the YAML uses human-readable
+    form (`structural query`) — without normalization, the match misses.
+    Regex matches run with IGNORECASE against the raw name (unaltered).
     """
     if not name:
         return False
     lower = name.strip().lower()
     if not lower:
         return False
+    # Normalized form for literal comparison: hyphens + underscores → spaces,
+    # collapse repeated whitespace.
+    normalized = re.sub(r"\s+", " ", lower.replace("-", " ").replace("_", " "))
     for phrase in literals:
         if not phrase:
             continue
-        if lower == phrase or phrase in lower:
+        phrase_norm = re.sub(r"\s+", " ", phrase.replace("-", " ").replace("_", " "))
+        if (
+            lower == phrase or phrase in lower
+            or normalized == phrase_norm or phrase_norm in normalized
+        ):
             return True
     for pattern in regexes:
         if pattern.search(name):
