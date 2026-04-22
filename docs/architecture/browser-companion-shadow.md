@@ -31,6 +31,7 @@ This PR is **not mergeable** until both of the following are on `main`:
    - `POST /api/browser/annotate-page` controller with the entity / alternatives / contrastive / seen-before response (no `recommendations[]` yet).
    - `ExtractEntities` gRPC, `GetUserHistoryByEntity` gRPC, V17 user-event index, deep-link params.
    - CORS configured for `chrome-extension://*` on `/api/browser/*`.
+   - **Pinned baseline:** the response schema + pseudocode this PR layers on top of is the one described in `docs/architecture/chrome-extension.md` as of PR #71 commit **`fed522a`** (the commit that introduces §0 Implementation Boundary). If PR #71's implementation diverges from that baseline before this PR merges, rebase + re-verify §4.1 additive-compatibility before merging. Contract test in this PR's implementation must assert PR #71's response shape is a strict subset of the shape declared in §4.1 here — no field renames, no type changes, no semantic drift on existing fields.
 2. **Active/Shadow work pack — PR 1 (Registry migration and DAO).** Provides:
    - `model_registry_entry` columns: `surface_scope`, `model_family`, `runtime`, `slot`, `feature_schema_hash`, etc.
    - `UNIQUE (surface_scope, model_family, slot) WHERE slot IN ('active', 'shadow')`.
@@ -45,10 +46,10 @@ If work pack PR 1 ships with a different migration version than its draft, this 
 1. **Extension never chooses a scorer.** Per `01_active_shadow_implementation_spec.md` §8: the Browser Companion surface uses the active scorer only. The extension never sets `scorer`, `includeShadow`, or an explicit `model_id`. The server resolves the scorer internally by `(surface_scope='browser_sidepanel', model_family='browser_ranker', slot='active')`.
 2. **Silent shadow is a server-side toggle.** Enabling shadow for this surface is an `admin-control` call (`PUT /internal/admin/shadow/policy`; see `03_admin_model_control_openapi.yaml`) — it does not require redeploying the gateway or changing the `/api/browser/annotate-page` contract.
 3. **Developer compare is not production shadow.** Compare mode is a debug render shape for human inspection (active + shadow returned together). It is never reachable from the extension; only reachable via the direct GraphQL `discoverTechnologies` with `includeShadow: true` from an authorized internal client.
-4. **Scorer failure never fails the user request.** Per work pack spec §13 and runtime-interfaces §4: if active scorer resolution or ranking throws, the `annotate-page` endpoint still returns a full response sans `recommendations[]`, with `metadata.scorerFallback=true`. Shadow failures are logged to `shadow_eval_observation.error_json` and never affect the active-facing response.
-5. **Same pool, same features, different scorers.** Per work pack spec §6: candidate generation and feature hydration run once per request. Active and shadow both score the identical `CandidateSet` + `FeatureMap`, producing a hash (`sha256(join(sorted(candidate_ids), '|'))`) that both observations share. Anything else is comparing two pipelines, not two scorers.
+4. **Scorer failure never fails the user request — end-to-end fail-open, not just at ranking.** Per work pack spec §13 and runtime-interfaces §4: if *any* step in the recommendation fan-out throws or times out — candidate generation, feature hydration, scorer resolution, active ranking, or the shadow sub-path — the `annotate-page` endpoint still returns entities/alternatives/contrastive/history, with `recommendations: []` and `metadata.scorerFallback=true`. See §4.3 for the precise pseudocode boundary. Shadow failures are additionally logged to `shadow_eval_observation.error_json`.
+5. **Same pool, same features, different scorers.** Per work pack spec §6: candidate generation and feature hydration run once per request. Active and shadow both score the identical `CandidateSet` + `FeatureMap`. Cross-observation comparison validity requires matching `(candidate_set_hash, feature_schema_hash, policy_version, surface_scope, model_family)` — all persisted as separate columns on `shadow_eval_observation` per `02_*.sql`. Grouping or aggregating shadow observations by `candidate_set_hash` alone is unsafe; downstream analysis must filter the full tuple. See §5.3.
 
-## 4. Contract Additions to `annotate-page`
+## 4. Contract Additions
 
 ### 4.1 Response additions (PR #71's response shape stays; these fields are appended)
 
@@ -82,40 +83,79 @@ Field semantics:
 - `metadata.modelVersion` — the `model_id` of the active slot that actually scored. Reflects runtime resolution, not config intent.
 - `metadata.scorerFallback` — `true` when the scorer failed and the response degraded; `false` when scoring succeeded. The extension may show a small "recs unavailable" affordance when true, but MVP can ignore this field.
 
-### 4.2 Server-side fan-out, step 4 (layered on top of PR #71's steps 1–3)
+### 4.2 `events:batch` addendum — `requestId` correlation
+
+Silent shadow evaluation is only useful if the engagement event that follows an annotate-page response can be joined back to the `(active_model_id, shadow_model_id, candidate_set)` that produced it. PR #71's events:batch payload has no field that carries that correlation today — per Codex's adversarial review, that makes `clicked_entity_id` / `click_rank_active` / `click_rank_shadow` in `shadow_eval_observation` mostly null in practice, which corrupts the promotion-gate data.
+
+This PR extends the events:batch contract (on top of PR #71's schema) with a mandatory correlation field whenever the event is causally tied to a prior annotate-page response:
+
+```json
+{
+  "events": [
+    {
+      "visitorId": "<UUID>",
+      "sessionId": "<UUID>",
+      "eventType": "view | click | dwell",
+      "entityId": "postgres",
+      "occurredAt": "2026-04-22T13:00:00Z",
+      "source": "extension",
+      "requestId": "<uuid from metadata.requestId of the annotate-page response this event references>",
+      "payloadJson": "{...}"
+    }
+  ]
+}
+```
+
+- `requestId` is **required** on events where `entityId` is in the entity set of a prior annotate-page response (all `view`/`click`/`dwell` on panel items). For events that aren't tied to a specific annotate-page response (e.g. extension settings changes, a future `search` event) it MAY be omitted.
+- The extension stores `metadata.requestId` from each annotate-page response and echoes it back on any event originating from that panel. The panel's lifetime is short enough (one page, one annotate-page response) that holding the requestId in component state is sufficient.
+- Server-side, events:batch persists `requestId` as a new column on `user_event` (or into `payload_json` with a contract test that asserts presence; the column is preferable for query performance — coordinate with the streaming-signal owner). Contract test: submit an event missing `requestId` for a known annotate-page response → 400 Bad Request with a machine-readable reason.
+
+Rollout coordination: PR #71 currently doesn't define this field. Either (a) PR #71 accepts the field as optional in its initial merge and this PR flips it to required, or (b) this PR's events:batch amendment lands after PR #71 with a schema-version bump. Favor (a) — a no-op optional addition costs nothing in PR #71 and removes rollout risk.
+
+### 4.3 Server-side annotate-page fan-out, step 4 (layered on top of PR #71's steps 1–3)
 
 After PR #71's existing steps 1 (ExtractEntities), 2 (GetRelatedTechnologies + contrastive), and 3 (GetUserHistoryByEntity) complete, add:
 
 ```
-4. (Optional, fail-open) Recommendation fan-out:
-   candidates = candidateProvider.generate(matchedEntityIds, request)
-   features   = featureHydrator.hydrate(candidates, request)
-   activeKey  = ScorerResolutionKey(
-                  surfaceScope = "browser_sidepanel",
-                  modelFamily  = "browser_ranker",
-                  slot         = ACTIVE)
-   active     = scorerFactory.resolveSlot(activeKey, features.schemaHash)
-   try:
+4. (Optional, fail-open end-to-end) Recommendation fan-out:
+   recommendations = []
+   scorerFallback  = false
+   try (with bounded timeout T_rec, default 300 ms):
+     candidates = candidateProvider.generate(matchedEntityIds, request)
+     features   = featureHydrator.hydrate(candidates, request)
+     activeKey  = ScorerResolutionKey(
+                    surfaceScope = "browser_sidepanel",
+                    modelFamily  = "browser_ranker",
+                    slot         = ACTIVE)
+     active       = scorerFactory.resolveSlot(activeKey, features.schemaHash)
      activeResult = rank(candidates, features, active)
      recommendations = activeResult.topN(limit = 10)
-   catch:
-     log fallback; recommendations = []; scorerFallback = true
-   if shouldRunSilentShadow(request):
-     shadowKey = ScorerResolutionKey(browser_sidepanel, browser_ranker, SHADOW)
-     try:
-       shadow = scorerFactory.resolveSlot(shadowKey, features.schemaHash)
-       shadowResult = rank(candidates, features, shadow)
-       shadowObservationRecorder.record(request, candidates, activeResult, shadowResult)
-     catch as ex:
-       shadowObservationRecorder.recordFailure(request, activeResult, ex)
-   // shadow output is never attached to the response body
+
+     if shouldRunSilentShadow(request):
+       try (with bounded timeout T_shadow, default shadow_sampling_policy.max_extra_latency_ms):
+         shadowKey    = ScorerResolutionKey(surfaceScope, modelFamily, SHADOW)
+         shadow       = scorerFactory.resolveSlot(shadowKey, features.schemaHash)
+         shadowResult = rank(candidates, features, shadow)
+         shadowObservationRecorder.record(
+           request, candidates, features, activeResult, shadowResult)
+       catch (ex):
+         shadowObservationRecorder.recordFailure(
+           request, features, activeResult, ex)
+   catch (ex):
+     structuredLog(level=WARN, ex, path="annotate-page.recommendation", requestId)
+     recommendations = []
+     scorerFallback  = true
+   // shadow output is NEVER attached to the response body
 ```
+
+Fail-open boundary — **entire step 4 is inside the outer try**, not just `rank(...)`. That means `candidateProvider.generate(...)`, `featureHydrator.hydrate(...)`, `scorerFactory.resolveSlot(...)`, ranking, *and* the shadow sub-try are all degraded to `recommendations: [], scorerFallback=true` if anything throws or times out. A transient recommendation-path dependency failure never turns an annotate-page request into a 5xx — per Codex's adversarial review, narrowing the boundary to `rank(...)` alone would violate the declared contract the moment candidate generation or feature hydration breaks.
 
 Invariants:
 
-- Same `candidates` and same `features` drive both the active and shadow scoring. This is the load-bearing invariant of shadow eval — if either path re-generates candidates, the observation is worthless.
-- Shadow scoring is wrapped in try/catch and its failures are recorded but never propagated upward.
-- Active scorer resolution itself can fall back to `LinearScorer` when an ONNX artifact is missing or the feature schema hash doesn't match; that fallback is transparent at the contract boundary (reflected only in `metadata.modelVersion`).
+- Same `candidates` AND same `features` drive both the active and shadow scoring — the load-bearing invariant of shadow eval. If either path re-generates candidates or hydrates features differently, the observation is apples-to-oranges and promotion gates will mislead. The orchestrator unit test asserts both `rank(...)` calls receive identical pointers to the same `CandidateSet` / `FeatureMap` objects.
+- Shadow failures never propagate. Recorded to `shadow_eval_observation.error_json`; active result returns normally.
+- Active scorer resolution can itself fall back to `LinearScorer` when an ONNX artifact is missing or the feature schema hash doesn't match runtime. That inner fallback is transparent at the contract boundary (reflected only in `metadata.modelVersion`); the outer `scorerFallback=true` flag is reserved for *unrecoverable* failures in the whole step.
+- Bounded timeouts: active `T_rec` (default 300 ms) protects the annotate-page p95 budget; shadow `T_shadow` comes from `shadow_sampling_policy.max_extra_latency_ms`. Exceeding either → structured timeout error, degrade or record-failure as above.
 
 ## 5. Backend Work
 
@@ -135,14 +175,17 @@ Invariants:
 
 ### 5.3 Silent shadow recording path
 
-- `ShadowObservationRecorder` (interface sketch in `04_*.md` §6) writes rows into `shadow_eval_observation`. Fields populated by annotate-page:
-  - `request_id` — the `metadata.requestId` returned to the client.
+- `ShadowObservationRecorder` (interface sketch in `04_*.md` §6) writes one row per sampled request into `shadow_eval_observation`. Fields populated by annotate-page at request time:
+  - `request_id` — the `metadata.requestId` returned to the client. Guaranteed non-null for every observation row; matches the `requestId` column on `user_event` populated via the §4.2 contract.
   - `surface_scope = 'browser_sidepanel'`, `model_family = 'browser_ranker'`.
   - `active_model_id` / `shadow_model_id` — from the resolved scorers.
-  - `candidate_set_hash` — `sha256(join(sorted(candidate_ids), '|'))`.
-  - `active_ranked_ids_json` / `shadow_ranked_ids_json`, `active_scores_json` / `shadow_scores_json`.
+  - `policy_version`, `feature_set_version`, `feature_schema_hash` — pulled from the `FeatureMap` and active ranking policy at hydration time. Required for cross-observation comparison validity (see design decision §3.5).
+  - `candidate_set_hash` = `sha256(join(sorted(candidate_entity_ids), '|'))`. Identifies the candidate pool only; feature context is captured via the separate `feature_schema_hash` / `feature_set_version` columns. Aggregate analysis that compares observations across time MUST filter on the full tuple `(candidate_set_hash, feature_schema_hash, policy_version, surface_scope, model_family)` — matching on `candidate_set_hash` alone will merge apples and oranges and mislead promotion decisions.
+  - `active_ranked_ids_json` / `shadow_ranked_ids_json`, `active_scores_json` / `shadow_scores_json` — preserve final rank order, not sorted IDs.
   - `active_latency_ms` / `shadow_latency_ms`.
-  - `clicked_entity_id` / `click_rank_active` / `click_rank_shadow` — backfilled later from `user_event` joining on `request_id` (if present in the event payload). Not written at annotate-page time.
+- Fields **backfilled later** (not written at annotate-page time) via the event-join job on `user_event`:
+  - `clicked_entity_id` / `click_rank_active` / `click_rank_shadow`.
+  - The join is **deterministic** because events:batch now requires `requestId` on events causally tied to an annotate-page response (§4.2). Join key is `(user_event.request_id = shadow_eval_observation.request_id)`; no best-effort, no null-guessing. The join job (coordinate with work pack PR 4) emits a counter for events that arrive with `requestId` but no matching observation row — that's the observability signal for sampling drift or observation write failures.
 
 ### 5.4 Silent shadow sampling policy
 
@@ -166,24 +209,32 @@ services/gateway/.../rest/dto/BrowserAnnotatePageResp.java                  # +r
 services/entity-catalog/.../db/migration/V??__Seed_Browser_Sidepanel.sql    # NEW — taxonomy_term + model_registry_entry + shadow_sampling_policy seeds
                                                                              # version coordinates with work pack PR 1
 
+services/streaming-signal/.../db/migration/V??__User_Event_RequestId.sql    # NEW — ALTER TABLE user_event ADD COLUMN request_id TEXT
+                                                                             # + index on (request_id) for the join job; coordinate with streaming-signal owner
+services/streaming-signal/.../UserEventConsumer.java                        # +persist events[].requestId → user_event.request_id
+services/gateway/.../rest/dto/BrowserEventsBatchReq.java                    # +requestId field on each event; contract test rejects missing requestId
+                                                                             # for events tied to known annotate-page responses
+
 imports/active_shadow_artifacts/                                            # [pending separate import] — cited throughout this design
 ```
 
 Explicitly **not** in this PR:
 
 - The `model_registry_entry` schema expansion itself, `shadow_eval_observation` / `shadow_sampling_policy` table creation, and the admin-control API for register/promote/archive/slots/shadow-policy. All of that is the Active/Shadow work pack's PR sequence (PR 1–4 in `01_*.md` §14).
-- Changes to `/api/browser/*` contract surface other than the response-body additions in §4.1.
-- Any extension repo changes. The Browser Companion (external repo `techpulse-browser-companion`) consumes the new `recommendations[]` field optionally; absence of it is already a valid state in PR #71's contract.
+- The core `/api/browser/*` route surface (three endpoints, request bodies, response fields for entities/alternatives/contrastive/history) — all in PR #71. This PR **adds** `recommendations[]` + scorer metadata to annotate-page (§4.1) and **adds** `requestId` to events:batch for click-rank correlation (§4.2); both are additive with respect to PR #71's schema.
+- Any extension repo changes beyond echoing `requestId` back on events. The Browser Companion (external repo `techpulse-browser-companion`) consumes the new `recommendations[]` field optionally; absence of it is already a valid state in PR #71's contract.
 
 ## 7. Verification
 
 ### 7.1 Pre-deploy
 
-- `./gradlew :services:recommendation:test :services:gateway:test :services:entity-catalog:test` — all green.
-- Contract test: feed a known page into annotate-page, assert response schema matches §4.1 (entities + recommendations + metadata fields).
+- `./gradlew :services:recommendation:test :services:gateway:test :services:entity-catalog:test :services:streaming-signal:test` — all green.
+- Contract test: feed a known page into annotate-page, assert response schema matches §4.1 (entities + recommendations + metadata fields) **and** is a strict superset of PR #71's schema at the pinned baseline commit (`fed522a`).
+- Contract test: events:batch rejects an event with `eventType ∈ {view, click, dwell}` and `entityId` matching a prior annotate-page response when `requestId` is absent → 400 Bad Request.
 - Unit test: `ScorerFactory.resolveSlot(browser_sidepanel, browser_ranker, ACTIVE)` returns the seeded LinearScorer entry.
-- Unit test: synthetic scorer failure → response has `recommendations: []`, `metadata.scorerFallback=true`, HTTP 200 (not 5xx).
-- Unit test: shadow failure → response unchanged, `shadow_eval_observation.error_json` populated.
+- Unit test — fail-open breadth. For each synthetic failure (candidate generation throws, feature hydration throws, scorer resolution throws, active `rank(...)` throws, active times out > `T_rec`) the annotate-page response has `recommendations: []`, `metadata.scorerFallback=true`, HTTP 200. Run each failure mode as its own case; a shared "scorer failure" test is insufficient per the adversarial review.
+- Unit test — orchestrator candidate/feature identity. Spy on `rank(...)` and assert active and shadow receive the same `CandidateSet` and `FeatureMap` references; a divergence fails the test loudly.
+- Unit test — shadow failure is silent. Shadow scorer throws → response unchanged; `shadow_eval_observation.error_json` populated with a non-empty error message; no 5xx, no log at ERROR level on the request path.
 
 ### 7.2 On alpha
 
@@ -191,9 +242,11 @@ Explicitly **not** in this PR:
 2. **Recommendations populated.** Call `POST /api/browser/annotate-page` with a known-tech page. Response now includes `recommendations[]` with 5–10 entries and `metadata.modelVersion` matching the active LinearScorer's `model_id`. `scorerFallback=false`.
 3. **Session boost survives.** Emit a few `click` events for one of the recommended entities via `/api/browser/events:batch` with `sessionId=X`. Replay annotate-page with the same `sessionId=X`. The boosted entity's rank in `recommendations[]` improves vs. a cold session. Cross-check `discoverTechnologies(sessionId=X, debug: true, surface: 'browser_sidepanel')` directly via GraphQL — `debug.featureValues` shows positive `session_boost`.
 4. **Scorer fail-open (real).** Register a deliberately broken ONNX model into `(browser_sidepanel, browser_ranker, active)`. Call annotate-page. Response still contains entities/alternatives/contrastive/history; `recommendations: []`, `metadata.scorerFallback=true`, HTTP 200. Revert the registry change; subsequent call is healthy again.
+4b. **Broader fail-open boundary.** Inject a candidate-provider or feature-hydrator failure (feature-flag a throw for a test visitorId) and re-verify the same outcome — annotate-page returns entities/alternatives/history, `recommendations: []`, `scorerFallback=true`, HTTP 200. This is the case the original adversarial review flagged: a narrow try/catch around `rank(...)` alone would let this path 5xx.
 5. **Silent shadow, full sample.** Register a second LinearScorer (or any working model) into `(browser_sidepanel, browser_ranker, shadow)`. Toggle `shadow_sampling_policy(browser_sidepanel, browser_ranker, enabled=true, sample_rate=1.0)` via `PUT /internal/admin/shadow/policy`. Call annotate-page twice. Response bodies are byte-identical to the non-shadow path at the top level. Two rows appear in `shadow_eval_observation` with non-null `active_model_id`, `shadow_model_id`, matching `candidate_set_hash`, populated ranking arrays + latencies.
 6. **Silent shadow, sampled off for a request.** Toggle `sample_rate=0.0`. Annotate-page calls produce no new `shadow_eval_observation` rows; active path unchanged.
-7. **Observation join.** After step 3, inspect `shadow_eval_observation` for the requests from step 3 — `clicked_entity_id`, `click_rank_active`, `click_rank_shadow` should backfill once the event-join job runs (coordinate with work pack PR 4).
+7. **Observation join — deterministic requestId path.** After step 3, inspect `shadow_eval_observation` for the requests from step 3 — `clicked_entity_id`, `click_rank_active`, `click_rank_shadow` backfill once the event-join job runs. Cross-check: `SELECT COUNT(*) FROM user_event WHERE request_id IS NOT NULL AND event_type IN ('view','click','dwell')` equals the count of events emitted from panels opened during the test window. Any events-without-requestId in that set are a contract violation that should have been rejected at events:batch — see §4.2.
+8. **RequestId contract rejection.** Send an events:batch with a `click` event on an `entityId` that matches a prior annotate-page response but omits `requestId` → 400 Bad Request; no row written to `user_event`. Repeat with `requestId` present → 200 accepted, row written with `user_event.request_id` populated.
 
 ## 8. Risks
 
@@ -203,12 +256,14 @@ Explicitly **not** in this PR:
 - **Candidate set drift.** If the orchestrator ever regenerates candidates inside the shadow branch (e.g. a lazy provider), shadow observations become noise. *Mitigation:* the `CandidateSet` and `FeatureMap` are passed by reference into both `rank(...)` calls; a unit test on the orchestrator asserts both calls receive identical pointers.
 - **Fail-open hiding breakage.** If the scorer is *always* falling back, users lose recommendations silently and `metadata.scorerFallback` is the only signal. *Mitigation:* gateway emits a counter `browser.annotate.scorer_fallback` to Prometheus; alert at >5% over 15 min on any `browser_sidepanel` traffic window.
 - **Semantics drift between Browser Companion and Discover.** As `browser_ranker` and `discover_ranker` are separate families, a future shadow challenger promoted on one must not silently affect the other. *Mitigation:* the unique index `(surface_scope, model_family, slot)` in work pack PR 1 enforces isolation at the registry level; the admin API (`03_*.yaml` / `PromoteModelRequest`) requires an explicit `(surfaceScope, modelFamily)` on promote.
+- **RequestId contract coordination with PR #71.** This PR requires events:batch to accept `requestId`, which extends PR #71's schema. If the two PRs merge out of order (this one first, or PR #71 hard-locks its schema before this one can amend it), events will either 400 reject valid traffic or silently drop the correlation field. *Mitigation:* have PR #71 accept `requestId` as an optional field on events from day one (no-op change); this PR flips the validation rule to required for the causally-tied subset. Contract test on PR #71 (already docs-only at `fed522a`) to be revisited when its implementation lands.
+- **Event backfill starvation.** If the event-join job that backfills `clicked_entity_id` / `click_rank_active/shadow` doesn't run, promotion gates sit on `NULL` click-rank columns and either delay promotion indefinitely or green-light a challenger on incomplete evidence. *Mitigation:* per §5.3, the join job emits a counter for `events arriving with requestId but no matching observation row`; also alert when the join job's last successful run is >24 h old. Promotion-eligibility reports must explicitly show click-rank coverage percentage, not just raw observation count.
 
 ## 9. Rollout
 
 1. Land work pack PR 1 (registry migration) on `main`.
-2. Land PR #71 (Browser Companion MVP server-side) on `main`.
-3. Merge this PR. Immediately: the seed migration registers LinearScorer at `(browser_sidepanel, browser_ranker, active)`; `shadow_sampling_policy` is disabled; annotate-page starts returning `recommendations[]` backed by LinearScorer. No shadow activity yet.
+2. Land PR #71 (Browser Companion MVP server-side) on `main` with events:batch accepting `requestId` as an **optional** field. No-op for PR #71 but removes the schema-coordination risk when this PR lands.
+3. Merge this PR. Immediately: the seed migration registers LinearScorer at `(browser_sidepanel, browser_ranker, active)`; `shadow_sampling_policy` is disabled; annotate-page starts returning `recommendations[]` backed by LinearScorer; events:batch starts rejecting `view`/`click`/`dwell` events that omit `requestId` on a recognized annotate-page entityId (§4.2 contract test covers this). No shadow activity yet.
 4. Register the first ML challenger at `(browser_sidepanel, browser_ranker, shadow)` via admin-control `POST /models/register` + `POST /models/promote` with `targetSlot=shadow`.
 5. Enable sampling: `PUT /internal/admin/shadow/policy` with `enabled=true, sample_rate=0.05`.
 6. Observe `shadow_eval_observation` for a week; evaluate divergence, latency, click-rank gap per work pack §11 promotion gates.
