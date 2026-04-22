@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from compute_mention_signals import (  # noqa: E402
     _parse_gh_archive_observed_at,
+    compute_hn_signals,
     upsert_snapshot_signals,
     upsert_trend_metrics,
 )
@@ -312,3 +313,128 @@ class TestParseGhArchiveObservedAt:
         captured = capsys.readouterr()
         assert "WARNING" in captured.err
         assert ts.tzinfo is timezone.utc
+
+
+class TestComputeHnSignalsUnion:
+    """B2: compute_hn_signals now reads BOTH the historical HN parquet dir
+    AND the live ingest parquet dir when present.  This locks the union
+    behaviour so Algolia/Firebase posts surface in weekly mention signals.
+    """
+
+    @staticmethod
+    def _tiny_entity_lookup(entity_id: str, name: str):
+        """Build the four lookup structures compute_hn_signals expects.
+
+        The real compute_mention_signals._build_lookup walks the entity
+        snapshot — tests shouldn't need the full resolver, so we just
+        hand-roll the dataframes with one entity.
+        """
+        ci_word_df = pl.DataFrame(
+            {"token_lower": [name.lower()], "entity_id": [entity_id]}
+        )
+        cs_word_df = pl.DataFrame({"token": [], "entity_id": []}, schema={"token": pl.Utf8, "entity_id": pl.Utf8})
+        phrase_eid_df = pl.DataFrame({"name_lower": [], "entity_id": []}, schema={"name_lower": pl.Utf8, "entity_id": pl.Utf8})
+        return ci_word_df, cs_word_df, None, phrase_eid_df
+
+    def test_aggregates_from_both_dirs(self, tmp_path):
+        """Posts from BOTH discussion_signals.parquet and discussion_signals_live.parquet
+        contribute to the same (entity, week) count."""
+        historical_dir = tmp_path / "discussion_signals.parquet"
+        live_dir = tmp_path / "discussion_signals_live.parquet"
+        historical_dir.mkdir()
+        live_dir.mkdir()
+
+        # Two "python" posts in historical, one in live — all should be counted.
+        pl.DataFrame(
+            {
+                "id": [1, 2],
+                "title": ["python is great", "I love python"],
+                "score": [10, 20],
+                "timestamp": [1_700_000_000, 1_700_060_000],  # same week
+                "comment_count": [3, 4],
+                "date": [pl.lit(None), pl.lit(None)],
+            }
+        ).select(
+            pl.col("id"), pl.col("title"), pl.col("score"),
+            pl.col("timestamp"), pl.col("comment_count"),
+            pl.from_epoch("timestamp").cast(pl.Date).alias("date"),
+        ).write_parquet(historical_dir / "part-0000.parquet")
+
+        pl.DataFrame(
+            {
+                "id": [3],
+                "title": ["python wins"],
+                "score": [30],
+                "timestamp": [1_700_100_000],  # same week as above
+                "comment_count": [5],
+            }
+        ).with_columns(
+            pl.from_epoch("timestamp").cast(pl.Date).alias("date")
+        ).write_parquet(live_dir / "part-0000.parquet")
+
+        ci, cs, pp, pe = self._tiny_entity_lookup("tech-python", "python")
+        result = compute_hn_signals(
+            historical_dir, ci, cs, pp, pe, discussion_live_path=live_dir
+        )
+        assert len(result) == 1  # one (entity, week) pair
+        row = result.to_dicts()[0]
+        assert row["entity_id"] == "tech-python"
+        assert row["count"] == 3  # 2 historical + 1 live
+
+    def test_missing_live_degrades_to_historical(self, tmp_path):
+        """Live dir absent → falls back to historical-only."""
+        historical_dir = tmp_path / "discussion_signals.parquet"
+        live_dir = tmp_path / "discussion_signals_live.parquet"  # never created
+        historical_dir.mkdir()
+        pl.DataFrame(
+            {
+                "id": [1],
+                "title": ["python post"],
+                "score": [10],
+                "timestamp": [1_700_000_000],
+                "comment_count": [0],
+            }
+        ).with_columns(
+            pl.from_epoch("timestamp").cast(pl.Date).alias("date")
+        ).write_parquet(historical_dir / "part-0000.parquet")
+
+        ci, cs, pp, pe = self._tiny_entity_lookup("tech-python", "python")
+        result = compute_hn_signals(
+            historical_dir, ci, cs, pp, pe, discussion_live_path=live_dir
+        )
+        assert len(result) == 1
+        assert result.to_dicts()[0]["count"] == 1
+
+    def test_live_only_works(self, tmp_path):
+        """Historical dir absent → falls back to live-only."""
+        historical_dir = tmp_path / "discussion_signals.parquet"  # never created
+        live_dir = tmp_path / "discussion_signals_live.parquet"
+        live_dir.mkdir()
+        pl.DataFrame(
+            {
+                "id": [7],
+                "title": ["python live"],
+                "score": [22],
+                "timestamp": [1_700_100_000],
+                "comment_count": [1],
+            }
+        ).with_columns(
+            pl.from_epoch("timestamp").cast(pl.Date).alias("date")
+        ).write_parquet(live_dir / "part-0000.parquet")
+
+        ci, cs, pp, pe = self._tiny_entity_lookup("tech-python", "python")
+        result = compute_hn_signals(
+            historical_dir, ci, cs, pp, pe, discussion_live_path=live_dir
+        )
+        assert len(result) == 1
+        assert result.to_dicts()[0]["count"] == 1
+
+    def test_both_missing_returns_empty(self, tmp_path):
+        """No historical, no live → empty result, no exception."""
+        missing = tmp_path / "nope.parquet"
+        missing_live = tmp_path / "nope_live.parquet"
+        ci, cs, pp, pe = self._tiny_entity_lookup("tech-python", "python")
+        result = compute_hn_signals(
+            missing, ci, cs, pp, pe, discussion_live_path=missing_live
+        )
+        assert len(result) == 0
