@@ -142,11 +142,38 @@ def main() -> int:
                 pl.col("source").first(),
             ])
         )
+        # Directionality enrichment: every depends_on(A,B) gets a matching
+        # dependency_of(B,A). Same weight, same source. Not a coverage fix —
+        # just surfaces the inverse relation so graph queries can answer
+        # "what depends on <X>?" without scanning every outbound edge.
+        df_edges = emit_inverse_edges(df_edges)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     df_edges.write_parquet(output_path)
     print(f"[deps] ✅ {df_edges.shape[0]} dependency edges → {output_path}")
     return 0
+
+
+def emit_inverse_edges(df_depends_on: pl.DataFrame) -> pl.DataFrame:
+    """Return a DataFrame containing both depends_on rows and their inverse.
+
+    For each row where relation_type='depends_on', emit a matching row with
+    from/to swapped and relation_type='dependency_of'. Weight and source are
+    preserved. Rows that already carry relation_type='dependency_of' (e.g.
+    from a prior run) are passed through unchanged to preserve idempotency.
+    """
+    if df_depends_on.is_empty():
+        return df_depends_on
+    depends = df_depends_on.filter(pl.col("relation_type") == "depends_on")
+    other = df_depends_on.filter(pl.col("relation_type") != "depends_on")
+    inverse = depends.select(
+        pl.col("to_entity_id").alias("from_entity_id"),
+        pl.col("from_entity_id").alias("to_entity_id"),
+        pl.lit("dependency_of").alias("relation_type"),
+        pl.col("weight"),
+        pl.col("source"),
+    )
+    return pl.concat([depends, inverse, other])
 
 
 if __name__ == "__main__":
