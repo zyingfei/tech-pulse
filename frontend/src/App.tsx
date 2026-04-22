@@ -68,6 +68,7 @@ export function App() {
   const [discoverResult, setDiscoverResult] = useState<DiscoverResult | null>(null);
   const [showDebug, setShowDebug] = useState(false);
   const [selectedDiscoverItem, setSelectedDiscoverItem] = useState<DiscoveredTech | null>(null);
+  const [uiVersion, setUiVersion] = useState<'classic' | 'refined'>('refined');
 
   // Trending Now + selected trending id for detail panel hydration
   const [trendingResult, setTrendingResult] = useState<TrendingNowResult | null>(null);
@@ -398,12 +399,6 @@ export function App() {
   }
 
   const schemaVersion = result?.schemaVersion ?? null;
-  const rawEndpoint = import.meta.env.VITE_GRAPHQL_ENDPOINT?.trim() || '/graphql';
-  const displayEndpoint = (rawEndpoint.startsWith('http://') || rawEndpoint.startsWith('https://'))
-    ? rawEndpoint
-    : (typeof window !== 'undefined' ? new URL(rawEndpoint, window.location.origin).href : rawEndpoint);
-
-  const endpoint = displayEndpoint;
   const mockFallbackEnabled = import.meta.env.DEV && import.meta.env.VITE_ENABLE_MOCK_FALLBACK === 'true';
   const connectionBadgeLabel =
     status === 'loading'
@@ -435,29 +430,36 @@ export function App() {
   })();
 
   return (
-    <main className="app-shell">
-      <section className="hero">
-        <div>
+    <main className={`app-shell app-shell--${uiVersion}`}>
+      <section className="app-header">
+        <div className="app-header__copy">
           <p className="eyebrow">TechPulse</p>
-          <h1>Discover what's trending in tech.</h1>
-          <p className="hero__lede">
-            Search, compare, and explore technologies with live signals from Hacker News, GitHub, and Wikidata.
+          <h1>Technology intelligence workspace</h1>
+          <p className="app-header__lede">
+            Search, discover, and compare technologies powered by live trend signals.
           </p>
         </div>
-
-        <div className="hero__facts">
-          <div className="fact-card">
-            <span className="metric-label">GraphQL endpoint</span>
-            <strong>{endpoint}</strong>
+        <div className="app-header__controls">
+          <p className="metric-label">UI version</p>
+          <div className="app-version-switch" role="group" aria-label="UI version switch">
+            <button
+              type="button"
+              className={uiVersion === 'classic' ? 'active' : ''}
+              aria-pressed={uiVersion === 'classic'}
+              onClick={() => setUiVersion('classic')}
+            >
+              Classic
+            </button>
+            <button
+              type="button"
+              className={uiVersion === 'refined' ? 'active' : ''}
+              aria-pressed={uiVersion === 'refined'}
+              onClick={() => setUiVersion('refined')}
+            >
+              Refined
+            </button>
           </div>
-          <div className="fact-card">
-            <span className="metric-label">Session cookie</span>
-            <strong>tp_sid</strong>
-          </div>
-          <div className="fact-card">
-            <span className="metric-label">Visitor cookie</span>
-            <strong>tp_vid</strong>
-          </div>
+          <p className="app-header__hint">Compare both versions and keep what works best.</p>
         </div>
       </section>
 
