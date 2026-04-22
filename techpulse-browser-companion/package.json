@@ -14,6 +14,9 @@
     "compile": "tsc --noEmit",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit tests/sidepanel",
+    "e2e:install": "node ./scripts/install-cft.mjs",
+    "e2e": "node ./scripts/run-e2e.mjs",
+    "e2e:alpha": "TECHPULSE_E2E_MODE=alpha node ./scripts/run-e2e.mjs",
     "validate:fixtures": "npm run test -- tests/unit/contracts/fixtureSchema.test.ts",
     "postinstall": "wxt prepare"
   },
@@ -23,6 +26,8 @@
     "uuid": "^11.0.5"
   },
   "devDependencies": {
+    "@playwright/test": "^1.59.1",
+    "@puppeteer/browsers": "^2.13.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.1.0",
     "@types/chrome": "^0.1.40",

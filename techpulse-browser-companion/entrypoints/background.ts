@@ -8,6 +8,7 @@ import { isFeatureEnabled } from '../src/shared/utils/environment';
 import { createStorageProvider } from '../src/shared/storage/extensionStorage';
 import type { BrowserEventEnvelope } from '../src/shared/contracts/events';
 import type { BrowserEventType } from '../src/shared/contracts/events';
+import type { AnalyzeFlowResult } from '../src/background/tabAnalysisCoordinator';
 
 type AnalyzeMessage = { type: 'ANALYZE_ACTIVE_PAGE' };
 type SessionMessage = { type: 'GET_SESSION_CONTEXT' };
@@ -21,6 +22,11 @@ type DwellMessage = {
 };
 
 type SidepanelMessage = AnalyzeMessage | SessionMessage | TrackMessage | DwellMessage;
+type E2eGlobals = typeof globalThis & {
+  __techpulseE2E?: {
+    analyze(tabId: number): Promise<AnalyzeFlowResult>;
+  };
+};
 
 export default defineBackground(() => {
   const storage = createStorageProvider(chrome.storage.local);
@@ -34,6 +40,12 @@ export default defineBackground(() => {
     sessionManager: sessionIdentity,
     eventQueue,
   });
+
+  if (import.meta.env.WXT_PUBLIC_TECHPULSE_E2E === '1') {
+    (globalThis as E2eGlobals).__techpulseE2E = {
+      analyze: async (tabId: number) => await coordinator.analyze(tabId),
+    };
+  }
 
   const getActiveTabId = async (): Promise<number | null> => {
     const activeTabs = await chrome.tabs.query({ active: true, currentWindow: true });
