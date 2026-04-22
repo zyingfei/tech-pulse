@@ -77,12 +77,23 @@ dolt.force_push: true        # allows push even when behind remote (safe for sin
 
 ## Build & Test
 
-_Add your build and test commands here_
+See `docs/testing.md` for the full methodology: four-tier progression
+(unit → Mac compose → Mac pipeline → alpha), the disciplined eval loop
+(locked test set, train/val iteration, shadow graduation gate), and
+non-negotiables (never tune on test, root-cause over local patches,
+no direct alpha DB writes).
+
+Quick commands:
 
 ```bash
-# Example:
-# npm install
-# npm test
+# Tier 1 — unit (always run before pushing)
+cd pipeline && uv run pytest tests/ --ignore=tests/smoke_pipeline.py --ignore=tests/bdd -q
+./gradlew :services:<name>:test
+cd frontend && npm run build
+
+# Tier 3 — alpha deploy (pre-merge only)
+gh workflow run non-local-integration.yml --ref "$(git branch --show-current)" \
+    -f deploy=true -f run_pipeline=true -f corpus_profile=homelab_full
 ```
 
 ## Architecture Overview
