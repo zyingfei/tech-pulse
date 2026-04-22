@@ -106,12 +106,26 @@ spec:
               containerPort: 8083
             - name: grpc
               containerPort: 9094
+          volumeMounts:
+            # Training artefacts (ONNX models) are written into pipeline-data
+            # by the Stage 6 trainer. Mount read-only so ScorerFactory can
+            # resolve file:///app/data/models/<model_id>.onnx paths that live
+            # in model_registry_entry.artifact_url. Local-path PVC is RWO but
+            # on a single-node k3s both pods schedule to the same node so
+            # read-only sharing works in practice.
+            - name: pipeline-data
+              mountPath: /app/data
+              readOnly: true
           readinessProbe:
             httpGet:
               path: /actuator/health
               port: http
             initialDelaySeconds: 30
             periodSeconds: 15
+      volumes:
+        - name: pipeline-data
+          persistentVolumeClaim:
+            claimName: pipeline-data
 ---
 apiVersion: v1
 kind: Service
