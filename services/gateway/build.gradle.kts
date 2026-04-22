@@ -15,6 +15,7 @@ dependencies {
     implementation(project(":techpulse-starter"))
     implementation(project(":proto"))
     implementation("org.springframework.boot:spring-boot-starter-webflux")
+    implementation("org.springframework.boot:spring-boot-starter-jdbc")
 
     // GraphQL
     implementation(libs.dgs.spring.boot.starter)
@@ -22,8 +23,11 @@ dependencies {
     // gRPC Client
     implementation(libs.grpc.spring.boot.starter)
 
+    runtimeOnly("org.postgresql:postgresql")
+
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("io.grpc:grpc-inprocess:${libs.versions.grpc.get()}")
+    testRuntimeOnly("com.h2database:h2")
 }
 
 extensions.configure<com.netflix.graphql.dgs.codegen.gradle.CodegenPluginExtension>("codegen") {
