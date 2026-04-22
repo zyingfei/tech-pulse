@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -51,7 +52,7 @@ public class RankingOrchestrator {
      */
     public RankResult rank(
             List<String> entityIds, int limit, boolean debug, String sessionId, String surface) {
-        return rank(entityIds, limit, debug, sessionId, surface, null);
+        return rank(entityIds, limit, new RankOptions(debug, sessionId, surface, null, Set.of()));
     }
 
     /**
@@ -68,6 +69,29 @@ public class RankingOrchestrator {
             String sessionId,
             String surface,
             String scorerOverride) {
+        return rank(
+                entityIds,
+                limit,
+                new RankOptions(debug, sessionId, surface, scorerOverride, Set.of()));
+    }
+
+    /**
+     * Full ranking entry point.
+     *
+     * @param opts ranking options including {@code qualityFallbackIds}, the set of candidate IDs
+     *     surfaced by {@link com.techpulse.recommendation.candidate.TrendingCandidateProvider}'s
+     *     quality-fallback path on the {@code discover} surface. Items in this set receive an
+     *     additional {@code reason_refs} entry with key {@code quality_fallback} so downstream
+     *     consumers can tell an eligible trending entity apart from a quality-backfilled one.
+     */
+    public RankResult rank(List<String> entityIds, int limit, RankOptions opts) {
+        boolean debug = opts.debug();
+        String sessionId = opts.sessionId();
+        String surface = opts.surface();
+        String scorerOverride = opts.scorerOverride();
+        Set<String> qualityFallbackIds =
+                opts.qualityFallbackIds() == null ? Set.of() : opts.qualityFallbackIds();
+
         if (entityIds.isEmpty()) {
             return new RankResult(List.of(), "none", "none", "");
         }
@@ -121,7 +145,8 @@ public class RankingOrchestrator {
         List<Recommendation> recommendations = new ArrayList<>(effectiveLimit);
         for (int i = 0; i < effectiveLimit; i++) {
             Scorer.ScoredCandidate candidate = scored.get(i);
-            recommendations.add(toProto(candidate, i + 1, policy, debug));
+            boolean isQualityFallback = qualityFallbackIds.contains(candidate.entityId());
+            recommendations.add(toProto(candidate, i + 1, policy, debug, isQualityFallback));
         }
 
         return new RankResult(
@@ -134,7 +159,11 @@ public class RankingOrchestrator {
     }
 
     private Recommendation toProto(
-            Scorer.ScoredCandidate candidate, int rank, RankingPolicyRecord policy, boolean debug) {
+            Scorer.ScoredCandidate candidate,
+            int rank,
+            RankingPolicyRecord policy,
+            boolean debug,
+            boolean isQualityFallback) {
         Recommendation.Builder builder =
                 Recommendation.newBuilder()
                         .setEntityId(candidate.entityId())
@@ -145,6 +174,12 @@ public class RankingOrchestrator {
                                         .setKey(policy.version())
                                         .setVersionId(policy.version()))
                         .addReasonRefs(primaryReasonRef(candidate));
+
+        if (isQualityFallback) {
+            // Extra reason ref so clients can tell an eligible-trending entity
+            // apart from a quality-backfilled one on the discover surface.
+            builder.addReasonRefs(ReasonRef.newBuilder().setKey("quality_fallback").build());
+        }
 
         if (debug) {
             for (Map.Entry<String, FeatureEntry> featureEntry : candidate.features().entrySet()) {
@@ -206,6 +241,29 @@ public class RankingOrchestrator {
                 String policyVersion,
                 String featureSetVersion) {
             this(recommendations, policyVersion, featureSetVersion, "");
+        }
+    }
+
+    /**
+     * Bundle of ranking options so {@link #rank(List, int, RankOptions)} can evolve without
+     * breaking callers. The legacy 5/6-arg overloads above delegate to this.
+     *
+     * @param debug populate {@code feature_values} on each recommendation
+     * @param sessionId session identifier for session-aware Redis signals (may be empty)
+     * @param surface surface identifier for policy/snapshot resolution (may be null)
+     * @param scorerOverride "active" / "shadow" / "<model_id>" / null
+     * @param qualityFallbackIds entity IDs that the TrendingCandidateProvider surfaced via its
+     *     {@code discover} quality-fallback path; those rows receive an extra
+     *     {@code reason_refs} entry with key {@code quality_fallback}.
+     */
+    public record RankOptions(
+            boolean debug,
+            String sessionId,
+            String surface,
+            String scorerOverride,
+            Set<String> qualityFallbackIds) {
+        public RankOptions {
+            qualityFallbackIds = qualityFallbackIds == null ? Set.of() : Set.copyOf(qualityFallbackIds);
         }
     }
 }

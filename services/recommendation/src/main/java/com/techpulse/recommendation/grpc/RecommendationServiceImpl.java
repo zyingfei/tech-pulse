@@ -1,6 +1,7 @@
 package com.techpulse.recommendation.grpc;
 
 import com.google.protobuf.Timestamp;
+import com.techpulse.proto.common.CandidateShortfall;
 import com.techpulse.proto.common.ResponseMetadata;
 import com.techpulse.proto.recommendation.DiscoverTechnologiesRequest;
 import com.techpulse.proto.recommendation.DiscoverTechnologiesResponse;
@@ -13,12 +14,15 @@ import com.techpulse.proto.registry.FeatureRef;
 import com.techpulse.proto.registry.PolicyRef;
 import com.techpulse.recommendation.candidate.CandidateContext;
 import com.techpulse.recommendation.candidate.CandidateProvider;
+import com.techpulse.recommendation.candidate.TrendingCandidateProvider;
 import com.techpulse.recommendation.ranking.RankingOrchestrator;
+import com.techpulse.recommendation.ranking.RankingOrchestrator.RankOptions;
 import com.techpulse.recommendation.ranking.RankingOrchestrator.RankResult;
 import io.grpc.stub.StreamObserver;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -52,14 +56,16 @@ public class RecommendationServiceImpl
                 new CandidateContext(
                         request.getQuery(), request.getSeedEntityIdsList(), limit, surface);
 
-        List<String> candidates = gatherCandidates(ctx);
-        RankResult result =
-                ranker.rank(candidates, limit, debug, sessionId, surface, scorerOverride);
+        CandidateGatherResult gather = gatherCandidates(ctx);
+        RankOptions opts =
+                new RankOptions(
+                        debug, sessionId, surface, scorerOverride, gather.qualityFallbackIds);
+        RankResult result = ranker.rank(gather.candidates, limit, opts);
 
         DiscoverTechnologiesResponse.Builder resp =
                 DiscoverTechnologiesResponse.newBuilder()
                         .addAllRecommendations(result.recommendations())
-                        .setMetadata(buildMetadata(result));
+                        .setMetadata(buildMetadata(result, gather.shortfall));
 
         // Developer-facing A/B side-by-side: rank the same candidate pool with the *other*
         // scorer (shadow when the primary was active, and vice versa) and return it on
@@ -68,10 +74,12 @@ public class RecommendationServiceImpl
             String primary =
                     scorerOverride == null || scorerOverride.isBlank() ? "active" : scorerOverride;
             String alternate = "shadow".equals(primary) ? "active" : "shadow";
-            RankResult shadow =
-                    ranker.rank(candidates, limit, debug, sessionId, surface, alternate);
+            RankOptions altOpts =
+                    new RankOptions(
+                            debug, sessionId, surface, alternate, gather.qualityFallbackIds);
+            RankResult shadow = ranker.rank(gather.candidates, limit, altOpts);
             resp.addAllShadowRecommendations(shadow.recommendations())
-                    .setShadowMetadata(buildMetadata(shadow));
+                    .setShadowMetadata(buildMetadata(shadow, gather.shortfall));
         }
 
         responseObserver.onNext(resp.build());
@@ -98,7 +106,7 @@ public class RecommendationServiceImpl
         responseObserver.onNext(
                 RankCandidatesResponse.newBuilder()
                         .addAllRankedResults(result.recommendations())
-                        .setMetadata(buildMetadata(result))
+                        .setMetadata(buildMetadata(result, null))
                         .build());
         responseObserver.onCompleted();
     }
@@ -119,14 +127,16 @@ public class RecommendationServiceImpl
     }
 
     /**
-     * Calls all providers and returns a de-duplicated, stable-ordered list of entity IDs.
+     * Calls all providers and returns a de-duplicated, stable-ordered list of entity IDs along
+     * with candidate-generation metadata (shortfall for surfaces that forbid quality fallback,
+     * quality-fallback IDs for surfaces that allow it).
      *
      * <p>When seed entity IDs are supplied, prefer seeded providers (graph_neighbor + semantic)
      * over trending, in that order. graph_neighbor captures explicit used-with relationships;
      * semantic captures meaning-similar substitutes (AWS↔Azure). Trending is a fallback for seeds
      * with no data in either, so Discover never returns an empty list.
      */
-    private List<String> gatherCandidates(CandidateContext ctx) {
+    private CandidateGatherResult gatherCandidates(CandidateContext ctx) {
         if (!ctx.seedEntityIds().isEmpty()) {
             Set<String> seen = new LinkedHashSet<>();
             for (String preferred : List.of("graph_neighbor", "semantic")) {
@@ -137,17 +147,30 @@ public class RecommendationServiceImpl
                 }
             }
             if (!seen.isEmpty()) {
-                return new ArrayList<>(seen);
+                return new CandidateGatherResult(new ArrayList<>(seen), Set.of(), null);
             }
         }
         Set<String> seen = new LinkedHashSet<>();
+        Set<String> fallbackIds = new HashSet<>();
+        TrendingCandidateProvider.Shortfall shortfall = null;
         for (CandidateProvider provider : candidateProviders) {
-            seen.addAll(provider.generateCandidates(ctx));
+            if (provider instanceof TrendingCandidateProvider trending) {
+                TrendingCandidateProvider.Outcome outcome = trending.generateDetailed(ctx);
+                seen.addAll(outcome.candidates());
+                fallbackIds.addAll(outcome.qualityFallbackIds());
+                if (outcome.shortfall() != null) {
+                    shortfall = outcome.shortfall();
+                }
+            } else {
+                seen.addAll(provider.generateCandidates(ctx));
+            }
         }
-        return new ArrayList<>(seen);
+        return new CandidateGatherResult(
+                new ArrayList<>(seen), Collections.unmodifiableSet(fallbackIds), shortfall);
     }
 
-    private ResponseMetadata buildMetadata(RankResult result) {
+    private ResponseMetadata buildMetadata(
+            RankResult result, TrendingCandidateProvider.Shortfall shortfall) {
         Instant now = Instant.now();
         ResponseMetadata.Builder builder =
                 ResponseMetadata.newBuilder()
@@ -171,6 +194,19 @@ public class RecommendationServiceImpl
                             .setKey(result.modelId())
                             .setVersionId(result.modelId()));
         }
+        if (shortfall != null) {
+            builder.setCandidateShortfall(
+                    CandidateShortfall.newBuilder()
+                            .setActual(shortfall.actual())
+                            .setRequested(shortfall.requested())
+                            .setSurface(shortfall.surface())
+                            .build());
+        }
         return builder.build();
     }
+
+    private record CandidateGatherResult(
+            List<String> candidates,
+            Set<String> qualityFallbackIds,
+            TrendingCandidateProvider.Shortfall shortfall) {}
 }
