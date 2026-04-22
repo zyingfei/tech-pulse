@@ -279,23 +279,48 @@ def run(
         f"filter_suppressed={filter_suppressed})"
     )
 
-    # Server-side cursor keeps memory bounded when there are many rows.
-    # Name gives us a true server cursor; itersize controls fetch size.
-    with conn.cursor(name="semantic_edges_cur") as cur:
-        cur.itersize = 5000
-        cur.execute(sql, (threshold,))
+    # Server-side cursor keeps memory bounded on the READ side. We must
+    # not share a connection between the named read cursor and the write
+    # path — the writer commits, which invalidates named cursors with
+    #   psycopg2.ProgrammingError: named cursor isn't valid anymore
+    # Open a separate write connection from the same DSN so commits don't
+    # interfere with the long-lived SELECT iteration. In tests the fake
+    # conn has no .dsn; fall back to reusing it (mocks don't care about
+    # named-cursor invalidation semantics).
+    write_conn = None
+    owns_write_conn = False
+    dsn = getattr(conn, "dsn", None)
+    if dsn:
+        try:
+            write_conn = psycopg2.connect(dsn)
+            owns_write_conn = True
+        except Exception as exc:  # noqa: BLE001
+            print(f"[semantic-edges] secondary connection failed ({exc}); "
+                  f"falling back to single-connection mode — larger runs "
+                  f"may hit named-cursor invalidation")
+            write_conn = conn
+    else:
+        write_conn = conn
 
-        def _row_iter():
-            for from_id, to_id, similarity in cur:
-                # Defensive: enforce invariants at the Python layer too so the
-                # contract is resilient to any SQL rewrite mishap.
-                if from_id == to_id:
-                    continue
-                if similarity is None or similarity < threshold:
-                    continue
-                yield from_id, to_id, float(similarity)
+    try:
+        with conn.cursor(name="semantic_edges_cur") as cur:
+            cur.itersize = 5000
+            cur.execute(sql, (threshold,))
 
-        written = upsert_semantic_edges(conn, _row_iter())
+            def _row_iter():
+                for from_id, to_id, similarity in cur:
+                    # Defensive: enforce invariants at the Python layer too
+                    # so the contract is resilient to any SQL rewrite mishap.
+                    if from_id == to_id:
+                        continue
+                    if similarity is None or similarity < threshold:
+                        continue
+                    yield from_id, to_id, float(similarity)
+
+            written = upsert_semantic_edges(write_conn, _row_iter())
+    finally:
+        if owns_write_conn and write_conn is not None:
+            write_conn.close()
 
     print(
         f"[semantic-edges] upserted {written} semantically_related edges "

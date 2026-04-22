@@ -398,9 +398,14 @@ class TestPrefectEnrichStage:
         monkeypatch.setenv("PIPELINE_FORCE", "1")
         steps, _ = pp.build_pipeline_plan()
         enrich_steps = [s for s in steps if s.stage == "enrich"]
-        assert len(enrich_steps) == 1
-        assert enrich_steps[0].name == "Extract Semantic Edges"
-        assert enrich_steps[0].script == "pipeline/src/extract_semantic_edges.py"
+        # enrich stage now contains two steps: semantic-edge extraction AND
+        # phantom-entity cleanup (both reversible, data-quality scoped).
+        assert len(enrich_steps) == 2
+        step_names = {s.name for s in enrich_steps}
+        assert "Extract Semantic Edges" in step_names
+        assert "Cleanup Phantom Entities" in step_names
+        semantic = next(s for s in enrich_steps if s.name == "Extract Semantic Edges")
+        assert semantic.script == "pipeline/src/extract_semantic_edges.py"
 
     def test_enrich_skipped_when_not_in_active_stages(self, monkeypatch):
         pp = self._reload_pipeline()
