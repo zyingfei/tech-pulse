@@ -438,14 +438,28 @@ def _load_curated_aliases(cur, loaded_ids: set) -> None:
         canonical = (entry.get("canonical") or "").strip()
         if not canonical:
             continue
-        # Match on display name (case-insensitive) OR canonical slug.
+        slug = canonical.lower().replace(" ", "-")
+        # Three-tier match, most-specific-first:
+        #  1. exact display name (lower)
+        #  2. exact canonical slug
+        #  3. canonical slug + "-*" prefix match — handles the case where
+        #     resolve_entities appended a parenthetical acronym to the slug,
+        #     e.g. curated "Amazon Web Services" → alpha canonical
+        #     "amazon-web-services-aws" (Name: "Amazon Web Services (AWS)").
+        #     Prefix on the slug avoids LIKE wildcards bleeding into unrelated
+        #     entities as long as the curated canonical is a full prefix.
         cur.execute(
             """
             SELECT id FROM technology
-            WHERE lower(name) = lower(%s) OR canonical_name = %s
+            WHERE lower(name) = lower(%s)
+               OR canonical_name = %s
+               OR canonical_name LIKE %s
+            ORDER BY (lower(name) = lower(%s)) DESC,
+                     (canonical_name = %s) DESC,
+                     length(canonical_name) ASC
             LIMIT 1
             """,
-            (canonical, canonical.lower().replace(" ", "-")),
+            (canonical, slug, slug + "-%", canonical, slug),
         )
         row = cur.fetchone()
         if not row:
