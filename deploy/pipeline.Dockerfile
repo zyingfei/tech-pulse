@@ -35,6 +35,15 @@ COPY services/entity-catalog/src/main/resources/db/migration/ \
 # separate config mount.
 COPY data/seeds/ data/seeds/
 
+# Fail the build loudly if the seeds didn't actually copy — previous
+# iterations of this PR hit a subtle .dockerignore negation issue where
+# the image quietly shipped without these files. Every deploy with
+# an empty seeds dir must fail at BUILD time, not at runtime halfway
+# through a 30-min pipeline.
+RUN test -f data/seeds/curated_aliases.yaml \
+    && test -f data/seeds/entity_stop_phrases.yaml \
+    || (echo "ERROR: data/seeds/ YAMLs missing from build context — check .dockerignore" && ls -la data/seeds/ && exit 1)
+
 # Data directory — mount a PVC here for persistence (non-seed data)
 RUN mkdir -p data/edges data/training data/features data/coverage
 
