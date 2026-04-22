@@ -199,7 +199,9 @@ public class TechFeatureQueryService {
 
         MapSqlParameterSource params = new MapSqlParameterSource("ids", entityIds);
 
-        // Trend features from trend_summary
+        // Trend features from trend_summary. Suppressed entities (V16) are
+        // excluded so a stray caller passing a suppressed entity_id into
+        // RankCandidates can't resurrect the row.
         jdbcTemplate.query(
                 """
             SELECT
@@ -211,6 +213,7 @@ public class TechFeatureQueryService {
             FROM technology t
             LEFT JOIN trend_summary ts ON ts.tech_id = t.id
             WHERE t.id IN (:ids)
+              AND t.suppressed_at IS NULL
             """,
                 params,
                 (rs) -> {

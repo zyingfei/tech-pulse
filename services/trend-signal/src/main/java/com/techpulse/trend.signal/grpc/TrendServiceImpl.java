@@ -39,6 +39,8 @@ public class TrendServiceImpl extends TrendServiceGrpc.TrendServiceImplBase {
         String entityId = request.getEntityId();
         MapSqlParameterSource params = new MapSqlParameterSource("entityId", entityId);
 
+        // Suppressed entities return an empty summary — suppression is a
+        // serving-time filter, not a hard DB delete.
         String sql =
                 """
                 SELECT ts.growth_score, ts.momentum_score, ts.breakout_score,
@@ -47,6 +49,7 @@ public class TrendServiceImpl extends TrendServiceGrpc.TrendServiceImplBase {
                 FROM trend_summary ts
                 JOIN technology t ON t.id = ts.tech_id
                 WHERE ts.tech_id = :entityId
+                  AND t.suppressed_at IS NULL
                 """;
 
         TrendSummary.Builder builder = TrendSummary.newBuilder().setEntityId(entityId);
@@ -95,6 +98,7 @@ public class TrendServiceImpl extends TrendServiceGrpc.TrendServiceImplBase {
                 FROM trend_summary ts
                 JOIN technology t ON t.id = ts.tech_id
                 WHERE ts.tech_id IN (:ids)
+                  AND t.suppressed_at IS NULL
                 """;
 
         Map<String, TrendSummary> byId = new HashMap<>();

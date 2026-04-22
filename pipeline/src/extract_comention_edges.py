@@ -19,11 +19,13 @@ import sys
 from pathlib import Path
 
 import polars as pl
+import yaml
 
 from _io_utils import EmptyParquetError, load_parquet_any
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / "data"
+CURATED_ALIASES_PATH = ROOT_DIR / "data" / "seeds" / "curated_aliases.yaml"
 
 MIN_COMENTION = 2
 MIN_NAME_LENGTH = 3
@@ -34,7 +36,24 @@ MIN_NAME_LENGTH = 3
 # npm package named "with" that only appears in deps.dev) is unlikely to be a
 # meaningful tech signal, while a real technology typically appears in Wikidata
 # AND deps.dev AND GitHub AND HN discussion.
+#
+# Exceptions — an entity bypasses the source-count gate when ANY hold:
+#   1. It has a curated seed (data/seeds/curated_aliases.yaml canonical_name
+#      matches the display_name) — those are hand-audited essentials.
+#   2. It is backed by Wikidata (source_records contains `wikidata:*` — the
+#      structural QID anchor outweighs a single-source gate miss).
+# Single-source junk still falls through.
 MIN_SOURCE_COUNT = 2
+
+# Publication cap for the homelab_full profile. Exceeding this implies the
+# eligibility gate blew open — we fail the step rather than load corrupt
+# candidate edges into serving. Smoke/homelab_small keep a warn-only path
+# so local iteration stays fast.
+EDGE_PUBLICATION_CAP = 500_000
+
+
+class EdgeCapExceededError(RuntimeError):
+    """Raised in homelab_full when the edge count exceeds EDGE_PUBLICATION_CAP."""
 
 CASE_SENSITIVE_NAMES = {
     "go", "rust", "swift", "dart", "ruby", "julia", "scala",
@@ -71,7 +90,45 @@ def _name_variants(name: str) -> set[str]:
     return {v for v in out if v}
 
 
-def _build_lookup(snapshot_path: Path):
+def _load_curated_canonicals(path: Path) -> set[str]:
+    """Return the set of canonical_names (lowercased) from curated_aliases.yaml.
+
+    Used to bypass the MIN_SOURCE_COUNT gate: a provenance signal stronger than
+    source diversity for long-tail acronyms (AWS → Amazon Web Services) that may
+    only appear in Wikidata. Missing file is tolerated — returns empty set so
+    test environments without a seed file still work.
+    """
+    if not path.exists():
+        return set()
+    with open(path) as f:
+        data = yaml.safe_load(f) or {}
+    raw_aliases = data.get("aliases") or []
+    out: set[str] = set()
+    for entry in raw_aliases:
+        if not isinstance(entry, dict):
+            continue
+        canonical = entry.get("canonical")
+        if canonical:
+            out.add(str(canonical).strip().lower())
+    return out
+
+
+def _has_wikidata_backing(row: dict) -> bool:
+    """True if any of this cluster's source records comes from Wikidata.
+
+    Wikidata backing means the entity has a QID anchor — a stronger signal than
+    source-count gate. Checks both `sources` (list of source types) and
+    `source_records` (strings of form `wikidata:Qxxx`) to be robust against
+    schema drift between snapshot versions.
+    """
+    sources = row.get("sources") or []
+    if "wikidata" in sources:
+        return True
+    source_records = row.get("source_records") or []
+    return any(str(sr).startswith("wikidata:") for sr in source_records)
+
+
+def _build_lookup(snapshot_path: Path, curated_canonicals: set[str]):
     """Partition entity names into three lookup structures.
 
     Returns:
@@ -89,6 +146,10 @@ def _build_lookup(snapshot_path: Path):
     df = pl.read_parquet(snapshot_path)
     name_to_eid: dict[str, str] = {}
 
+    skipped_low_source = 0
+    admitted_via_curated = 0
+    admitted_via_wikidata = 0
+
     for row in df.iter_rows(named=True):
         # Source diversity gate: skip entities seen in fewer than MIN_SOURCE_COUNT
         # distinct sources.  This is an evidence-based signal — real technologies
@@ -96,13 +157,36 @@ def _build_lookup(snapshot_path: Path):
         # GitHub, HN) while low-quality entities (common English words that happen
         # to be npm package names, obscure stubs) usually appear in only one.
         #
-        # Curated entries (source="curated") are always included regardless of
-        # source_count, because they represent human-maintained essentials that
-        # may not appear in other sources by name but are known to be real.
+        # Loosened: entities bypass the gate when they have a curated seed (the
+        # display_name / canonical_name appears in curated_aliases.yaml) OR are
+        # backed by a Wikidata QID. Both are stronger provenance signals than
+        # raw source count and recover long-tail acronyms like AWS/gRPC that
+        # may only surface in one source.
         sources = row.get("sources") or []
-        is_curated = "curated" in sources
-        if not is_curated and (row.get("source_count") or 0) < MIN_SOURCE_COUNT:
+        is_curated_source = "curated" in sources
+        source_count = int(row.get("source_count") or 0)
+
+        # Curated seed match: yaml.canonical vs this cluster's display_name /
+        # canonical_name, lowercased to match the yaml entries.
+        display_lower = str(row.get("display_name") or "").strip().lower()
+        canonical_lower = str(row.get("canonical_name") or "").strip().lower()
+        has_curated_seed = (
+            is_curated_source
+            or display_lower in curated_canonicals
+            or canonical_lower in curated_canonicals
+        )
+        has_wikidata_qid = _has_wikidata_backing(row)
+
+        if source_count < MIN_SOURCE_COUNT and not (has_curated_seed or has_wikidata_qid):
+            skipped_low_source += 1
             continue
+
+        if source_count < MIN_SOURCE_COUNT:
+            if has_curated_seed:
+                admitted_via_curated += 1
+            elif has_wikidata_qid:
+                admitted_via_wikidata += 1
+
         eid = row["entity_id"]
         bases: list[str] = []
         for name in (row.get("display_name", ""), row.get("canonical_name", "")):
@@ -138,7 +222,10 @@ def _build_lookup(snapshot_path: Path):
 
     print(
         f"[comen] {len(name_to_eid)} names: "
-        f"{len(cs_words)} CS-word + {len(ci_words)} CI-word + {len(phrases)} phrases"
+        f"{len(cs_words)} CS-word + {len(ci_words)} CI-word + {len(phrases)} phrases "
+        f"(skipped_low_source={skipped_low_source}, "
+        f"admitted_via_curated={admitted_via_curated}, "
+        f"admitted_via_wikidata={admitted_via_wikidata})"
     )
     return ci_word_df, cs_word_df, phrase_pat, phrase_eid_df
 
@@ -266,10 +353,29 @@ def _count_pairs(df_hn: pl.DataFrame) -> pl.DataFrame:
     )
 
 
+def _enforce_edge_cap(edge_count: int, profile: str) -> None:
+    """Fail in homelab_full when the edge count exceeds EDGE_PUBLICATION_CAP.
+
+    smoke / homelab_small dev profiles get a warning only — we prefer fast
+    iteration over publication safety locally.
+    """
+    if edge_count <= EDGE_PUBLICATION_CAP:
+        return
+    msg = (
+        f"[comen] edge count {edge_count} exceeds publication cap "
+        f"{EDGE_PUBLICATION_CAP} (corpus_profile={profile})"
+    )
+    if profile == "homelab_full":
+        raise EdgeCapExceededError(msg)
+    print(f"{msg} — WARNING (dev profile, continuing)")
+
+
 def main() -> int:
     snapshot_path = Path(os.getenv("ENTITY_SNAPSHOT_PATH", str(DATA_DIR / "entity_snapshot.parquet")))
     hn_path = Path(os.getenv("HN_SIGNALS_PATH", str(DATA_DIR / "discussion_signals.parquet")))
     output_path = Path(os.getenv("OUTPUT_PATH", str(DATA_DIR / "edges" / "comention_edges.parquet")))
+    curated_path = Path(os.getenv("CURATED_ALIASES_PATH", str(CURATED_ALIASES_PATH)))
+    corpus_profile = os.getenv("TECHPULSE_CORPUS_PROFILE", "smoke").strip() or "smoke"
 
     if not snapshot_path.exists():
         print(f"[comen] entity snapshot not found: {snapshot_path}", file=sys.stderr)
@@ -278,8 +384,13 @@ def main() -> int:
         print(f"[comen] HN signals not found: {hn_path}", file=sys.stderr)
         return 1
 
+    curated_canonicals = _load_curated_canonicals(curated_path)
+    print(f"[comen] loaded {len(curated_canonicals)} curated canonical names")
+
     print("[comen] building entity lookup...")
-    ci_word_df, cs_word_df, phrase_pat, phrase_eid_df = _build_lookup(snapshot_path)
+    ci_word_df, cs_word_df, phrase_pat, phrase_eid_df = _build_lookup(
+        snapshot_path, curated_canonicals
+    )
 
     print("[comen] reading HN titles...")
     try:
@@ -324,6 +435,8 @@ def main() -> int:
                 relation, weight, source,
             ),
         ])
+
+    _enforce_edge_cap(len(df_edges), corpus_profile)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     df_edges.write_parquet(output_path)
