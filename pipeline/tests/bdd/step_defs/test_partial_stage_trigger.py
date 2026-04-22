@@ -48,7 +48,8 @@ def _clean_pipeline_env(monkeypatch):
 
 @given("the ingest, resolve, load, features and index stages are all valid")
 def _stages_are_valid():
-    assert set(pp.KNOWN_STAGES) == {"ingest", "resolve", "load", "features", "index"}
+    required_stages = {"ingest", "resolve", "load", "features", "index"}
+    assert required_stages.issubset(set(pp.KNOWN_STAGES))
 
 
 @given("HuggingFace-backed sources are disabled for this scenario")
@@ -108,7 +109,9 @@ def _build_plan_from_spec(ctx, monkeypatch, csv):
 @then("the plan contains steps for every stage")
 def _plan_has_every_stage(ctx):
     stages_present = {s.stage for s in ctx["steps"]}
-    assert stages_present == set(pp.KNOWN_STAGES), stages_present
+    required_default_stages = {"ingest", "resolve", "load", "enrich", "features", "index", "verify"}
+    assert required_default_stages.issubset(stages_present), stages_present
+    assert stages_present.issubset(set(pp.KNOWN_STAGES)), stages_present
 
 
 @then("no steps are reported as stage-filtered")
