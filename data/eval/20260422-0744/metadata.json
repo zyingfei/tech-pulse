@@ -1,0 +1,19 @@
+{
+  "gateway_url": "http://192.168.10.133:30080/graphql",
+  "limit": 20,
+  "scorers": [
+    "active",
+    "shadow",
+    "baseline-linear"
+  ],
+  "total_queries": 80,
+  "started_at": "2026-04-22T14:44:03Z",
+  "finished_at": "2026-04-22T14:46:05Z",
+  "errors": [],
+  "per_scorer_row_counts": {
+    "active": 1482,
+    "shadow": 1482,
+    "baseline-linear": 1482,
+    "combined": 4446
+  }
+}

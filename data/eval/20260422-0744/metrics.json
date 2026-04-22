@@ -1,0 +1,97 @@
+{
+  "eval_dir": "../data/eval/20260422-0744",
+  "n_combined_rows": 4446,
+  "n_queries_seen": 240,
+  "summary": [
+    {
+      "split": "test",
+      "scorer": "active",
+      "n_queries": 16,
+      "ndcg@5_mean": 0.0274,
+      "mrr_mean": 0.0962,
+      "recall@10_mean": 0.1615,
+      "precision@5_mean": 0.0375,
+      "negative_leak@5_rate": 0.0
+    },
+    {
+      "split": "test",
+      "scorer": "baseline-linear",
+      "n_queries": 16,
+      "ndcg@5_mean": 0.0274,
+      "mrr_mean": 0.0962,
+      "recall@10_mean": 0.1615,
+      "precision@5_mean": 0.0375,
+      "negative_leak@5_rate": 0.0
+    },
+    {
+      "split": "test",
+      "scorer": "shadow",
+      "n_queries": 16,
+      "ndcg@5_mean": 0.0296,
+      "mrr_mean": 0.0839,
+      "recall@10_mean": 0.1313,
+      "precision@5_mean": 0.05,
+      "negative_leak@5_rate": 0.0
+    },
+    {
+      "split": "train",
+      "scorer": "active",
+      "n_queries": 48,
+      "ndcg@5_mean": 0.0136,
+      "mrr_mean": 0.0773,
+      "recall@10_mean": 0.1633,
+      "precision@5_mean": 0.0208,
+      "negative_leak@5_rate": 0.0
+    },
+    {
+      "split": "train",
+      "scorer": "baseline-linear",
+      "n_queries": 48,
+      "ndcg@5_mean": 0.0136,
+      "mrr_mean": 0.0773,
+      "recall@10_mean": 0.1633,
+      "precision@5_mean": 0.0208,
+      "negative_leak@5_rate": 0.0
+    },
+    {
+      "split": "train",
+      "scorer": "shadow",
+      "n_queries": 48,
+      "ndcg@5_mean": 0.0333,
+      "mrr_mean": 0.0588,
+      "recall@10_mean": 0.0735,
+      "precision@5_mean": 0.0292,
+      "negative_leak@5_rate": 0.0208
+    },
+    {
+      "split": "val",
+      "scorer": "active",
+      "n_queries": 16,
+      "ndcg@5_mean": 0.0211,
+      "mrr_mean": 0.0987,
+      "recall@10_mean": 0.2062,
+      "precision@5_mean": 0.025,
+      "negative_leak@5_rate": 0.0
+    },
+    {
+      "split": "val",
+      "scorer": "baseline-linear",
+      "n_queries": 16,
+      "ndcg@5_mean": 0.0211,
+      "mrr_mean": 0.0987,
+      "recall@10_mean": 0.2062,
+      "precision@5_mean": 0.025,
+      "negative_leak@5_rate": 0.0
+    },
+    {
+      "split": "val",
+      "scorer": "shadow",
+      "n_queries": 16,
+      "ndcg@5_mean": 0.0,
+      "mrr_mean": 0.0413,
+      "recall@10_mean": 0.0672,
+      "precision@5_mean": 0.0,
+      "negative_leak@5_rate": 0.0
+    }
+  ]
+}
