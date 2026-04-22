@@ -37,6 +37,7 @@ import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.StreamObserver;
 import java.net.URI;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -347,6 +348,7 @@ class BrowserFacadeControllerTest {
                         uri("/api/browser/annotate-page"), new HttpEntity<>(body, headers), Map.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).containsKeys("recommendations", "metadata");
         assertThat(response.getBody().get("headStatus")).isEqualTo("complete");
 
         @SuppressWarnings("unchecked")
@@ -375,6 +377,21 @@ class BrowserFacadeControllerTest {
         List<Map<String, Object>> memoryRecall =
                 (List<Map<String, Object>>) response.getBody().get("memoryRecall");
         assertThat(memoryRecall).isEmpty();
+
+        assertThat((List<?>) response.getBody().get("recommendations")).isEmpty();
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> metadata = (Map<String, Object>) response.getBody().get("metadata");
+        assertThat(metadata.get("requestId"))
+                .isInstanceOf(String.class)
+                .asString()
+                .matches("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
+        assertThat(metadata.get("generatedAt")).isInstanceOf(String.class);
+        OffsetDateTime.parse((String) metadata.get("generatedAt"));
+        assertThat(metadata.get("surfaceScope")).isEqualTo("browser_sidepanel");
+        assertThat(metadata.get("modelFamily")).isEqualTo("browser_ranker");
+        assertThat(metadata.get("modelVersion")).isNull();
+        assertThat(metadata.get("scorerFallback")).isEqualTo(false);
     }
 
     @Test
@@ -501,6 +518,77 @@ class BrowserFacadeControllerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody().get("headStatus")).isEqualTo("empty");
         assertThat((List<?>) response.getBody().get("pageEntities")).isEmpty();
+    }
+
+    @Test
+    void annotatePageResponseIncludesMetadataAndEmptyRecommendations() {
+        Map<String, Object> body =
+                Map.of(
+                        "visitorId",
+                                "visitor-meta",
+                        "sessionId",
+                                "session-meta",
+                        "tabSessionId",
+                                "tab-session-meta",
+                        "snapshot",
+                                Map.of(
+                                        "url",
+                                                "https://example.com/postgres",
+                                        "canonicalUrl",
+                                                "https://example.com/postgres",
+                                        "domain",
+                                                "example.com",
+                                        "title",
+                                                "Postgres",
+                                        "visibleText",
+                                                "Postgres",
+                                        "headings",
+                                                List.of(),
+                                        "links",
+                                                List.of(),
+                                        "selectedText",
+                                                "",
+                                        "contentHash",
+                                                "hash-meta",
+                                        "extractionMeta",
+                                                Map.of(
+                                                        "visibleTextLength",
+                                                                8,
+                                                        "selectedTextLength",
+                                                                0,
+                                                        "headingsCollected",
+                                                                0,
+                                                        "linksCollected",
+                                                                0,
+                                                        "visibleTextTruncated",
+                                                                false,
+                                                        "selectedTextTruncated",
+                                                                false,
+                                                        "headingsTruncated",
+                                                                false,
+                                                        "linksTruncated",
+                                                                false)));
+
+        ResponseEntity<Map> response =
+                restTemplate.postForEntity(uri("/api/browser/annotate-page"), body, Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).containsKeys("recommendations", "metadata");
+        assertThat((List<?>) response.getBody().get("recommendations")).isEmpty();
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> metadata = (Map<String, Object>) response.getBody().get("metadata");
+        assertThat(metadata).isNotNull();
+        assertThat(metadata.get("requestId"))
+                .isInstanceOf(String.class)
+                .asString()
+                .matches("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
+        assertThat(metadata.get("generatedAt")).isInstanceOf(String.class);
+        OffsetDateTime.parse((String) metadata.get("generatedAt"));
+        assertThat(metadata.get("surfaceScope")).isEqualTo("browser_sidepanel");
+        assertThat(metadata.get("modelFamily")).isEqualTo("browser_ranker");
+        assertThat(metadata.get("modelVersion")).isNull();
+        assertThat(metadata.get("scorerFallback")).isEqualTo(false);
     }
 
     @Test
