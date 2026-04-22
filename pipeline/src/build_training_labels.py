@@ -2,23 +2,27 @@
 """
 Build time-split training labels for the engagement ranker (Track A).
 
-Uses trend_metric time-series data to create labels that measure *future*
-engagement growth. The key idea: features are computed from data up to
-time T (the "feature cutoff"), and labels measure what happened *after* T
-(the "label window").
+Labels mix two signals:
+  1. Trend: future HN mentions per entity in the label window
+     (existing signal, stale at ~2023-06 in dogfood alpha).
+  2. Engagement: actual dogfood user_event clicks / dwell / search / view
+     (live signal from PR #65's V14 user_event store).
 
-Label construction:
-  For each entity, compute a label = log1p(future_mentions) where
-  future_mentions = total trend_metric value in the label window.
-  This is smoothed and normalized to [0, 1].
+  y_combined = LABEL_TREND_WEIGHT * log1p(future_mentions)
+             + LABEL_ENGAGEMENT_WEIGHT * log1p(engagement_value)
 
-Time-split strategy:
+Weights default to 0.3 (trend) and 0.7 (engagement); both env-tunable.
+When fewer than 10 entities have user events in the window (cold-start /
+fresh install), engagement_weight is overridden to 0.0 at runtime and the
+pipeline degenerates to trend-only labels until real feedback accumulates.
+
+Time-split strategy (unchanged):
   - feature_cutoff: the date before which features are computed
   - label_start: feature_cutoff (inclusive)
   - label_end: label_start + label_window_days
 
 The labels are joined with a feature snapshot to produce a training dataset.
-Entities with zero future mentions get label=0 (legitimate cold entities).
+Entities with zero combined score get label=0.
 
 Usage:
   python build_training_labels.py --snapshot-ver VERSION [options]
@@ -93,6 +97,134 @@ def compute_future_engagement(
             (label_start, label_end),
         )
         return {row[0]: float(row[1]) for row in cur.fetchall()}
+
+
+# Default per-event-type weights for engagement scoring.
+# Event types are the lowercase strings the streaming-signal consumer persists
+# into user_event.event_type (see V14__User_Event_Store.sql + frontend
+# analytics.ts). Keep keys lowercase — the SQL matches on raw column value.
+DEFAULT_ENGAGEMENT_WEIGHTS: dict[str, float] = {
+    "click": 1.0,
+    "dwell": 1.0,   # multiplied by capped minutes from payload_json
+    "search": 0.3,
+    "view": 0.1,
+}
+
+# Upper bound on dwell contribution (minutes). Caps adversarial / broken
+# sessions where a tab was left open for hours.
+DWELL_CAP_MINUTES: float = 10.0
+
+
+def load_engagement_signals(
+    conn,
+    label_start: datetime,
+    label_end: datetime,
+    weights: dict[str, float] | None = None,
+) -> dict[str, float]:
+    """Aggregate user_event rows into per-entity engagement scores.
+
+    Reads user_event rows with occurred_at in [label_start, label_end) where
+    entity_id is set, and computes::
+
+        score(entity) = Σ click_count
+                      + Σ min(dwell_seconds / 60, DWELL_CAP_MINUTES)  (DWELL)
+                      + Σ 0.3 for searches with an entity_id
+                      + Σ 0.1 for views
+
+    Weights default to DEFAULT_ENGAGEMENT_WEIGHTS; pass a dict to override.
+    The aggregation is a single pass over user_event — event_type → weight
+    mapping happens in SQL with CASE so unknown types contribute 0.
+
+    Returns {} when the table is empty, missing, or has no matching rows —
+    a cold-start pipeline with no user behavior yet should not raise.
+    """
+    w = {**DEFAULT_ENGAGEMENT_WEIGHTS, **(weights or {})}
+
+    # SQL computes, per row, a contribution that is then summed per entity.
+    # - DWELL: pulls dwell_seconds from payload_json and caps at the per-event
+    #   ceiling (seconds, then converted to minutes via /60).
+    # - Others: flat weight from %s params.
+    # LOWER() on event_type is defensive — if a producer ever writes "Click"
+    # we still catch it. Frontend and Java consumer pass through the string
+    # as-is so in practice it's already lowercase (analytics.ts + V14 schema).
+    dwell_cap_seconds = DWELL_CAP_MINUTES * 60.0
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT
+                    entity_id,
+                    SUM(
+                        CASE LOWER(event_type)
+                            WHEN 'click'  THEN %s
+                            WHEN 'search' THEN %s
+                            WHEN 'view'   THEN %s
+                            WHEN 'dwell'  THEN
+                                %s * (
+                                    LEAST(
+                                        COALESCE(
+                                            NULLIF(payload_json->>'dwell_seconds', '')::float,
+                                            0
+                                        ),
+                                        %s
+                                    ) / 60.0
+                                )
+                            ELSE 0
+                        END
+                    ) AS score
+                FROM user_event
+                WHERE occurred_at >= %s
+                  AND occurred_at <  %s
+                  AND entity_id IS NOT NULL
+                GROUP BY entity_id
+                HAVING SUM(
+                    CASE LOWER(event_type)
+                        WHEN 'click'  THEN %s
+                        WHEN 'search' THEN %s
+                        WHEN 'view'   THEN %s
+                        WHEN 'dwell'  THEN
+                            %s * (
+                                LEAST(
+                                    COALESCE(
+                                        NULLIF(payload_json->>'dwell_seconds', '')::float,
+                                        0
+                                    ),
+                                    %s
+                                ) / 60.0
+                            )
+                        ELSE 0
+                    END
+                ) > 0
+                """,
+                (
+                    w.get("click", 0.0),
+                    w.get("search", 0.0),
+                    w.get("view", 0.0),
+                    w.get("dwell", 0.0),
+                    dwell_cap_seconds,
+                    label_start,
+                    label_end,
+                    # repeated for HAVING clause
+                    w.get("click", 0.0),
+                    w.get("search", 0.0),
+                    w.get("view", 0.0),
+                    w.get("dwell", 0.0),
+                    dwell_cap_seconds,
+                ),
+            )
+            rows = cur.fetchall()
+    except psycopg2.Error as exc:
+        # Table missing (fresh DB without V14 migration applied yet) or any
+        # other query-level error — degrade to empty so the pipeline still
+        # produces trend-only labels.
+        print(f"[labels] user_event query failed — degrading to empty engagement: {exc}")
+        try:
+            conn.rollback()
+        except psycopg2.Error:
+            pass
+        return {}
+
+    return {row[0]: float(row[1]) for row in rows if row[1] is not None}
 
 
 def normalize_labels(raw_labels: dict[str, float]) -> dict[str, float]:
@@ -230,12 +362,45 @@ def build_labels(
             return {"entity_count": 0, "error": "no_features"}
         print(f"[labels] loaded features for {len(features)} entities")
 
-        # Compute future engagement labels
+        # Compute future engagement labels (trend-based: HN mention volume)
         raw_labels = compute_future_engagement(conn, label_start, label_end)
         print(f"[labels] {len(raw_labels)} entities with future activity in label window")
 
-        # Normalize
-        labels = normalize_labels(raw_labels)
+        # Load dogfood user_event signals (clicks / dwell / search / view).
+        engagement_labels = load_engagement_signals(conn, label_start, label_end)
+
+        trend_weight = float(os.getenv("LABEL_TREND_WEIGHT", "0.3"))
+        engagement_weight = float(os.getenv("LABEL_ENGAGEMENT_WEIGHT", "0.7"))
+
+        # Cold-start fallback: with <10 entities engaged, the engagement
+        # signal is too sparse to dominate labels. Fall back to trend-only
+        # and let the real feedback loop kick in once dogfood accumulates.
+        cold_start = len(engagement_labels) < 10
+        if cold_start:
+            print(
+                f"[labels] cold-start detected "
+                f"(engagement_entities={len(engagement_labels)} < 10); "
+                f"overriding engagement_weight → 0.0 (trend-only labels)"
+            )
+            engagement_weight = 0.0
+
+        label_source = "trend_only" if (cold_start or not engagement_labels) else "combined"
+
+        # Combine per-entity: union of both key sets, zero-fill missing.
+        combined: dict[str, float] = {}
+        for eid in set(raw_labels) | set(engagement_labels):
+            t = raw_labels.get(eid, 0.0)
+            e = engagement_labels.get(eid, 0.0)
+            combined[eid] = trend_weight * t + engagement_weight * e
+
+        print(
+            f"[labels] label_source={label_source} "
+            f"trend_weight={trend_weight} engagement_weight={engagement_weight} "
+            f"(engagement_entities={len(engagement_labels)})"
+        )
+
+        # Normalize the combined signal
+        labels = normalize_labels(combined)
 
         # Load feature ordering
         feature_order = load_feature_order(conn)
@@ -280,6 +445,10 @@ def build_labels(
             "feature_count": len(feature_order),
             "column_count": len(column_names),
             "data_range": {"min": data_min.isoformat(), "max": data_max.isoformat()},
+            "label_source": label_source,
+            "trend_weight": trend_weight,
+            "engagement_weight": engagement_weight,
+            "engagement_entities": len(engagement_labels),
         }
         meta_path = output_dir / f"labels_{snapshot_ver}.meta.json"
         with open(meta_path, "w") as f:
