@@ -23,10 +23,10 @@ public class UserEventRepository {
             """
             INSERT INTO user_event
                 (event_id, visitor_id, session_id, event_type, entity_id,
-                 query, position, source, payload_json, schema_version, occurred_at)
+                 query, position, source, payload_json, schema_version, occurred_at, request_id)
             VALUES
                 (:event_id, :visitor_id, :session_id, :event_type, :entity_id,
-                 :query, :position, :source, CAST(:payload_json AS jsonb), :schema_version, :occurred_at)
+                 :query, :position, :source, CAST(:payload_json AS jsonb), :schema_version, :occurred_at, :request_id)
             ON CONFLICT (event_id) DO NOTHING
             """;
 
@@ -69,6 +69,7 @@ public class UserEventRepository {
                         ? "v1"
                         : event.schemaVersion());
         p.addValue("occurred_at", toOffsetDateTime(event.occurredAt()));
+        p.addValue("request_id", nullIfBlank(event.requestId()));
         try {
             jdbc.update(INSERT_SQL, p);
         } catch (Exception e) {

@@ -46,7 +46,8 @@ public class UserEventPublisher {
                                     envelope.getSource(),
                                     envelope.getOccurredAt(),
                                     envelope.getSchemaVersion(),
-                                    envelope.getPayloadJson()));
+                                    envelope.getPayloadJson(),
+                                    envelope.getRequestId()));
             kafkaTemplate.send(TOPIC, key, payload);
             return eventId;
         } catch (Exception e) {
@@ -94,5 +95,6 @@ public class UserEventPublisher {
             String source,
             String occurredAt,
             String schemaVersion,
-            String payloadJson) {}
+            String payloadJson,
+            String requestId) {}
 }
