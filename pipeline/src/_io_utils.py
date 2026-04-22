@@ -45,6 +45,9 @@ def load_parquet_any(path: str | Path) -> pl.DataFrame:
 
 def load_parquet_any_union(
     paths: Iterable[str | Path],
+    *,
+    dedup_on: str | list[str] | None = None,
+    dedup_keep: str = "first",
 ) -> pl.DataFrame:
     """Read multiple parquet sources and vertically concatenate them.
 
@@ -59,6 +62,16 @@ def load_parquet_any_union(
     become null for the shorter-schema rows.  If ALL paths are empty or
     missing we raise :class:`EmptyParquetError` so callers distinguish
     "wired up incorrectly" from "legitimately no data yet".
+
+    When ``dedup_on`` is set (column name or list of names), the
+    concatenated frame is deduplicated on those columns BEFORE return,
+    keeping the first occurrence. This matters when the same logical
+    record appears in more than one source — e.g. the same HN post
+    present in both historical and live parquet trees — to avoid
+    double-counting downstream. ``dedup_keep='first'`` preserves earlier
+    paths' rows on collision; callers that prefer the fresher source
+    should order ``paths`` accordingly (fresher last + ``keep='last'``,
+    or fresher first + default ``keep='first'``).
     """
     frames: list[pl.DataFrame] = []
     errors: list[str] = []
@@ -86,6 +99,15 @@ def load_parquet_any_union(
             + (f" ({'; '.join(errors)})" if errors else "")
         )
 
-    if len(frames) == 1:
-        return frames[0]
-    return pl.concat(frames, how="diagonal_relaxed")
+    combined = frames[0] if len(frames) == 1 else pl.concat(frames, how="diagonal_relaxed")
+
+    if dedup_on is not None:
+        subset = [dedup_on] if isinstance(dedup_on, str) else list(dedup_on)
+        # Only dedup on columns actually present — if a path's schema
+        # omits the dedup column, fall back to pass-through rather than
+        # erroring. Operators can tighten to required via a later probe.
+        subset = [c for c in subset if c in combined.columns]
+        if subset:
+            combined = combined.unique(subset=subset, keep=dedup_keep, maintain_order=True)
+
+    return combined

@@ -289,7 +289,12 @@ def compute_hn_signals(
         if len(source_paths) == 1:
             df = load_parquet_any(source_paths[0])
         else:
-            df = load_parquet_any_union(source_paths)
+            # Dedup on HN item id — historical and live trees can both include
+            # the same post if their time windows overlap (today they don't,
+            # but the HF dataset may be refreshed with a later cutoff in the
+            # future, or Algolia's window may be extended). Without dedup the
+            # post would contribute twice to (entity, week) counts.
+            df = load_parquet_any_union(source_paths, dedup_on="id")
     except EmptyParquetError as e:
         # Ingest dir exists but holds no part-*.parquet — e.g. a prior run
         # flushed zero rows, or PIPELINE_SKIP_HN=1 left the dir untouched.
