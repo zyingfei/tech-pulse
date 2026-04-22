@@ -34,6 +34,8 @@ import polars as pl
 import psycopg2
 from psycopg2.extras import execute_values
 
+from _io_utils import load_parquet_any
+
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / "data"
 
@@ -257,7 +259,7 @@ def compute_hn_signals(
         print("[signals] discussion_signals.parquet not found — skipping HN signals")
         return _empty
 
-    df = pl.read_parquet(discussion_path)
+    df = load_parquet_any(discussion_path)
     if "title" not in df.columns or "timestamp" not in df.columns:
         print("[signals] unexpected schema in discussion_signals.parquet — skipping")
         return _empty
