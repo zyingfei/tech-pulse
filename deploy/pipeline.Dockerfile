@@ -28,7 +28,14 @@ COPY pipeline/ pipeline/
 COPY services/entity-catalog/src/main/resources/db/migration/ \
      services/entity-catalog/src/main/resources/db/migration/
 
-# Data directory — mount a PVC here for persistence
-RUN mkdir -p data
+# Curated seed YAMLs used at load time (curated_aliases.yaml is the floor
+# of dogfood-query acronym coverage) and at ingest time (curated entities,
+# entity_stop_phrases). Bundled into the image so load_postgres +
+# resolve_entities + cleanup_phantom_entities can all read them without a
+# separate config mount.
+COPY data/seeds/ data/seeds/
+
+# Data directory — mount a PVC here for persistence (non-seed data)
+RUN mkdir -p data/edges data/training data/features data/coverage
 
 ENTRYPOINT ["uv", "run", "--project", "pipeline", "python", "pipeline/src/prefect_pipeline.py"]
