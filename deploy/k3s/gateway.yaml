@@ -43,6 +43,19 @@ spec:
               value: insight
             - name: STREAMING_SERVICE_HOST
               value: streaming-signal
+            # Gateway now reads feature_snapshot + trend_metric directly for
+            # the dataFreshness chip (see DataFreshnessDatafetcher). Point it
+            # at the cluster Postgres the same way every other Java service
+            # does; without these vars Spring Boot defaults to localhost:5432
+            # and the pod crashloops with "Connection refused".
+            - name: POSTGRES_HOST
+              value: postgres
+            - name: POSTGRES_DB
+              value: techpulse
+            - name: POSTGRES_USER
+              value: techpulse
+            - name: POSTGRES_PASSWORD
+              value: techpulse
             - name: TECHPULSE_FRONTEND_ALLOWED_ORIGIN_PATTERNS
               value: "http://localhost:*,http://127.0.0.1:*"
           ports:

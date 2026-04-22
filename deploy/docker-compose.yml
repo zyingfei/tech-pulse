@@ -13,11 +13,20 @@ services:
       RECOMMENDATION_SERVICE_HOST: recommendation
       INSIGHT_SERVICE_HOST: insight
       STREAMING_SERVICE_HOST: streaming-signal
+      # Gateway reads feature_snapshot + trend_metric directly for the
+      # dataFreshness chip (see DataFreshnessDatafetcher). Without these
+      # Spring Boot defaults to localhost:5432 and crashloops.
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: techpulse
+      POSTGRES_USER: techpulse
+      POSTGRES_PASSWORD: techpulse
       TECHPULSE_FRONTEND_ALLOWED_ORIGIN_PATTERNS: ${TECHPULSE_FRONTEND_ALLOWED_ORIGIN_PATTERNS:-http://localhost:*,http://127.0.0.1:*}
     ports:
       - "8080:8080"
     depends_on:
       entity-catalog:
+        condition: service_healthy
+      postgres:
         condition: service_healthy
     healthcheck:
       test:
