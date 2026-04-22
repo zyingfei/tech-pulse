@@ -1,0 +1,56 @@
+# Curated acronym → canonical_name aliases.
+#
+# Guarantees dogfood queries match their expected entity regardless of
+# Wikidata P1449 coverage. Wikidata enrichment (ingest_wikidata.py)
+# MAY also add entries with alias_type='nickname' — this file is the
+# FLOOR, not the ceiling.
+#
+# Loaded by resolve_entities.py during cluster formation. Each alias
+# row becomes a row in technology_alias with source='curated' and
+# alias_type='acronym'.
+#
+# Augmentation is welcome: any acronym a developer might plausibly
+# type instead of the canonical name.
+aliases:
+  - canonical: "Amazon Web Services"
+    aliases: ["AWS", "aws"]
+  - canonical: "Google Cloud Platform"
+    aliases: ["GCP", "gcp"]
+  - canonical: "Microsoft Azure"
+    aliases: ["Azure", "azure"]
+  - canonical: "Kubernetes"
+    aliases: ["k8s", "K8s"]
+  - canonical: "PostgreSQL"
+    aliases: ["postgres", "Postgres", "psql"]
+  - canonical: "Node.js"
+    aliases: ["nodejs", "node"]
+  - canonical: "TypeScript"
+    aliases: ["TS", "ts"]
+  - canonical: "JavaScript"
+    aliases: ["JS", "js"]
+  - canonical: "Amazon S3"
+    aliases: ["s3", "S3"]
+  - canonical: "Amazon EC2"
+    aliases: ["ec2", "EC2"]
+  - canonical: "Amazon RDS"
+    aliases: ["rds", "RDS"]
+  - canonical: "NVIDIA CUDA"
+    aliases: ["CUDA", "cuda"]
+  - canonical: "C++"
+    aliases: ["cpp", "cxx", "c++"]
+  - canonical: "C#"
+    aliases: ["csharp", "c-sharp"]
+  - canonical: "Go"
+    aliases: ["golang"]
+  - canonical: "Ruby on Rails"
+    aliases: ["rails", "ror"]
+  - canonical: "Laravel"
+    aliases: []
+  - canonical: "Django"
+    aliases: []
+  - canonical: "React"
+    aliases: ["reactjs"]
+  - canonical: "Vue.js"
+    aliases: ["vue", "vuejs"]
+  - canonical: "Angular"
+    aliases: ["angularjs"]

@@ -1,0 +1,39 @@
+# Phrases that must not be clustered as technology entities during
+# resolve_entities.py, and whose matches in technology.canonical_name
+# are suppressed at serve time (suppressed_at TIMESTAMPTZ set).
+#
+# Two lists:
+# - stop_phrases: literal phrases matched case-insensitively
+# - stop_regex: POSIX regex patterns
+#
+# Loaded by:
+#   - pipeline/src/resolve_entities.py — drops candidates whose
+#     normalized_name matches before cluster formation (ingest-time prevention)
+#   - pipeline/src/cleanup_phantom_entities.py — sets suppressed_at on
+#     existing rows whose canonical_name matches (hot-path fix, reversible)
+#
+# Augmentation is welcome: any phrase that's clearly a generic English
+# descriptor, not a technology. Err on the side of narrow — false positives
+# remove real entities.
+stop_phrases:
+  - "structural query"
+  - "the database"
+  - "the framework"
+  - "the library"
+  - "the system"
+  - "the platform"
+  - "the tool"
+  - "the service"
+  - "some database"
+  - "a framework"
+  - "the solution"
+  - "the product"
+  - "application language"
+
+stop_regex:
+  # Single article-word + single noun: "The API", "A framework"
+  - '^(the|a|an)\s+\w+$'
+  # Generic quantifier + single word: "some database", "any library"
+  - '^(some|any|all|many|few|several)\s+\w+$'
+  # Numbered placeholders: "tool 1", "api v2"
+  - '^\w+\s+(v?\d+)$'
