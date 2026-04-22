@@ -324,6 +324,28 @@ def main(argv: list[str] | None = None) -> int:
     if len(entity_ids) < 50:
         print("[train] WARNING: very small dataset — model quality will be poor")
 
+    # Cold-start guard: if labels have zero variance there is literally
+    # nothing for LightGBM to learn — it will export a constant-zero ONNX
+    # graph and the recommendation service will happily serve it as a
+    # "shadow" model. That turned into an end-user-visible bug (users see
+    # 10× "score 0.000" under the Shadow tab). Refuse to register a model
+    # trained on degenerate labels; the pipeline stage still exits 0 so
+    # homelab_full runs stay green, but model_registry_entry doesn't gain
+    # a poisoned row. A future retrain with real engagement data will
+    # register a meaningful model and the UI's Shadow toggle will
+    # naturally re-enable (see App.tsx — gates on availableScorers).
+    nonzero = int(np.count_nonzero(y))
+    if nonzero == 0:
+        print(
+            "[train] ABORT: labels have zero nonzero entries "
+            f"(dataset={X.shape[0]}x{X.shape[1]}). "
+            "A model trained on all-zero labels predicts zero for every "
+            "input and is useless as a shadow scorer; skipping registry "
+            "write. Run again once real user_event data accumulates, or "
+            "enable pseudo-label bootstrap (tracked in beads)."
+        )
+        return 0
+
     if args.dry_run:
         print("[train] dry-run: would train LightGBM model, skipping")
         return 0

@@ -92,6 +92,12 @@ export function App() {
   // Developer A/B toggle: 'active' runs the default scorer, 'shadow' swaps to
   // the status=shadow model (typically LightGBM), 'compare' shows both.
   const [scorerMode, setScorerMode] = useState<'active' | 'shadow' | 'compare'>('active');
+  // Track whether a distinct shadow model is actually registered. Computed
+  // by a cheap probe on Discover entry: fetch with scorer='shadow' limit=1
+  // and inspect metadata.modelVersion. If it's null / empty / equals the
+  // active fallback, there's no real challenger and the Shadow/Compare
+  // toggles are hidden so users don't get noise wrapped in a button.
+  const [shadowAvailable, setShadowAvailable] = useState<boolean | null>(null);
 
   // Compare: track IDs selected for comparison (max 3)
   const [compareIds, setCompareIds] = useState<string[]>([]);
@@ -190,6 +196,37 @@ export function App() {
     // source state changes; not every re-render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, selectedHit, selectedTrendingId, trendingResult, lastSelectionSource]);
+
+  // Shadow-availability probe. Fires once when Discover is entered with a
+  // valid query: asks the gateway for scorer="shadow" limit=1 and inspects
+  // the returned modelVersion. If the shadow slot is empty the backend
+  // silently resolves to the active (baseline-linear) scorer, so seeing
+  // null OR the active model's version means "no distinct challenger".
+  useEffect(() => {
+    if (mode !== 'discover' || !activeQuery.trim()) return;
+    const visitorId = ensureVisitorId();
+    const sessionId = touchSessionId();
+    let cancelled = false;
+    void discoverTechnologies(activeQuery, sessionId, visitorId, 1, false, [], 'shadow', false)
+      .then((res) => {
+        if (cancelled) return;
+        const mv = res.metadata?.modelVersion;
+        const distinct = !!mv && mv !== 'baseline-linear' && mv !== '';
+        setShadowAvailable(distinct);
+        if (!distinct && (scorerMode === 'shadow' || scorerMode === 'compare')) {
+          // Fallback — user had a shadow mode selected but there's no
+          // shadow model; reset to active so they don't see broken output.
+          setScorerMode('active');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setShadowAvailable(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
 
   useEffect(() => {
     if (mode !== 'discover' || !activeQuery.trim()) {
@@ -541,31 +578,39 @@ export function App() {
                       in Search / Trending and come back.
                     </p>
                   )}
-                  <div style={{ display: 'flex', gap: 4, marginTop: 8 }}>
-                    {([
-                      { label: 'Active', mode: 'active' as const },
-                      { label: 'Shadow (LightGBM)', mode: 'shadow' as const },
-                      { label: 'Compare', mode: 'compare' as const },
-                    ]).map((opt) => (
-                      <button
-                        key={opt.mode}
-                        type="button"
-                        onClick={() => setScorerMode(opt.mode)}
-                        aria-pressed={scorerMode === opt.mode}
-                        style={{
-                          padding: '2px 10px',
-                          fontSize: 11,
-                          background: scorerMode === opt.mode ? 'var(--accent, #3b82f6)' : 'transparent',
-                          color: scorerMode === opt.mode ? '#fff' : 'var(--text-muted)',
-                          border: '1px solid var(--border, #ddd)',
-                          borderRadius: 4,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
+                  {shadowAvailable && (
+                    <div style={{ display: 'flex', gap: 4, marginTop: 8 }}>
+                      {([
+                        { label: 'Active', mode: 'active' as const },
+                        { label: 'Shadow (LightGBM)', mode: 'shadow' as const },
+                        { label: 'Compare', mode: 'compare' as const },
+                      ]).map((opt) => (
+                        <button
+                          key={opt.mode}
+                          type="button"
+                          onClick={() => setScorerMode(opt.mode)}
+                          aria-pressed={scorerMode === opt.mode}
+                          style={{
+                            padding: '2px 10px',
+                            fontSize: 11,
+                            background: scorerMode === opt.mode ? 'var(--accent, #3b82f6)' : 'transparent',
+                            color: scorerMode === opt.mode ? '#fff' : 'var(--text-muted)',
+                            border: '1px solid var(--border, #ddd)',
+                            borderRadius: 4,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {shadowAvailable === false && (
+                    <p style={{ marginTop: 8, fontSize: 11, color: 'var(--text-muted)' }}>
+                      No shadow model registered. A/B toggles appear here once a
+                      challenger model lands in the registry (see training pipeline).
+                    </p>
+                  )}
                 </div>
                 <p className="section-heading__meta">
                   {discoverResult ? `${discoverResult.items.length} ranked results` : 'No discover data yet'}
