@@ -9,6 +9,9 @@ lerna-debug.log*
 
 node_modules
 .output
+.cache
+playwright-report
+test-results
 stats.html
 stats-*.json
 .wxt

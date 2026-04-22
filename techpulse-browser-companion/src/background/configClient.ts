@@ -17,9 +17,16 @@ export interface ConfigClient {
 const CONFIG_CACHE_KEY = 'techpulse_config_cache';
 const CONFIG_TTL_MS = 60 * 60 * 1000;
 
-const mergeConfig = (runtime: BrowserConfig, cached?: Partial<BrowserConfig> | null): BrowserConfig => ({
+export const mergeConfig = (
+  runtime: BrowserConfig,
+  cached?: Partial<BrowserConfig> | null,
+): BrowserConfig => ({
   ...runtime,
   ...cached,
+  backendBaseUrl:
+    typeof cached?.backendBaseUrl === 'string' && cached.backendBaseUrl.trim().length > 0
+      ? cached.backendBaseUrl
+      : runtime.backendBaseUrl,
   backendHostPatterns: cached?.backendHostPatterns?.length
     ? cached.backendHostPatterns
     : runtime.backendHostPatterns,

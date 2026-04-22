@@ -11,6 +11,7 @@ import {
   mapCardClickEvent,
   mapCardImpressionEvent,
 } from '../../src/sidepanel/state/panelState';
+import { sendRuntimeMessageWithTimeout } from '../../src/shared/utils/runtimeMessaging';
 import sampleResponse from '../../fixtures/sampleAnnotationResponse.json';
 
 interface AnalyzeResult {
@@ -83,7 +84,7 @@ export default function App() {
         pageUrl: context.pageUrl,
         payload,
       };
-      await chrome.runtime.sendMessage({ type: 'TRACK_EVENT', event });
+      await sendRuntimeMessageWithTimeout({ type: 'TRACK_EVENT', event });
     },
     [identity, tabSessionId, pageUrl],
   );
@@ -92,7 +93,7 @@ export default function App() {
     setState('loading');
     setError('');
     try {
-      const response = (await chrome.runtime.sendMessage({
+      const response = (await sendRuntimeMessageWithTimeout({
         type: 'ANALYZE_ACTIVE_PAGE',
       })) as AnalyzeResult;
       if (response.status === 'ok' && response.data) {
@@ -200,12 +201,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    void chrome.runtime.sendMessage({ type: 'GET_SESSION_CONTEXT' }).then((response: unknown) => {
-      const payload = response as SessionContext;
-      if (payload?.status === 'ok') {
-        setIdentity(payload.identity);
-      }
-    });
+    void sendRuntimeMessageWithTimeout({ type: 'GET_SESSION_CONTEXT' })
+      .then((response: unknown) => {
+        const payload = response as SessionContext;
+        if (payload?.status === 'ok') {
+          setIdentity(payload.identity);
+        }
+      })
+      .catch(() => undefined);
   }, []);
 
   const cardProps = useMemo(

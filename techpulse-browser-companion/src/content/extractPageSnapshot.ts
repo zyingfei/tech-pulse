@@ -1,6 +1,4 @@
 import type { PageHeading, PageLink, PageSnapshot, SnapshotExtractionMeta } from '../shared/contracts/annotate';
-import { applyTextLimit, collectTextFromSelection, normalizeWhitespace } from './domText';
-import { redactSecrets } from './redactSecrets';
 
 export interface ExtractionCaps {
   visibleTextMaxChars: number;
@@ -20,37 +18,73 @@ export const DEFAULT_EXTRACTION_CAPS: ExtractionCaps = {
   linksMaxCount: 100,
 };
 
-const isHidden = (element: Element): boolean => {
-  const style = getComputedStyle(element);
-  return (
-    style.display === 'none' ||
-    style.visibility === 'hidden' ||
-    style.opacity === '0' ||
-    element.getAttribute('aria-hidden') === 'true'
-  );
-};
-
-const getCanonical = (doc: Document): string => {
-  const canonical = doc.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
-  if (canonical?.getAttribute('href')) {
-    return canonical.href;
-  }
-  return doc.location.href;
-};
-
-const hashText = (value: string): string => {
-  let hash = 2166136261;
-  for (let i = 0; i < value.length; i += 1) {
-    hash ^= value.charCodeAt(i);
-    hash = (hash * 16_777_619) >>> 0;
-  }
-  return `${hash.toString(16).padStart(8, '0')}`;
-};
-
 export const extractPageSnapshot = (
   caps: Partial<ExtractionCaps> = {},
 ): ExtractPageSnapshotResult | null => {
-  const options: ExtractionCaps = { ...DEFAULT_EXTRACTION_CAPS, ...caps };
+  const defaultCaps: ExtractionCaps = {
+    visibleTextMaxChars: 40_000,
+    selectedTextMaxChars: 5_000,
+    headingsMaxCount: 50,
+    linksMaxCount: 100,
+  };
+  const normalizeWhitespace = (value: string): string =>
+    value
+      .replace(/\u00a0/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const applyTextLimit = (
+    value: string,
+    maxChars: number,
+  ): { text: string; truncated: boolean } => {
+    const text = normalizeWhitespace(value);
+    if (text.length <= maxChars) {
+      return { text, truncated: false };
+    }
+    return { text: text.slice(0, maxChars), truncated: true };
+  };
+  const collectTextFromSelection = (maxChars: number): { text: string; truncated: boolean } => {
+    const selection = globalThis.getSelection?.()?.toString() ?? '';
+    return applyTextLimit(selection, maxChars);
+  };
+  const redactSecrets = (text: string): string => {
+    let redacted = text;
+    redacted = redacted.replace(
+      /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
+      '[redacted-email]',
+    );
+    redacted = redacted.replace(
+      /(?:password|api[_-]?key|auth[_-]?token|secret|bearer)\s*[:=]\s*[^\s"]+/gi,
+      '[redacted-secret]',
+    );
+    redacted = redacted.replace(/\b(?:\d[ -]*?){13,16}\b/g, '[redacted-number]');
+    return redacted;
+  };
+  const isHidden = (element: Element): boolean => {
+    const style = getComputedStyle(element);
+    return (
+      style.display === 'none' ||
+      style.visibility === 'hidden' ||
+      style.opacity === '0' ||
+      element.getAttribute('aria-hidden') === 'true'
+    );
+  };
+  const getCanonical = (doc: Document): string => {
+    const canonical = doc.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (canonical?.getAttribute('href')) {
+      return canonical.href;
+    }
+    return doc.location.href;
+  };
+  const hashText = (value: string): string => {
+    let hash = 2166136261;
+    for (let i = 0; i < value.length; i += 1) {
+      hash ^= value.charCodeAt(i);
+      hash = (hash * 16_777_619) >>> 0;
+    }
+    return `${hash.toString(16).padStart(8, '0')}`;
+  };
+
+  const options: ExtractionCaps = { ...defaultCaps, ...caps };
   if (typeof document === 'undefined' || !document.body) {
     return null;
   }

@@ -1,14 +1,25 @@
 import { defineConfig } from 'wxt';
 
-const parseBackendHosts = () => {
+const normalizeHostPermission = (entry: string): string => {
+  if (entry.endsWith('/*')) {
+    return entry;
+  }
+  if (/^https?:\/\/[^/]+\/?$/.test(entry)) {
+    return `${entry.replace(/\/?$/, '')}/*`;
+  }
+  return entry;
+};
+
+const parseHostPermissions = () => {
   const raw = (import.meta.env.WXT_PUBLIC_TECHPULSE_BACKEND_HOSTS as string | undefined) ?? '';
   const parsed = raw
     .split(',')
     .map((entry) => entry.trim())
+    .map((entry) => normalizeHostPermission(entry))
     .filter((entry) => entry.length > 0);
   return parsed.length > 0
     ? parsed
-    : ['https://api.techpulse.example'];
+    : [normalizeHostPermission('https://api.techpulse.example')];
 };
 
 export default defineConfig({
@@ -18,7 +29,7 @@ export default defineConfig({
     description:
       'A thin side-panel extension that analyzes the current technical page with TechPulse.',
     permissions: ['activeTab', 'scripting', 'sidePanel', 'storage'],
-    host_permissions: parseBackendHosts(),
+    host_permissions: parseHostPermissions(),
     side_panel: {
       default_path: 'sidepanel.html',
     },
