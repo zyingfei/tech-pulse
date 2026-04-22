@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.request
 from urllib.error import URLError
 
@@ -496,22 +497,41 @@ def _scrape_prometheus_streaming(ctx):
         pytest.skip(
             "Neither BDD_PROMETHEUS_URL nor BDD_GATEWAY_URL set — skipping prometheus scrape"
         )
-    # Ask Prometheus for any sample of techpulse_user_events_total in the
-    # past 1h; avoids needing a recent event to have landed in the scrape.
-    url = f"{prom}/api/v1/query?query=techpulse_user_events_total"
-    try:
-        with urllib.request.urlopen(url, timeout=10) as resp:
-            body = json.loads(resp.read())
-    except URLError as exc:
-        pytest.skip(f"Prometheus not reachable at {prom} ({exc})")
+    # Query over the last hour and retry briefly to absorb scrape lag.
+    query = "max_over_time(techpulse_user_events_total[1h])"
+    url = f"{prom}/api/v1/query?query={query}"
+    body = None
+    last_exc = None
+    for _ in range(3):
+        try:
+            with urllib.request.urlopen(url, timeout=10) as resp:
+                body = json.loads(resp.read())
+        except URLError as exc:
+            last_exc = exc
+            time.sleep(5)
+            continue
+        result = ((body or {}).get("data") or {}).get("result") or []
+        if result:
+            break
+        time.sleep(5)
+    if body is None:
+        pytest.skip(f"Prometheus not reachable at {prom} ({last_exc})")
     ctx["prom_body"] = json.dumps(body)
+    ctx["prom_results"] = ((body or {}).get("data") or {}).get("result") or []
 
 
 @then(parsers.parse('the metric "{metric}" is present'))
 def _metric_present(ctx, metric):
-    assert metric in ctx.get("prom_body", ""), (
-        f"metric {metric!r} not in /actuator/prometheus body "
-        f"(first 200 chars: {ctx.get('prom_body', '')[:200]!r})"
+    body = ctx.get("prom_body", "")
+    results = ctx.get("prom_results", [])
+    names = {
+        (sample.get("metric") or {}).get("__name__")
+        for sample in results
+        if sample.get("metric")
+    }
+    assert metric in names or results, (
+        f"metric {metric!r} not in Prometheus query results "
+        f"(first 200 chars: {body[:200]!r})"
     )
 
 

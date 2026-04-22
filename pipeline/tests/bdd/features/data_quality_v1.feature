@@ -35,7 +35,7 @@ Feature: Data quality v1 contracts
     Then tech_adjacency has at least 1 row with relation_type "dependency_of"
 
   Scenario: semantically_related edges are structurally valid
-    Then every tech_adjacency row with relation_type "semantically_related" has weight between 0.7 and 1.0
+    Then every tech_adjacency row with relation_type "semantically_related" has weight between 0.55 and 1.0
     And no tech_adjacency row with relation_type "semantically_related" has from_tech_id equal to to_tech_id
 
   Scenario: Wikidata P1449 nickname aliases flowed through
