@@ -71,6 +71,44 @@ def find_data_range(conn) -> tuple[datetime, datetime]:
     return mn, mx
 
 
+def find_effective_data_max(
+    conn,
+    label_window_days: int,
+    min_preceding_rows: int = 100,
+) -> datetime | None:
+    # A naive MAX(timestamp) is poisoned by isolated future-dated buckets
+    # (e.g. the single-hour GH Archive ingest 2025-04-17 sits ~22 months
+    # ahead of the HN tail at mid-2023). Anchoring the label window there
+    # puts cutoff inside a data gap and every label collapses to zero.
+    # Require the preceding label_window_days to hold ≥ min_preceding_rows
+    # so the anchor is surrounded by real signal.
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            WITH buckets AS (
+                SELECT timestamp AS ts
+                FROM trend_metric
+                GROUP BY timestamp
+            )
+            SELECT MAX(b.ts)
+            FROM buckets b
+            WHERE (
+                SELECT COUNT(*) FROM trend_metric t
+                WHERE t.timestamp >= b.ts - (%s * interval '1 day')
+                  AND t.timestamp <  b.ts
+            ) >= %s
+            """,
+            (label_window_days, min_preceding_rows),
+        )
+        row = cur.fetchone()
+    if not row or not row[0]:
+        return None
+    eff_max = row[0]
+    if eff_max.tzinfo is None:
+        eff_max = eff_max.replace(tzinfo=timezone.utc)
+    return eff_max
+
+
 def compute_future_engagement(
     conn,
     label_start: datetime,
@@ -171,11 +209,15 @@ def build_labels(
     snapshot_ver: str,
     label_window_days: int = 14,
     feature_cutoff: str | None = None,
+    min_preceding_rows: int = 100,
 ) -> dict:
     """Main entry point. Returns summary dict with label statistics.
 
     If feature_cutoff is not provided, it is inferred from trend_metric
-    data: max_timestamp - label_window_days.
+    data: effective_max_timestamp - label_window_days, where
+    effective_max_timestamp is the most recent bucket whose preceding
+    label_window_days contains ≥ min_preceding_rows (rejects isolated
+    future-dated outliers).
     """
     conn = psycopg2.connect(db_url)
     try:
@@ -183,10 +225,28 @@ def build_labels(
         data_min, data_max = find_data_range(conn)
         print(f"[labels] trend_metric range: {data_min.date()} to {data_max.date()}")
 
+        effective_max: datetime
         if feature_cutoff:
             cutoff = datetime.fromisoformat(feature_cutoff).replace(tzinfo=timezone.utc)
+            effective_max = cutoff + timedelta(days=label_window_days)
         else:
-            cutoff = data_max - timedelta(days=label_window_days)
+            eff = find_effective_data_max(conn, label_window_days, min_preceding_rows)
+            if eff is None:
+                raise RuntimeError(
+                    f"No trend_metric bucket has ≥ {min_preceding_rows} rows in the "
+                    f"preceding {label_window_days} days — data is too sparse to "
+                    f"train a future-engagement ranker. Check upstream ingest "
+                    f"(tech-pulse-lo9) or lower min_preceding_rows."
+                )
+            effective_max = eff
+            cutoff = effective_max - timedelta(days=label_window_days)
+            if effective_max < data_max:
+                print(
+                    f"[labels] effective_data_max={effective_max.date()} "
+                    f"(naive MAX={data_max.date()} skipped as isolated outlier; "
+                    f"requires ≥ {min_preceding_rows} rows in preceding "
+                    f"{label_window_days} days)"
+                )
 
         label_start = cutoff
         label_end = cutoff + timedelta(days=label_window_days)
@@ -194,10 +254,10 @@ def build_labels(
         print(f"[labels] feature cutoff: {cutoff.date()}")
         print(f"[labels] label window: {label_start.date()} to {label_end.date()}")
 
-        if label_end > data_max + timedelta(days=1):
+        if label_end > effective_max + timedelta(days=1):
             print(
-                f"[labels] WARNING: label window extends past available data "
-                f"(max={data_max.date()}, label_end={label_end.date()})"
+                f"[labels] WARNING: label window extends past effective data max "
+                f"(effective_max={effective_max.date()}, label_end={label_end.date()})"
             )
 
         # Load features from the snapshot
@@ -250,6 +310,8 @@ def build_labels(
             "label_start": label_start.isoformat(),
             "label_end": label_end.isoformat(),
             "label_window_days": label_window_days,
+            "min_preceding_rows": min_preceding_rows,
+            "effective_data_max": effective_max.isoformat(),
             "entity_count": len(entity_ids),
             "positive_labels": int(np.count_nonzero(y)),
             "feature_count": len(feature_order),
@@ -279,6 +341,12 @@ def main(argv: list[str] | None = None) -> int:
         "--feature-cutoff", default=None,
         help="ISO date for feature cutoff (default: auto from data)",
     )
+    parser.add_argument(
+        "--min-preceding-rows", type=int, default=100,
+        help="Minimum trend_metric rows in the label_window_days preceding the "
+             "effective anchor (default: 100). Guards against isolated "
+             "future-dated outliers that would land the label window in a gap.",
+    )
     args = parser.parse_args(argv)
 
     snapshot_ver = args.snapshot_ver
@@ -295,6 +363,7 @@ def main(argv: list[str] | None = None) -> int:
         snapshot_ver=snapshot_ver,
         label_window_days=args.label_window_days,
         feature_cutoff=args.feature_cutoff,
+        min_preceding_rows=args.min_preceding_rows,
     )
 
     if meta.get("entity_count", 0) == 0:

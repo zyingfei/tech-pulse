@@ -1,6 +1,8 @@
 """Tests for build_training_labels.py."""
 
 import math
+from datetime import datetime, timedelta, timezone
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -12,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from build_training_labels import (
     build_labeled_dataset,
+    find_effective_data_max,
     normalize_labels,
 )
 
@@ -127,3 +130,38 @@ class TestBuildLabeledDataset:
         assert X[0, 1] == pytest.approx(0.0)  # feat_b value (missing)
         assert X[0, 2] == pytest.approx(0.8)  # feat_a conf
         assert X[0, 3] == pytest.approx(0.0)  # feat_b conf (missing)
+
+
+class TestFindEffectiveDataMax:
+    def _fake_conn(self, result):
+        conn = MagicMock()
+        cur = conn.cursor.return_value.__enter__.return_value
+        cur.fetchone.return_value = (result,) if result is not None else (None,)
+        return conn
+
+    def test_picks_naive_max_when_dense_tail(self):
+        tail = datetime(2023, 6, 5, tzinfo=timezone.utc)
+        conn = self._fake_conn(tail)
+        assert find_effective_data_max(conn, label_window_days=14, min_preceding_rows=100) == tail
+
+    def test_returns_none_when_no_bucket_qualifies(self):
+        conn = self._fake_conn(None)
+        assert find_effective_data_max(conn, label_window_days=14, min_preceding_rows=100) is None
+
+    def test_adds_timezone_when_naive(self):
+        naive = datetime(2023, 6, 5)  # no tzinfo
+        conn = self._fake_conn(naive)
+        eff = find_effective_data_max(conn, label_window_days=14, min_preceding_rows=100)
+        assert eff is not None
+        assert eff.tzinfo is timezone.utc
+
+    def test_sql_parametrization(self):
+        # Guard that the SQL uses both numeric parameters (not string interpolation),
+        # so mis-typed args raise rather than silently producing wrong results.
+        tail = datetime(2023, 6, 5, tzinfo=timezone.utc)
+        conn = self._fake_conn(tail)
+        find_effective_data_max(conn, label_window_days=14, min_preceding_rows=100)
+        cur = conn.cursor.return_value.__enter__.return_value
+        args, kwargs = cur.execute.call_args
+        # execute(sql, params) — params is the second positional arg
+        assert args[1] == (14, 100)
