@@ -58,9 +58,10 @@ What lives in the extension repo (out of scope here, noted for completeness):
 2. **Explicit page analysis, not auto-scan.** Per d5e: `activeTab` + `scripting.executeScript` on user action. Avoids the privacy + permissions surface of a permanent content script on `<all_urls>`. Quieter on the user's browser too.
 3. **Server-side NER (Aho-Corasick).** Same reasoning as prior draft: no alias bundle baked into the extension, no client-side trie, matching semantics kept consistent with the offline pipeline (`pipeline/src/extract_comention_edges.py:131–324`).
 4. **Identity is device-level.** `visitorId` / `sessionId` live in extension `chrome.storage.local` and are sent on every `/api/browser/*` call. Persistence is scoped to that storage — if the user clears extension state or reinstalls, a new `visitorId` is minted and prior history is no longer reachable. Cross-device / durable identity requires auth; deferred.
-5. **Extension never chooses a scorer.** Per the Active/Shadow plan: the Browser Companion surface uses the *active* scorer only. `scorer` / `includeShadow` in `DiscoverInput` are never set by the extension. Silent shadow and developer compare mode are enabled server-side (sampled traffic + observation log) without any extension contract change.
-6. **New surface scope: `browser_sidepanel`.** Registered in `taxonomy_term` so (surface_scope, model_family, slot) resolution can target the Browser Companion independently of `discover` / `trending_now` / `related` / `search`. Keeps promotion and shadow eval scoped per surface.
-7. **No auth layer for MVP.** `/api/browser/*` is public. CORS accepts `chrome-extension://*` origins. Same posture as the rest of the read surface.
+5. **Extension never chooses a scorer.** Per the Active/Shadow artifact bundle (see §10): the Browser Companion surface uses the *active* scorer only. The extension never sets `scorer` / `includeShadow` / explicit `model_id`. The server resolves its scorer by `(surface_scope='browser_sidepanel', model_family='browser_ranker', slot='active')`. Silent shadow is enabled server-side by flipping `shadow_sampling_policy.enabled=true` for that `(surface, family)` pair (default `sample_rate=0.05`); developer compare is a separate debug render mode, not production shadow, and is never exposed to normal users.
+6. **Scorer failure never fails the annotate-page response.** `DiscoverTechnologies` is the *only* optional step in `annotate-page`'s fan-out (step 4 in §5.2). If the active scorer load fails or throws, the endpoint still returns entities/alternatives/contrastive-relation/seen-before — `recommendations` degrades to an empty list with `metadata.scorerFallback=true`. Shadow scoring failures never affect the user-visible response either; they're logged to `shadow_eval_observation` with `error_json` set.
+7. **New surface scope + model family.** `browser_sidepanel` (surface) and `browser_ranker` (model family) are registered in the control plane so slot resolution can target the Browser Companion independently of `discover` / `trending_now` / `related` / `search`. Keeps promotion + shadow eval scoped per surface.
+8. **No auth layer for MVP.** `/api/browser/*` is public. CORS accepts `chrome-extension://*` origins. Same posture as the rest of the read surface.
 
 ## 4. Scope
 
@@ -166,8 +167,8 @@ What lives in the extension repo (out of scope here, noted for completeness):
 1. `ExtractEntities(text)` — Aho-Corasick over `technology_alias` + `technology` (new gRPC on `entity-catalog`; boot-time automaton build; word-boundary filtered; ranked by alias specificity).
 2. For each matched entity, `GetRelatedTechnologies(entityId, first=20)` — compute `R_page = { relationType : ∃ edge(A,B) where A,B ∈ matched_entities }`; pick top-3 `alternative_to` and one contrastive relation whose type ∉ R_page (fallback: highest strength when R_page covers all types).
 3. For each matched entity, `GetUserHistoryByEntity(visitorId, entityId, currentUrl, limit=3)` — `DISTINCT ON (url)` with `url <> :current_url` so same-page events don't collapse the list.
-4. Optional: `DiscoverTechnologies(entityIds=matched, surface="browser_sidepanel", visitorId, sessionId)` — attaches ranked recommendations; uses active scorer only, no `scorer`/`includeShadow` override.
-5. Assemble response; **200 KB request body limit** (reject 413).
+4. **Optional, fail-open:** `DiscoverTechnologies(entityIds=matched, surface='browser_sidepanel', modelFamily='browser_ranker', visitorId, sessionId)` — attaches ranked recommendations; the server resolves the active slot via `(surface, family, slot='active')`. The extension never sets `scorer`/`includeShadow`/`modelId`. If scorer resolution or ranking throws, the endpoint logs and returns `recommendations: []` with `metadata.scorerFallback=true` — the rest of the response (entities, alternatives, history) is unaffected. If `shadow_sampling_policy` for `(browser_sidepanel, browser_ranker)` is enabled, the server additionally runs the shadow scorer on the same candidate pool and features, and writes one row to `shadow_eval_observation`; shadow output is never returned to the extension. See `imports/active_shadow_artifacts/04_scoring_runtime_interfaces.md` §7 for the façade contract and §6 for the observation recorder.
+5. Assemble response; **200 KB request body limit** (reject 413). Internal fan-out runs concurrently (virtual threads / `CompletableFuture.allOf`) against a p95 budget of 500 ms for ≤50 KB pages.
 
 ### 5.3 `POST /api/browser/events:batch`
 
@@ -235,9 +236,19 @@ Unchanged from prior design: new RPC, Aho-Corasick over `technology_alias` + `te
 
 ### 6.4 Shadow Mode surface registration
 
-- Add a row to `taxonomy_term` with `taxonomy_type='surface_scope'`, `term_key='browser_sidepanel'`.
-- The recommendation service's surface router picks up the new key; initial ranking policy points at the same LinearScorer as `discover`. Once the ML shadow is stable per-surface, a `browser_sidepanel` slot assignment can attach an ONNX model without any change to the Browser Companion.
-- Online shadow observation logging (per Active/Shadow Mode plan) gets `surface='browser_sidepanel'` for free via the new request path.
+Depends on **PR 1 of the Active/Shadow work pack** (see `imports/active_shadow_artifacts/01_active_shadow_implementation_spec.md` §14) landing first, which introduces the registry migration — draft at `02_model_registry_and_shadow_observation.sql` — that:
+
+- Adds `surface_scope`, `model_family`, `runtime`, `slot`, and related columns to `model_registry_entry`.
+- Adds the `model_slot_transition` audit table, the `shadow_eval_observation` table, and the `shadow_sampling_policy` config table.
+- Enforces `UNIQUE (surface_scope, model_family, slot WHERE slot IN ('active','shadow'))`.
+
+On top of that migration, this design requires seeding:
+
+- `taxonomy_term` rows for `surface_scope='browser_sidepanel'` and `model_family='browser_ranker'`.
+- A `model_registry_entry` row for the LinearScorer pinned at `(surface_scope='browser_sidepanel', model_family='browser_ranker', slot='active')`. Initial ranking policy matches `discover`'s baseline; challenger ONNX models land in the `shadow` slot and graduate through the promotion gates defined in spec §11.
+- An optional `shadow_sampling_policy` row for `(browser_sidepanel, browser_ranker, enabled=false, sample_rate=0.0)` — off by default until the first shadow challenger is registered.
+
+Once those are in place, silent shadow for the Browser Companion is a control-plane toggle (`PUT /internal/admin/shadow/policy`; see `03_admin_model_control_openapi.yaml`), not a code change on the extension or the `/api/browser/*` routes. Developer compare remains behind an internal-only server flag and is never reachable from the extension.
 
 ### 6.5 Frontend deep-link params
 
@@ -278,8 +289,10 @@ Browser extension code (WXT, React, side panel, event queue, fixtures) lives in 
 4. **Event loop in Postgres.** `SELECT event_type, entity_id, source FROM user_event WHERE source='extension' ORDER BY received_at DESC LIMIT 10` — sees the event.
 5. **Rerank influence.** Replay annotate-page against the same `sessionId` — the returned `recommendations` list has engaged entities boosted. Cross-check via `discoverTechnologies(sessionId=s1, debug: true, surface: 'browser_sidepanel')` direct GraphQL — `debug.featureValues` shows positive `session_boost`.
 6. **Seen-before.** Call annotate-page twice with the same `visitorId`/`entityId` but *different* URLs — the second response's `seenBefore` lists the first URL. Same URL twice does *not* duplicate (DISTINCT ON).
-7. **Surface scope.** Verify `taxonomy_term` has `browser_sidepanel`; ranking policy resolution for that surface returns the LinearScorer model version in `metadata.modelVersion`.
-8. **Regression — web UI.** `/?q=rust&mode=discover` still works (deep-link patch unchanged).
+7. **Surface + family scope.** Verify `taxonomy_term` has both `browser_sidepanel` (surface_scope) and `browser_ranker` (model_family); `GET /internal/admin/models/slots?surfaceScope=browser_sidepanel&modelFamily=browser_ranker` returns the LinearScorer entry in `active` and `null` (or a registered challenger) in `shadow`. The annotate-page response's `metadata.modelVersion` matches that active entry's `model_id`.
+8. **Scorer fail-open.** Force a synthetic scorer failure (e.g. corrupt the active ONNX artifact in a test environment) and confirm annotate-page still returns entities + alternatives + contrastive + seen-before, with `recommendations: []` and `metadata.scorerFallback=true`. No 5xx.
+9. **Silent shadow, when enabled.** With `shadow_sampling_policy(browser_sidepanel, browser_ranker, enabled=true, sample_rate=1.0)` and a registered shadow model, annotate-page responses stay byte-identical at the top level, but each sampled request produces one `shadow_eval_observation` row with non-null `active_model_id`, `shadow_model_id`, `candidate_set_hash`, rankings, and latencies.
+10. **Regression — web UI.** `/?q=rust&mode=discover` still works (deep-link patch unchanged).
 
 ### 8.2 Quality gates (before smoke test)
 
@@ -294,12 +307,21 @@ Browser extension code (WXT, React, side panel, event queue, fixtures) lives in 
 - **Contract drift with extension repo.** Two repos, one contract. *Mitigation:* version the request/response under `apiVersion` in both the config endpoint and the annotate-page response; add a contract test in tech-pulse that exercises the endpoints with the extension's golden fixtures (copied into `services/gateway/src/test/resources/browser/`).
 - **Annotate-page latency budget.** One round-trip replaces what could be several gRPC calls — careful orchestration. *Target:* p95 < 500 ms for ≤50 KB pages. *Mitigation:* run the four internal fan-outs concurrently (Java virtual threads or CompletableFuture.allOf), cache Aho-Corasick lookups per text hash for 60 s, bound max entities per response.
 - **Event volume.** Explicit-trigger model caps events naturally (user has to open the panel), but batching still means spikes. *Mitigation:* the events-batch endpoint caps `events.length <= 100`; on burst, reject with 429 and let the extension back off.
-- **Shadow mode misrouting.** If `browser_sidepanel` isn't registered before the endpoint ships, `DiscoverTechnologies` will fall back to `discover`. *Mitigation:* taxonomy term seed is part of the same migration; integration test asserts `metadata.scorerSurface == "browser_sidepanel"` in the annotate-page response.
+- **Shadow mode misrouting.** If `browser_sidepanel` / `browser_ranker` aren't registered before the endpoint ships, `DiscoverTechnologies` would fall back to the `discover` slot and score the Browser Companion with the wrong model. *Mitigation:* taxonomy term seed + `model_registry_entry` row are part of the same migration; the integration test in 8.1 step 7 asserts `metadata.modelVersion` matches the active `browser_ranker` entry, not `discover_ranker`.
+- **Scorer load or ranking failure on annotate-page.** Active scorer misconfiguration or ONNX runtime error must not fail the user's page annotation. *Mitigation:* design decision §3.6 — the `DiscoverTechnologies` step is wrapped in try/catch and degrades to `recommendations: []` with `metadata.scorerFallback=true`. Acceptance test 8.1 step 8 forces the failure and asserts graceful degradation.
+- **Dependency on Active/Shadow PR 1.** This design's §6.4 requires the registry migration from `imports/active_shadow_artifacts/02_*.sql` (the work pack's PR 1) to land first. If this PR ships first, the `model_registry_entry` inserts for `browser_ranker` would fail. *Mitigation:* explicit ordering in the rollout plan; do not merge §6.4 seed + admin-control before the registry migration is on alpha.
 - **CORS / origin spoofing.** Any client can claim `chrome-extension://*`. *Mitigation:* acceptable for v0 (read-only + append-only semantics, no PII); if abuse shows up, gate behind a per-extension-id signing header.
 - **Aho-Corasick memory.** ~100k aliases ≈ 20 MB heap in `entity-catalog` — measure in the RPC unit test.
 
 ## 10. Cross-References
 
 - **Browser Companion POC:** `tech-pulse-d5e` (bd) — tracks the external extension repo `techpulse-browser-companion`.
-- **Active / Shadow Mode plan:** local import `TechPulse_Active_Shadow_Mode_Plan` — defines the Active/Shadow slot model, `surface_scope` requirement, and the "extension never chooses a scorer" principle.
-- **Flyway version coordination:** existing migrations go through V16; this design claims V17.
+- **Active / Shadow work pack** (to be imported at `imports/active_shadow_artifacts/`, pending user commit):
+  - `00_README.md` — overview, three modes, design constraints.
+  - `01_active_shadow_implementation_spec.md` — full implementation spec; §4 (scoped resolution), §8 (Browser Companion semantics), §11 (promotion gates), §14 (PR sequence).
+  - `02_model_registry_and_shadow_observation.sql` — draft migration this design depends on.
+  - `03_admin_model_control_openapi.yaml` — internal control API for register/promote/archive/slots/shadow-policy — the toggle path for silent shadow on `browser_sidepanel`.
+  - `04_scoring_runtime_interfaces.md` — Java runtime interfaces; §7 is the browser façade contract mirrored here.
+  - `06_acceptance_tests.md` — §5 locks down Browser Companion gates this design implements.
+- **Earlier Shadow plan** (superseded by the work pack above): `TechPulse_Active_Shadow_Mode_Plan.docx`.
+- **Flyway version coordination:** existing migrations go through V16; this design claims V17 for the user-event history index. The registry migration from the work pack's PR 1 will claim its own version on the `entity-catalog` stream (coordinate before both land).
