@@ -21,12 +21,12 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>{@code trending_now} — requires {@code breakout_score > 0} and non-zero composite trend
  *       signal. <b>Never</b> falls back to quality ordering; if fewer than {@code limit} entities
- *       qualify the provider returns fewer items and surfaces a structured
- *       {@link #lastShortfall() shortfall} that the caller can attach to response metadata.
- *   <li>{@code discover} — requires {@code momentum_score > 0} and non-zero composite trend
- *       signal. May fall back to {@code quality_score DESC} when eligible candidates are short of
- *       the requested limit; fallback entity IDs are reported via {@link #lastQualityFallbackIds()}
- *       so the caller can mark them with a {@code reason_code='quality_fallback'} in the ranked
+ *       qualify the provider returns fewer items and surfaces a structured {@link #lastShortfall()
+ *       shortfall} that the caller can attach to response metadata.
+ *   <li>{@code discover} — requires {@code momentum_score > 0} and non-zero composite trend signal.
+ *       May fall back to {@code quality_score DESC} when eligible candidates are short of the
+ *       requested limit; fallback entity IDs are reported via {@link #lastQualityFallbackIds()} so
+ *       the caller can mark them with a {@code reason_code='quality_fallback'} in the ranked
  *       protobuf response.
  *   <li>Other surfaces — same gate (sum(breakout,growth,momentum) &gt; 0), no additional
  *       per-surface requirement and no quality fallback.
@@ -40,16 +40,14 @@ public class TrendingCandidateProvider implements CandidateProvider {
     private final JdbcTemplate jdbcTemplate;
 
     /**
-     * Captures the last candidate-generation outcome so the caller can promote
-     * it into {@link com.techpulse.proto.common.ResponseMetadata}. Held per-
-     * instance because provider invocations are single-threaded inside a gRPC
-     * request (each request gets a fresh orchestration path).
+     * Captures the last candidate-generation outcome so the caller can promote it into {@link
+     * com.techpulse.proto.common.ResponseMetadata}. Held per- instance because provider invocations
+     * are single-threaded inside a gRPC request (each request gets a fresh orchestration path).
      *
-     * <p>Thread-local for safety in case the same provider is invoked from
-     * parallel requests (e.g. include_shadow paths that rank twice).
+     * <p>Thread-local for safety in case the same provider is invoked from parallel requests (e.g.
+     * include_shadow paths that rank twice).
      */
-    private final ThreadLocal<Outcome> lastOutcome =
-            ThreadLocal.withInitial(() -> Outcome.EMPTY);
+    private final ThreadLocal<Outcome> lastOutcome = ThreadLocal.withInitial(() -> Outcome.EMPTY);
 
     public TrendingCandidateProvider(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
@@ -68,17 +66,17 @@ public class TrendingCandidateProvider implements CandidateProvider {
     }
 
     /**
-     * Returns the last outcome recorded by this thread's most recent call to
-     * {@link #generateCandidates}. The caller (RecommendationServiceImpl) reads
-     * this to attach shortfall metadata and quality-fallback reason codes.
+     * Returns the last outcome recorded by this thread's most recent call to {@link
+     * #generateCandidates}. The caller (RecommendationServiceImpl) reads this to attach shortfall
+     * metadata and quality-fallback reason codes.
      */
     public Outcome lastOutcome() {
         return lastOutcome.get();
     }
 
     /**
-     * Runs the eligibility query and applies surface-aware gating, returning
-     * candidates plus structured metadata.
+     * Runs the eligibility query and applies surface-aware gating, returning candidates plus
+     * structured metadata.
      */
     public Outcome generateDetailed(CandidateContext context) {
         int requested = Math.max(context.limitHint() * 2, 40);
@@ -236,8 +234,8 @@ public class TrendingCandidateProvider implements CandidateProvider {
     }
 
     /**
-     * Candidate-count shortfall — only populated for surfaces that forbid
-     * quality fallback (currently {@code trending_now}).
+     * Candidate-count shortfall — only populated for surfaces that forbid quality fallback
+     * (currently {@code trending_now}).
      */
     public record Shortfall(int actual, int requested, String surface) {}
 }

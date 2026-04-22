@@ -11,9 +11,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class TrendingCandidateProviderTest {
 
     /**
-     * Set up a shared H2 schema mirroring the V1..V16 shape we care about for
-     * eligibility tests: a {@code technology} table with {@code quality_score}
-     * and {@code suppressed_at}, plus {@code trend_summary}.
+     * Set up a shared H2 schema mirroring the V1..V16 shape we care about for eligibility tests: a
+     * {@code technology} table with {@code quality_score} and {@code suppressed_at}, plus {@code
+     * trend_summary}.
      */
     private static JdbcTemplate freshJdbc(String dbName) throws Exception {
         JdbcDataSource dataSource = new JdbcDataSource();
@@ -203,8 +203,7 @@ class TrendingCandidateProviderTest {
         // Eligible trending entities come first (ordered by composite score)
         // then quality-score DESC pads to requested; fallback IDs are reported.
         assertThat(outcome.candidates()).startsWith("trendy", "also-trendy");
-        assertThat(outcome.candidates())
-                .contains("quality-1", "quality-2", "quality-3");
+        assertThat(outcome.candidates()).contains("quality-1", "quality-2", "quality-3");
         assertThat(outcome.qualityFallbackIds())
                 .containsExactlyInAnyOrder("quality-1", "quality-2", "quality-3");
         // discover DOES fall back, so no shortfall is recorded.

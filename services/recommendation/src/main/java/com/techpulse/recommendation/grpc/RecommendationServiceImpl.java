@@ -127,8 +127,8 @@ public class RecommendationServiceImpl
     }
 
     /**
-     * Calls all providers and returns a de-duplicated, stable-ordered list of entity IDs along
-     * with candidate-generation metadata (shortfall for surfaces that forbid quality fallback,
+     * Calls all providers and returns a de-duplicated, stable-ordered list of entity IDs along with
+     * candidate-generation metadata (shortfall for surfaces that forbid quality fallback,
      * quality-fallback IDs for surfaces that allow it).
      *
      * <p>When seed entity IDs are supplied, prefer seeded providers (graph_neighbor + semantic)

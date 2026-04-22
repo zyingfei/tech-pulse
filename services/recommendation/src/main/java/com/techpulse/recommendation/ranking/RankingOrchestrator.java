@@ -253,8 +253,8 @@ public class RankingOrchestrator {
      * @param surface surface identifier for policy/snapshot resolution (may be null)
      * @param scorerOverride "active" / "shadow" / "<model_id>" / null
      * @param qualityFallbackIds entity IDs that the TrendingCandidateProvider surfaced via its
-     *     {@code discover} quality-fallback path; those rows receive an extra
-     *     {@code reason_refs} entry with key {@code quality_fallback}.
+     *     {@code discover} quality-fallback path; those rows receive an extra {@code reason_refs}
+     *     entry with key {@code quality_fallback}.
      */
     public record RankOptions(
             boolean debug,
@@ -263,7 +263,8 @@ public class RankingOrchestrator {
             String scorerOverride,
             Set<String> qualityFallbackIds) {
         public RankOptions {
-            qualityFallbackIds = qualityFallbackIds == null ? Set.of() : Set.copyOf(qualityFallbackIds);
+            qualityFallbackIds =
+                    qualityFallbackIds == null ? Set.of() : Set.copyOf(qualityFallbackIds);
         }
     }
 }
