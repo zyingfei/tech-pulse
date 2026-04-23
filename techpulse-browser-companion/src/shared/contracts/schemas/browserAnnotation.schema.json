@@ -8,7 +8,9 @@
     "graphRelations",
     "bridgeSuggestions",
     "memoryRecall",
-    "searchLinks"
+    "searchLinks",
+    "recommendations",
+    "metadata"
   ],
   "properties": {
     "headStatus": {
@@ -97,6 +99,43 @@
         },
         "additionalProperties": false
       }
+    },
+    "recommendations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["entityId", "canonicalName", "score", "reasonCodes"],
+        "properties": {
+          "entityId": { "type": "string" },
+          "canonicalName": { "type": "string" },
+          "score": { "type": "number", "minimum": 0, "maximum": 1 },
+          "reasonCodes": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "required": [
+        "requestId",
+        "generatedAt",
+        "surfaceScope",
+        "modelFamily",
+        "modelVersion",
+        "scorerFallback"
+      ],
+      "properties": {
+        "requestId": { "type": "string" },
+        "generatedAt": { "type": "string", "format": "date-time" },
+        "surfaceScope": { "type": "string", "const": "browser_sidepanel" },
+        "modelFamily": { "type": "string", "const": "browser_ranker" },
+        "modelVersion": { "type": ["string", "null"] },
+        "scorerFallback": { "type": "boolean" }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

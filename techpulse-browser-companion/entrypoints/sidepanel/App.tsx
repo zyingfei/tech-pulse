@@ -1,15 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserAnnotationResponse } from '../../src/shared/contracts/annotate';
 import type { BrowserEventType } from '../../src/shared/contracts/events';
 import {
   CardSection,
   type CardItem,
 } from '../../src/sidepanel/components/CardSection';
-import type { CardCategory, SidePanelState } from '../../src/sidepanel/state/panelState';
+import type {
+  CardCategory,
+  PanelEventContext,
+  SidePanelState,
+} from '../../src/sidepanel/state/panelState';
 import {
   isResultState,
   mapCardClickEvent,
   mapCardImpressionEvent,
+  mapEventRequestId,
 } from '../../src/sidepanel/state/panelState';
 import { toSearchUrl } from '../../src/shared/deeplinks/search';
 import { sendRuntimeMessageWithTimeout } from '../../src/shared/utils/runtimeMessaging';
@@ -34,14 +39,6 @@ interface SessionContext {
   };
 }
 
-interface PanelEventContext {
-  tabSessionId: string | null;
-  tabId: number | null;
-  pageUrl: string | null;
-  visitorId: string | null;
-  sessionId: string | null;
-}
-
 const EMPTY_ANALYSIS_RESPONSE: BrowserAnnotationResponse = {
   headStatus: 'empty',
   pageEntities: [],
@@ -50,6 +47,15 @@ const EMPTY_ANALYSIS_RESPONSE: BrowserAnnotationResponse = {
   bridgeSuggestions: [],
   memoryRecall: [],
   searchLinks: [],
+  recommendations: [],
+  metadata: {
+    requestId: '',
+    generatedAt: '',
+    surfaceScope: 'browser_sidepanel',
+    modelFamily: 'browser_ranker',
+    modelVersion: null,
+    scorerFallback: false,
+  },
 };
 
 const safeArray = <T,>(value: T[] | undefined): T[] => value ?? [];
@@ -70,15 +76,22 @@ const toDefaultActionUrl = (query: string | null | undefined): string | undefine
   return toSearchUrl({ provider: 'google', query: normalizedQuery });
 };
 
+const getAnnotationRequestId = (response: BrowserAnnotationResponse): string | null => {
+  const metadata = (response as { metadata?: { requestId?: unknown } }).metadata;
+  return typeof metadata?.requestId === 'string' ? metadata.requestId : null;
+};
+
 export default function App() {
   const [state, setState] = useState<SidePanelState>('idle');
   const [analysis, setAnalysis] = useState<BrowserAnnotationResponse>(EMPTY_ANALYSIS_RESPONSE);
   const [analyzedTabId, setAnalyzedTabId] = useState<number | null>(null);
   const [tabSessionId, setTabSessionId] = useState<string | null>(null);
   const [pageUrl, setPageUrl] = useState<string | null>(null);
+  const [requestId, setRequestId] = useState<string | null>(null);
   const [error, setError] = useState<string>('');
   const [debugVisible, setDebugVisible] = useState(false);
   const [identity, setIdentity] = useState({ visitorId: '', sessionId: '' });
+  const missingRequestIdWarnedRef = useRef(false);
 
   const eventContext = (tabId: number | null | undefined = analyzedTabId): PanelEventContext => ({
     tabSessionId,
@@ -86,6 +99,7 @@ export default function App() {
     pageUrl,
     visitorId: identity.visitorId,
     sessionId: identity.sessionId,
+    requestId,
   });
 
   const trackEvent = useCallback(
@@ -101,10 +115,11 @@ export default function App() {
         tabId: context.tabId,
         pageUrl: context.pageUrl,
         payload,
+        requestId: mapEventRequestId(type, context),
       };
       await sendRuntimeMessageWithTimeout({ type: 'TRACK_EVENT', event });
     },
-    [analyzedTabId, identity, tabSessionId, pageUrl],
+    [analyzedTabId, identity, tabSessionId, pageUrl, requestId],
   );
 
   const analyzeCurrentPage = useCallback(async () => {
@@ -115,11 +130,17 @@ export default function App() {
         type: 'ANALYZE_ACTIVE_PAGE',
       })) as AnalyzeResult;
       if (response.status === 'ok' && response.data) {
+        const nextRequestId = getAnnotationRequestId(response.data);
+        if (nextRequestId === null && !missingRequestIdWarnedRef.current) {
+          console.warn('annotate response missing metadata.requestId — update gateway');
+          missingRequestIdWarnedRef.current = true;
+        }
         setState(response.uiStatus ?? 'ready');
         setAnalysis(response.data);
         setAnalyzedTabId(response.tabId ?? null);
         setTabSessionId(response.tabSessionId ?? null);
         setPageUrl(response.snapshot?.url ?? null);
+        setRequestId(nextRequestId);
         return;
       }
       if (response.status === 'blocked') {
@@ -128,6 +149,7 @@ export default function App() {
         setAnalyzedTabId(null);
         setTabSessionId(null);
         setPageUrl(null);
+        setRequestId(null);
         setError(response.reason ?? 'Blocked');
         return;
       }
@@ -136,6 +158,7 @@ export default function App() {
       setAnalyzedTabId(null);
       setTabSessionId(null);
       setPageUrl(null);
+      setRequestId(null);
       setError(response.reason ?? 'Unknown analysis error');
     } catch (error_) {
       setState('error');
@@ -143,6 +166,7 @@ export default function App() {
       setAnalyzedTabId(null);
       setTabSessionId(null);
       setPageUrl(null);
+      setRequestId(null);
       setError(error_ instanceof Error ? error_.message : 'Analysis request failed');
     }
   }, []);

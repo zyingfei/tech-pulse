@@ -46,5 +46,21 @@
       "title": "Search for React architecture",
       "url": "https://www.google.com/search?q=react+architecture"
     }
-  ]
+  ],
+  "recommendations": [
+    {
+      "entityId": "tech-entity-react",
+      "canonicalName": "React",
+      "score": 0.96,
+      "reasonCodes": ["title_match", "body_frequency"]
+    }
+  ],
+  "metadata": {
+    "requestId": "req-sample-123",
+    "generatedAt": "2026-04-22T12:00:00Z",
+    "surfaceScope": "browser_sidepanel",
+    "modelFamily": "browser_ranker",
+    "modelVersion": "2026.04.22",
+    "scorerFallback": false
+  }
 }

@@ -1,4 +1,5 @@
 import type { BrowserEventType } from '../../shared/contracts/events';
+import { CAUSAL_EVENT_TYPES } from '../../shared/contracts/events';
 
 export type SidePanelState = 'idle' | 'loading' | 'blocked' | 'partial' | 'ready' | 'empty' | 'error';
 
@@ -9,6 +10,15 @@ export type CardCategory =
   | 'bridgeSuggestions'
   | 'memoryRecall'
   | 'searchLinks';
+
+export interface PanelEventContext {
+  tabSessionId: string | null;
+  tabId: number | null;
+  pageUrl: string | null;
+  visitorId: string | null;
+  sessionId: string | null;
+  requestId: string | null;
+}
 
 export const mapCardClickEvent = (category: CardCategory): BrowserEventType => {
   if (category === 'pageEntities') {
@@ -47,6 +57,11 @@ export const mapCardImpressionEvent = (category: CardCategory): BrowserEventType
   }
   return null;
 };
+
+export const mapEventRequestId = (
+  type: BrowserEventType,
+  context: Pick<PanelEventContext, 'requestId'>,
+): string | null => (CAUSAL_EVENT_TYPES.has(type) ? context.requestId : null);
 
 export const isResultState = (state: SidePanelState): boolean =>
   state === 'ready' || state === 'partial' || state === 'empty';
