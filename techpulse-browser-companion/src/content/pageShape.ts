@@ -39,6 +39,28 @@ const getTitleWordCount = (title: string): number =>
     .split(/\s+/)
     .filter(Boolean).length;
 
+const isDenseFeedLikePage = (
+  signals: Pick<PageShapeSignals, 'isProbablyReaderable' | 'linkCount' | 'headingCount' | 'textPerLinkRatio'>,
+  thresholds: PageShapeThresholds,
+): boolean =>
+  !signals.isProbablyReaderable &&
+  signals.linkCount >= thresholds.minLinksForIndex * 2 &&
+  signals.headingCount <= 1 &&
+  signals.textPerLinkRatio < thresholds.maxTextPerLinkRatio * 1.2;
+
+const isGenericFeedLikePage = (
+  signals: Pick<
+    PageShapeSignals,
+    'isProbablyReaderable' | 'linkCount' | 'headingCount' | 'titleWordCount' | 'textPerLinkRatio'
+  >,
+  thresholds: PageShapeThresholds,
+): boolean =>
+  !signals.isProbablyReaderable &&
+  signals.linkCount >= thresholds.minLinksForIndex &&
+  signals.headingCount <= 1 &&
+  signals.titleWordCount <= 2 &&
+  signals.textPerLinkRatio < thresholds.maxTextPerLinkRatio * 2;
+
 export const classifyPageShape = (
   input: {
     snapshot: Pick<PageSnapshot, 'title' | 'visibleText' | 'selectedText' | 'headings' | 'links'>;
@@ -58,7 +80,10 @@ export const classifyPageShape = (
     parseSucceeded: input.readabilityProbe.parseSucceeded,
   };
 
-  if (signals.hasSelection) {
+  const denseFeedLikePage = isDenseFeedLikePage(signals, thresholds);
+  const genericFeedLikePage = isGenericFeedLikePage(signals, thresholds);
+
+  if (signals.hasSelection && !denseFeedLikePage && !genericFeedLikePage) {
     return { shape: 'article_like', signals, reason: 'selected_text_override' };
   }
 
@@ -86,13 +111,15 @@ export const classifyPageShape = (
     return { shape: 'multi_topic_index', signals, reason: 'not_readable_many_links' };
   }
 
-  if (
-    !signals.isProbablyReaderable &&
-    signals.linkCount >= thresholds.minLinksForIndex &&
-    signals.headingCount <= 1 &&
-    signals.titleWordCount <= 2 &&
-    signals.textPerLinkRatio < thresholds.maxTextPerLinkRatio * 2
-  ) {
+  if (denseFeedLikePage) {
+    return {
+      shape: 'multi_topic_index',
+      signals,
+      reason: 'not_readable_dense_feed',
+    };
+  }
+
+  if (genericFeedLikePage) {
     return {
       shape: 'multi_topic_index',
       signals,

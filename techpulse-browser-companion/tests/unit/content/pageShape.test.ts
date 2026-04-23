@@ -88,6 +88,29 @@ describe('classifyPageShape', () => {
     expect(result.reason).toBe('not_readable_feed_like_many_links');
   });
 
+  it('blocks dense feed pages even when the title is not especially short', () => {
+    const result = classifyPageShape({
+      snapshot: createSnapshot({
+        title: 'New Links | Hacker News',
+        headings: [],
+        visibleText: 'Feed item title '.repeat(255),
+        links: Array.from({ length: 60 }, (_, index) => ({
+          href: `https://example.com/${index}`,
+          text: `Story ${index}`,
+        })),
+      }),
+      readabilityProbe: createProbe({
+        isProbablyReaderable: false,
+        parseSucceeded: true,
+        articleLength: 3_793,
+        articleTextLength: 3_793,
+      }),
+    });
+
+    expect(result.shape).toBe('multi_topic_index');
+    expect(result.reason).toBe('not_readable_dense_feed');
+  });
+
   it('soft-allows non-readerable pages with fewer links', () => {
     expect(classifyPageShape({
       snapshot: createSnapshot({
@@ -118,12 +141,12 @@ describe('classifyPageShape', () => {
     }).shape).toBe('list_like_coherent');
   });
 
-  it('lets selected text override all other signals', () => {
+  it('lets selected text override on otherwise coherent pages', () => {
     expect(classifyPageShape({
       snapshot: createSnapshot({
         visibleText: 'Short text',
         selectedText: 'Selected paragraph',
-        links: Array.from({ length: 50 }, (_, index) => ({
+        links: Array.from({ length: 8 }, (_, index) => ({
           href: `https://example.com/${index}`,
           text: `Link ${index}`,
         })),
@@ -136,5 +159,30 @@ describe('classifyPageShape', () => {
         errorKind: 'not_attempted',
       }),
     }).shape).toBe('article_like');
+  });
+
+  it('does not let selected text override a dense feed page', () => {
+    const result = classifyPageShape({
+      snapshot: createSnapshot({
+        title: 'New Links | Hacker News',
+        visibleText: 'Feed item title '.repeat(255),
+        selectedText:
+          'Ask HN: Is the ongoing AI research driving LLM models to be better? Microsoft issues emergency update for macOS and Linux ASP.NET threat Stop Hardcoding Your Timeouts.',
+        headings: [],
+        links: Array.from({ length: 60 }, (_, index) => ({
+          href: `https://example.com/${index}`,
+          text: `Story ${index}`,
+        })),
+      }),
+      readabilityProbe: createProbe({
+        isProbablyReaderable: false,
+        parseSucceeded: true,
+        articleLength: 3_793,
+        articleTextLength: 3_793,
+      }),
+    });
+
+    expect(result.shape).toBe('multi_topic_index');
+    expect(result.reason).toBe('not_readable_dense_feed');
   });
 });
