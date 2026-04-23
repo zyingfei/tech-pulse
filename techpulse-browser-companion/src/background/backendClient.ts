@@ -41,17 +41,27 @@ const parseEventsBatchResponse = (value: unknown): BrowserEventsBatchResponse =>
 
 export const createBackendClient = (configProvider: () => Promise<BrowserConfig>): BackendClient => {
   const postJson = async <T>(url: string, body: unknown): Promise<T> => {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        accept: 'application/json',
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify(body),
-    });
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          accept: 'application/json',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      });
+    } catch (cause) {
+      const detail = cause instanceof Error ? cause.message : String(cause);
+      throw new Error(
+        `Network error reaching backend at ${url}: ${detail}. Check that the gateway is running, reachable from this machine, and that host_permissions includes its origin (rebuild with WXT_PUBLIC_TECHPULSE_BACKEND_BASE / WXT_PUBLIC_TECHPULSE_BACKEND_HOSTS set).`,
+      );
+    }
     if (!response.ok) {
-      const bodyText = await response.text();
-      throw new Error(`Request failed ${response.status} ${bodyText}`);
+      const bodyText = await response.text().catch(() => '');
+      throw new Error(
+        `Backend ${url} returned HTTP ${response.status}${bodyText ? `: ${bodyText.slice(0, 500)}` : ''}`,
+      );
     }
     return (await response.json()) as T;
   };

@@ -1,4 +1,29 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { defineConfig } from 'wxt';
+
+// wxt.config.ts runs in Node at build time; `import.meta.env` is populated
+// only for client code. Load the local dotenv files manually so the
+// manifest picks up WXT_PUBLIC_TECHPULSE_BACKEND_HOSTS / _BASE at build time.
+const loadDotenv = (file: string): Record<string, string> => {
+  try {
+    const content = readFileSync(resolve(process.cwd(), file), 'utf8');
+    const parsed: Record<string, string> = {};
+    for (const line of content.split(/\r?\n/)) {
+      if (!line || line.startsWith('#')) continue;
+      const match = /^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/i.exec(line);
+      if (!match) continue;
+      parsed[match[1]] = match[2].replace(/^['"]|['"]$/g, '');
+    }
+    return parsed;
+  } catch {
+    return {};
+  }
+};
+
+const dotenv = { ...loadDotenv('.env'), ...loadDotenv('.env.local') };
+const readEnv = (name: string): string =>
+  process.env[name] ?? dotenv[name] ?? '';
 
 const normalizeHostPermission = (entry: string): string => {
   if (entry.endsWith('/*')) {
@@ -11,7 +36,7 @@ const normalizeHostPermission = (entry: string): string => {
 };
 
 const parseHostPermissions = () => {
-  const raw = (import.meta.env.WXT_PUBLIC_TECHPULSE_BACKEND_HOSTS as string | undefined) ?? '';
+  const raw = readEnv('WXT_PUBLIC_TECHPULSE_BACKEND_HOSTS');
   const parsed = raw
     .split(',')
     .map((entry) => entry.trim())
