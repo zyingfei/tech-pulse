@@ -80,3 +80,4 @@ techpulse-starter/bin/
 issues_full.json
 ready_full.json
 .claude/scheduled_tasks.lock
+.gradle-local/
