@@ -7,6 +7,7 @@ export interface CardItem {
   label?: string;
   summary?: string;
   reason?: string;
+  reasonCodes?: string[];
   actionUrl?: string;
 }
 
@@ -16,6 +17,7 @@ export const CardSection = ({
   onClick,
   onDismiss,
   disabled,
+  debugVisible = false,
   variant = 'details',
 }: {
   title: string;
@@ -23,40 +25,66 @@ export const CardSection = ({
   onClick: (item: CardItem) => void;
   onDismiss: (id: string) => void;
   disabled?: boolean;
+  debugVisible?: boolean;
   variant?: 'map' | 'details';
 }): ReactNode => (
   <section className={`cardSection cardSection-${variant}`}>
     <h3>{title}</h3>
     <div className="cardGrid">
-      {items.map((item) => (
-        <article key={item.id} className={`card card-${variant}`}>
-          <div className="cardHeader">
-            <strong>{item.title}</strong>
-            {item.label ? <span className="cardBadge">{item.label}</span> : null}
-          </div>
-          {item.description ? <p>{item.description}</p> : null}
-          {item.summary ? <p className="muted">{item.summary}</p> : null}
-          {item.reason ? <p className="muted">{item.reason}</p> : null}
-          <div className="row">
-            <button
-              className="button"
-              onClick={() => !disabled && item.actionUrl && onClick(item)}
-              disabled={disabled || !item.actionUrl}
-              type="button"
-            >
-              Open
-            </button>
-            <button
-              className="button buttonSecondary"
-              onClick={() => !disabled && onDismiss(item.id)}
-              disabled={disabled}
-              type="button"
-            >
-              Dismiss
-            </button>
-          </div>
-        </article>
-      ))}
+      {items.map((item) => {
+        const reasonCodes = Array.isArray(item.reasonCodes) ? item.reasonCodes : [];
+        const hasReasonCodes = reasonCodes.length > 0;
+        const tooltipId = `card-provenance-${item.id}`;
+        const tooltipText = hasReasonCodes ? reasonCodes.join(' • ') : '';
+
+        return (
+          <article key={item.id} className={`card card-${variant}`}>
+            <div className="cardHeader">
+              <strong>{item.title}</strong>
+              <div className="cardHeaderMeta">
+                {debugVisible && hasReasonCodes ? (
+                  <div className="cardInfo">
+                    <button
+                      aria-describedby={tooltipId}
+                      aria-label={`Show provenance for ${item.title}`}
+                      className="cardInfoButton"
+                      title={tooltipText}
+                      type="button"
+                    >
+                      <span aria-hidden="true">i</span>
+                    </button>
+                    <span className="cardTooltip" id={tooltipId} role="tooltip">
+                      {tooltipText}
+                    </span>
+                  </div>
+                ) : null}
+                {item.label ? <span className="cardBadge">{item.label}</span> : null}
+              </div>
+            </div>
+            {item.description ? <p>{item.description}</p> : null}
+            {item.summary ? <p className="muted">{item.summary}</p> : null}
+            {item.reason ? <p className="muted">{item.reason}</p> : null}
+            <div className="row">
+              <button
+                className="button"
+                onClick={() => !disabled && item.actionUrl && onClick(item)}
+                disabled={disabled || !item.actionUrl}
+                type="button"
+              >
+                Open
+              </button>
+              <button
+                className="button buttonSecondary"
+                onClick={() => !disabled && onDismiss(item.id)}
+                disabled={disabled}
+                type="button"
+              >
+                Dismiss
+              </button>
+            </div>
+          </article>
+        );
+      })}
     </div>
   </section>
 );

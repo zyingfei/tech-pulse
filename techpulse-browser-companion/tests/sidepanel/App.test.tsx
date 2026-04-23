@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from '../../entrypoints/sidepanel/App';
 
-const createAnnotationData = () => ({
+const createAnnotationData = (overrides: Record<string, unknown> = {}) => ({
   headStatus: 'complete' as const,
   pageEntities: [{ id: 'e1', label: 'React', score: 0.9, description: 'desc', source: 'backend' as const }],
   alternatives: [],
@@ -19,6 +19,7 @@ const createAnnotationData = () => ({
     modelVersion: '2026.04.22',
     scorerFallback: false,
   },
+  ...overrides,
 });
 
 const createSnapshotDiagnostics = () => ({
@@ -91,7 +92,15 @@ const createDiagnostics = () => ({
   },
 });
 
-const buildChromeMock = () => {
+const buildChromeMock = ({
+  annotationData = createAnnotationData(),
+  storageGet = vi.fn(async () => ({ techpulse_debug: false })),
+  storageSet = vi.fn(async () => undefined),
+}: {
+  annotationData?: ReturnType<typeof createAnnotationData>;
+  storageGet?: ReturnType<typeof vi.fn>;
+  storageSet?: ReturnType<typeof vi.fn>;
+} = {}) => {
   const sendMessage = vi.fn(async (message: { type: string }) => {
     if (message.type === 'GET_SESSION_CONTEXT') {
       return { status: 'ok', identity: { visitorId: 'visitor-1', sessionId: 'session-1' } };
@@ -100,7 +109,7 @@ const buildChromeMock = () => {
       return {
         status: 'ok',
         uiStatus: 'ready',
-        data: createAnnotationData(),
+        data: annotationData,
         tabId: 7,
         tabSessionId: 'tab-session-1',
         snapshot: createSnapshotDiagnostics(),
@@ -125,7 +134,8 @@ const buildChromeMock = () => {
     },
     storage: {
       local: {
-        get: async () => ({ techpulse_debug: false }),
+        get: storageGet,
+        set: storageSet,
       },
     },
     sidePanel: {
@@ -148,6 +158,10 @@ describe('sidepanel App', () => {
     globalThis.chrome = buildChromeMock() as unknown as typeof globalThis.chrome;
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('renders idle state without fixture cards and shows the analyze button', async () => {
     render(<App />);
     await waitFor(() => {
@@ -155,6 +169,36 @@ describe('sidepanel App', () => {
       expect(screen.getByText('Analyze this page')).toBeInTheDocument();
     });
     expect(screen.queryByText('React')).not.toBeInTheDocument();
+  });
+
+  it('seeds debug visibility from the build-time env when storage is unset', async () => {
+    vi.stubEnv('WXT_PUBLIC_TECHPULSE_BROWSER_DEBUG', 'TrUe');
+    const storageGet = vi.fn(async () => ({ techpulse_debug: null }));
+    const storageSet = vi.fn(async () => undefined);
+    globalThis.chrome = buildChromeMock({ storageGet, storageSet }) as unknown as typeof globalThis.chrome;
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(storageGet).toHaveBeenCalledWith({ techpulse_debug: null });
+      expect(storageSet).toHaveBeenCalledWith({ techpulse_debug: true });
+      expect(screen.getByText(/Debug identity:/)).not.toHaveClass('hidden');
+    });
+  });
+
+  it('does not overwrite an explicit debug-off choice when the build-time env is enabled', async () => {
+    vi.stubEnv('WXT_PUBLIC_TECHPULSE_BROWSER_DEBUG', '1');
+    const storageGet = vi.fn(async () => ({ techpulse_debug: false }));
+    const storageSet = vi.fn(async () => undefined);
+    globalThis.chrome = buildChromeMock({ storageGet, storageSet }) as unknown as typeof globalThis.chrome;
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(storageGet).toHaveBeenCalledWith({ techpulse_debug: null });
+      expect(screen.getByText(/Debug identity:/)).toHaveClass('hidden');
+    });
+    expect(storageSet).not.toHaveBeenCalled();
   });
 
   it('moves to blocked state when analyze returns blocked result', async () => {
@@ -407,5 +451,87 @@ describe('sidepanel App', () => {
       configurable: true,
       value: originalRevokeObjectURL,
     });
+  });
+
+  it('renders provenance tooltip controls when debug is on and reason codes are present', async () => {
+    const runtime = buildChromeMock({
+      annotationData: createAnnotationData({
+        pageEntities: [
+          {
+            id: 'e1',
+            label: 'React',
+            score: 0.9,
+            description: 'desc',
+            source: 'backend' as const,
+            reasonCodes: ['heading×1', 'body×3'],
+          },
+        ],
+      }),
+      storageGet: vi.fn(async () => ({ techpulse_debug: true })),
+    });
+    globalThis.chrome = runtime as unknown as typeof globalThis.chrome;
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Analyze this page/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Show provenance for React' })).toBeInTheDocument();
+      expect(screen.getAllByText('heading×1 • body×3').length).toBeGreaterThan(0);
+    });
+  });
+
+  it('omits provenance tooltip controls when debug is off', async () => {
+    const runtime = buildChromeMock({
+      annotationData: createAnnotationData({
+        pageEntities: [
+          {
+            id: 'e1',
+            label: 'React',
+            score: 0.9,
+            description: 'desc',
+            source: 'backend' as const,
+            reasonCodes: ['heading×1', 'body×3'],
+          },
+        ],
+      }),
+      storageGet: vi.fn(async () => ({ techpulse_debug: false })),
+    });
+    globalThis.chrome = runtime as unknown as typeof globalThis.chrome;
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Analyze this page/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('React').length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByRole('button', { name: 'Show provenance for React' })).not.toBeInTheDocument();
+    expect(screen.queryByText('heading×1 • body×3')).not.toBeInTheDocument();
+  });
+
+  it('omits provenance tooltip controls when reason codes are empty', async () => {
+    const runtime = buildChromeMock({
+      annotationData: createAnnotationData({
+        pageEntities: [
+          {
+            id: 'e1',
+            label: 'React',
+            score: 0.9,
+            description: 'desc',
+            source: 'backend' as const,
+            reasonCodes: [],
+          },
+        ],
+      }),
+      storageGet: vi.fn(async () => ({ techpulse_debug: true })),
+    });
+    globalThis.chrome = runtime as unknown as typeof globalThis.chrome;
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Analyze this page/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('React').length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByRole('button', { name: 'Show provenance for React' })).not.toBeInTheDocument();
   });
 });
