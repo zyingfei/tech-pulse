@@ -1,0 +1,116 @@
+{
+  "id": "hn-index",
+  "title": "Hacker News page 2 index should block before junk results render",
+  "category": "failure",
+  "page": {
+    "url": "https://news.ycombinator.com/?p=2",
+    "title": "Hacker News",
+    "domain": "news.ycombinator.com"
+  },
+  "snapshot": {
+    "url": "https://news.ycombinator.com/?p=2",
+    "canonicalUrl": "https://news.ycombinator.com/?p=2",
+    "domain": "news.ycombinator.com",
+    "title": "Hacker News",
+    "visibleText": "Hacker News new past comments ask show jobs submit 31. Bodega cats of New York 32. The Illuminated Man: an unconventional portrait of JG Ballard 33. A Windows 9x Subsystem for Linux 34. A new study compares growing corn for energy to solar production 35. The great Scouse pasty war 36. Rip language. Compiles to ES2022. Built-in reactivity 37. You don't need advice from editors on rejected manuscripts 38. OpenAI model for masking personally identifiable information in text 39. Surveillance Pricing: Exploiting Information Asymmetries 40. XOR'ing a register with itself is the idiom for zeroing it out. Why not sub? 41. Columnar Storage Is Normalization 42. How does GPS work? 43. Our eighth generation TPUs: two chips for the agentic era 44. Show HN: Broccoli, one shot coding agent on the cloud 45. Kernel code removals driven by LLM-created security reports 46. An MCP server for Fastmail 47. 3.4M Solar Panels 48. Anonymous credentials: an illustrated primer 49. How Much Caffeine in Coffee Cup? 50. Youth Suicides Declined After Creation of National Hotline 51. ChatGPT Images 2.0 52. Cljfx 53. Iran claims US exploited networking equipment backdoors during strikes.",
+    "headings": [
+      { "level": 1, "text": "Hacker News" }
+    ],
+    "links": [
+      { "href": "https://theguardian.com/story-1", "text": "The Illuminated Man" },
+      { "href": "https://hails.org/story-2", "text": "A Windows 9x Subsystem for Linux" },
+      { "href": "https://anthropocenemagazine.org/story-3", "text": "Growing corn for energy to solar production" },
+      { "href": "https://github.com/story-4", "text": "Rip language" },
+      { "href": "https://openai.com/story-5", "text": "OpenAI model for masking PII" },
+      { "href": "https://lpereject.org/story-6", "text": "Surveillance Pricing" },
+      { "href": "https://devblogs.microsoft.com/story-7", "text": "XOR'ing a register with itself" },
+      { "href": "https://buttondown.com/story-8", "text": "Columnar Storage Is Normalization" },
+      { "href": "https://perthirtysix.com/story-9", "text": "How does GPS work?" },
+      { "href": "https://blog.google/story-10", "text": "Our eighth generation TPUs" },
+      { "href": "https://github.com/story-11", "text": "Show HN: Broccoli" },
+      { "href": "https://lwn.net/story-12", "text": "Kernel code removals" },
+      { "href": "https://fastmail.com/story-13", "text": "An MCP server for Fastmail" },
+      { "href": "https://marksblog.com/story-14", "text": "3.4M Solar Panels" },
+      { "href": "https://cryptographyengineering.com/story-15", "text": "Anonymous credentials" },
+      { "href": "https://researchgate.net/story-16", "text": "How Much Caffeine in Coffee Cup?" },
+      { "href": "https://nytimes.com/story-17", "text": "Youth Suicides Declined" },
+      { "href": "https://openai.com/story-18", "text": "ChatGPT Images 2.0" },
+      { "href": "https://github.com/story-19", "text": "Cljfx" },
+      { "href": "https://tomshardware.com/story-20", "text": "Iran claims US exploited backdoors" },
+      { "href": "https://example.com/story-21", "text": "Story 21" },
+      { "href": "https://example.com/story-22", "text": "Story 22" },
+      { "href": "https://example.com/story-23", "text": "Story 23" },
+      { "href": "https://example.com/story-24", "text": "Story 24" },
+      { "href": "https://example.com/story-25", "text": "Story 25" },
+      { "href": "https://example.com/story-26", "text": "Story 26" },
+      { "href": "https://example.com/story-27", "text": "Story 27" },
+      { "href": "https://example.com/story-28", "text": "Story 28" },
+      { "href": "https://example.com/story-29", "text": "Story 29" },
+      { "href": "https://example.com/story-30", "text": "Story 30" },
+      { "href": "https://example.com/story-31", "text": "Story 31" },
+      { "href": "https://example.com/story-32", "text": "Story 32" },
+      { "href": "https://example.com/story-33", "text": "Story 33" },
+      { "href": "https://example.com/story-34", "text": "Story 34" }
+    ],
+    "selectedText": null,
+    "contentHash": "hn-index-hash",
+    "extractionMeta": {
+      "visibleTextLength": 1750,
+      "selectedTextLength": 0,
+      "headingsCollected": 1,
+      "linksCollected": 34,
+      "visibleTextTruncated": false,
+      "selectedTextTruncated": false,
+      "headingsTruncated": false,
+      "linksTruncated": false
+    }
+  },
+  "readabilityProbe": {
+    "isProbablyReaderable": false,
+    "articleLength": 180,
+    "articleTextLength": 210,
+    "parseSucceeded": false
+  },
+  "backendResponse": {
+    "headStatus": "complete",
+    "pageEntities": [
+      {
+        "id": "css",
+        "label": "CSS",
+        "score": 0.66,
+        "description": "Programming language used in 266568 GitHub repositories with 721112 total stars.",
+        "source": "backend"
+      }
+    ],
+    "alternatives": [],
+    "graphRelations": [
+      { "id": "rel-css-asp", "from": "CSS", "to": "ASP", "type": "semantically_related" }
+    ],
+    "bridgeSuggestions": [
+      { "id": "bridge-builtins", "title": "Builtins", "reason": "fresh", "confidence": 0.52 },
+      { "id": "bridge-web3", "title": "Web3", "reason": "fresh", "confidence": 0.47 }
+    ],
+    "memoryRecall": [],
+    "searchLinks": [
+      { "id": "search:css", "title": "Search CSS", "url": "https://www.google.com/search?q=CSS" }
+    ],
+    "recommendations": [],
+    "metadata": {
+      "requestId": "req-hn-index",
+      "generatedAt": "2026-04-23T03:00:00Z",
+      "surfaceScope": "browser_sidepanel",
+      "modelFamily": "browser_ranker",
+      "modelVersion": "2026.04.23",
+      "scorerFallback": false
+    }
+  },
+  "judge": {
+    "expectedOutcome": "suppress",
+    "rationale": "A feed page with dozens of unrelated links should not surface a confident CSS cluster.",
+    "focus": [
+      "blocks or suppresses list-index pages",
+      "avoids hallucinated entity focus on incidental tokens",
+      "does not render bridge junk for unrelated feed items"
+    ]
+  }
+}

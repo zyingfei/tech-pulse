@@ -4,6 +4,10 @@ import type {
   ExtractionDefaults,
   GroupingConfig,
 } from '../shared/contracts/config';
+import type {
+  AnalysisDiagnostics,
+  SnapshotDiagnosticsSummary,
+} from '../shared/contracts/debug';
 import type { BrowserEventEnvelope, BrowserEventType, BrowserHeadStatus } from '../shared/contracts/events';
 import {
   DWELL_EVENT_TYPES,
@@ -22,6 +26,7 @@ import {
   DEFAULT_READABILITY_PROBE_RESULT,
   type ReadabilityProbeResult,
 } from '../content/readabilityProbe';
+import { evaluateCaptureDiagnostics } from '../content/captureDiagnostics';
 import { evaluatePagePolicy } from '../content/pageAccessPolicy';
 import {
   classifyPageShape,
@@ -41,33 +46,59 @@ interface AnalyzeFlowResultSuccess {
     features: Pick<BrowserConfig['features'], 'groupedTab'>;
     grouping: GroupingConfig;
   };
-  snapshot: {
-    url: string;
-    canonicalUrl: string;
-    domain: string;
-    title: string;
-    extractionMeta: ExtractPageSnapshotResult['extractionMeta'];
-    contentHash: string;
-    readabilityProbe: ReadabilityProbeResult;
-    pageShape: PageShape | null;
-  };
+  snapshot: SnapshotDiagnosticsSummary;
+  diagnostics: AnalysisDiagnostics;
 }
 
 interface AnalyzeFlowResultError {
   status: 'error';
   reason: string;
+  diagnostics?: AnalysisDiagnostics;
 }
 
 interface AnalyzeFlowResultBlocked {
   status: 'blocked';
   reason: string;
   blockedReason: BlockedReason;
+  snapshot?: SnapshotDiagnosticsSummary;
+  diagnostics?: AnalysisDiagnostics;
 }
 
 export type AnalyzeFlowResult = AnalyzeFlowResultSuccess | AnalyzeFlowResultError | AnalyzeFlowResultBlocked;
 
 const PAGE_ACCESS_MISSING_REASON =
   'pageAccessMissing: Chrome did not expose the active tab URL. Grant site access and retry.';
+
+const toSnapshotDiagnostics = (config: {
+  raw: ExtractPageSnapshotResult;
+  readabilityProbe: ReadabilityProbeResult;
+  pageShape: ReturnType<typeof classifyPageShape> | null;
+  capture: ReturnType<typeof evaluateCaptureDiagnostics> | null;
+}): SnapshotDiagnosticsSummary => ({
+  url: config.raw.url,
+  canonicalUrl: config.raw.canonicalUrl,
+  domain: config.raw.domain,
+  title: config.raw.title,
+  contentHash: config.raw.contentHash,
+  extractionMeta: config.raw.extractionMeta,
+  headingPreview: config.raw.headings.slice(0, 6).map((heading) => ({
+    level: heading.level,
+    text: heading.text,
+  })),
+  linkPreview: config.raw.links.slice(0, 8).map((link) => ({
+    href: link.href,
+    text: link.text,
+  })),
+  readabilityProbe: config.readabilityProbe,
+  pageShape: config.pageShape
+    ? {
+        shape: config.pageShape.shape,
+        reason: config.pageShape.reason,
+        signals: config.pageShape.signals as unknown as Record<string, unknown>,
+      }
+    : null,
+  capture: config.capture,
+});
 
 const mapHeadStatus = (status: BrowserHeadStatus | 'error'): 'ready' | 'partial' | 'empty' => {
   if (status === 'empty') {
@@ -167,6 +198,7 @@ const createWeakResultSuppressedEvent = (config: {
   topEntityScore: number;
   resultDiversity: number;
   shape: PageShape | null;
+  reason?: string;
 }): BrowserEventEnvelope => ({
   eventId: randomEventId(),
   type: 'weak_result_suppressed',
@@ -181,6 +213,7 @@ const createWeakResultSuppressedEvent = (config: {
     topEntityScore: config.topEntityScore,
     resultDiversity: config.resultDiversity,
     shape: config.shape,
+    ...(config.reason ? { reason: config.reason } : {}),
   },
 });
 
@@ -254,6 +287,17 @@ export const createTabAnalysisCoordinator = (params: {
             status: 'blocked',
             reason: PAGE_ACCESS_MISSING_REASON,
             blockedReason: 'policy',
+            diagnostics: {
+              access: {
+                urlVisible: false,
+                policyAllowed: false,
+                reason: 'pageAccessMissing',
+                details: 'Chrome did not expose the active tab URL.',
+              },
+              capture: null,
+              pageShape: null,
+              sanityFilter: null,
+            },
           };
         }
         const config = await params.configClient.getConfig();
@@ -264,6 +308,17 @@ export const createTabAnalysisCoordinator = (params: {
             status: 'blocked',
             reason: `${accessDecision.reason ?? 'blocked'}: ${accessDecision.details ?? 'policy blocked page'}`,
             blockedReason: 'policy',
+            diagnostics: {
+              access: {
+                urlVisible: true,
+                policyAllowed: false,
+                reason: accessDecision.reason ?? null,
+                details: accessDecision.details ?? null,
+              },
+              capture: null,
+              pageShape: null,
+              sanityFilter: null,
+            },
           };
         }
 
@@ -276,18 +331,50 @@ export const createTabAnalysisCoordinator = (params: {
         const readabilityProbe = contentResult?.readabilityProbe ?? DEFAULT_READABILITY_PROBE_RESULT;
 
         if (!raw) {
-          return { status: 'error', reason: 'No snapshot returned from page.' };
+          return {
+            status: 'error',
+            reason: 'No snapshot returned from page.',
+            diagnostics: {
+              access: {
+                urlVisible: true,
+                policyAllowed: true,
+                reason: null,
+                details: null,
+              },
+              capture: null,
+              pageShape: null,
+              sanityFilter: null,
+            },
+          };
         }
         if (raw.hasPasswordInputs) {
           return {
             status: 'blocked',
             reason: 'passwordFieldPresent: possible credentials page',
             blockedReason: 'sensitive_page',
+            snapshot: toSnapshotDiagnostics({
+              raw,
+              readabilityProbe,
+              pageShape: null,
+              capture: evaluateCaptureDiagnostics(raw, readabilityProbe),
+            }),
+            diagnostics: {
+              access: {
+                urlVisible: true,
+                policyAllowed: true,
+                reason: null,
+                details: null,
+              },
+              capture: evaluateCaptureDiagnostics(raw, readabilityProbe),
+              pageShape: null,
+              sanityFilter: null,
+            },
           };
         }
 
         const tabSessionId = await params.sessionManager.startTabSession(tabId, raw.url);
         const identity = await params.sessionManager.getSessionIdentity();
+        const captureDiagnostics = evaluateCaptureDiagnostics(raw, readabilityProbe);
         const pageShape = config.features.pageShapeGuard
           ? classifyPageShape(
               {
@@ -297,6 +384,12 @@ export const createTabAnalysisCoordinator = (params: {
               config.pageShape,
             )
           : null;
+        const snapshotDiagnostics = toSnapshotDiagnostics({
+          raw,
+          readabilityProbe,
+          pageShape,
+          capture: captureDiagnostics,
+        });
 
         if (pageShape) {
           const blockedByShape = pageShape.shape === 'multi_topic_index';
@@ -335,6 +428,22 @@ export const createTabAnalysisCoordinator = (params: {
               status: 'blocked',
               reason: 'This page looks like a link index rather than a single technical article.',
               blockedReason: 'page_shape_index',
+              snapshot: snapshotDiagnostics,
+              diagnostics: {
+                access: {
+                  urlVisible: true,
+                  policyAllowed: true,
+                  reason: null,
+                  details: null,
+                },
+                capture: captureDiagnostics,
+                pageShape: {
+                  shape: pageShape.shape,
+                  reason: pageShape.reason,
+                  signals: pageShape.signals as unknown as Record<string, unknown>,
+                },
+                sanityFilter: null,
+              },
             };
           }
         }
@@ -347,6 +456,7 @@ export const createTabAnalysisCoordinator = (params: {
         const sanityDecision = applySanityFilter(annotation, config.sanityFilter, {
           enabled: config.features.sanityFilter,
           shape: pageShape?.shape ?? null,
+          capture: captureDiagnostics,
         });
 
         if (sanityDecision.suppressed) {
@@ -361,6 +471,7 @@ export const createTabAnalysisCoordinator = (params: {
               topEntityScore: sanityDecision.topEntityScore,
               resultDiversity: sanityDecision.resultDiversity,
               shape: pageShape?.shape ?? null,
+              reason: sanityDecision.reason,
             }),
           );
           await trackEvent(
@@ -380,6 +491,24 @@ export const createTabAnalysisCoordinator = (params: {
             status: 'blocked',
             reason: 'Results for this page are too weak to present confidently.',
             blockedReason: 'weak_results',
+            snapshot: snapshotDiagnostics,
+            diagnostics: {
+              access: {
+                urlVisible: true,
+                policyAllowed: true,
+                reason: null,
+                details: null,
+              },
+              capture: captureDiagnostics,
+              pageShape: pageShape
+                ? {
+                    shape: pageShape.shape,
+                    reason: pageShape.reason,
+                    signals: pageShape.signals as unknown as Record<string, unknown>,
+                  }
+                : null,
+              sanityFilter: sanityDecision,
+            },
           };
         }
 
@@ -408,19 +537,30 @@ export const createTabAnalysisCoordinator = (params: {
             },
             grouping: config.grouping,
           },
-          snapshot: {
-            url: raw.url,
-            canonicalUrl: raw.canonicalUrl,
-            domain: raw.domain,
-            title: raw.title,
-            extractionMeta: raw.extractionMeta,
-            contentHash: raw.contentHash,
-            readabilityProbe,
-            pageShape: pageShape?.shape ?? null,
+          snapshot: snapshotDiagnostics,
+          diagnostics: {
+            access: {
+              urlVisible: true,
+              policyAllowed: true,
+              reason: null,
+              details: null,
+            },
+            capture: captureDiagnostics,
+            pageShape: pageShape
+              ? {
+                  shape: pageShape.shape,
+                  reason: pageShape.reason,
+                  signals: pageShape.signals as unknown as Record<string, unknown>,
+                }
+              : null,
+            sanityFilter: sanityDecision,
           },
         };
       } catch (error) {
-        return { status: 'error', reason: error instanceof Error ? error.message : 'Unknown error' };
+        return {
+          status: 'error',
+          reason: error instanceof Error ? error.message : 'Unknown error',
+        };
       }
     },
 

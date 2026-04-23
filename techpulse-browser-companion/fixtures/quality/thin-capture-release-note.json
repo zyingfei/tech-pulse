@@ -1,0 +1,73 @@
+{
+  "id": "thin-capture-release-note",
+  "title": "Thin capture should suppress weak single-entity outputs",
+  "category": "failure",
+  "page": {
+    "url": "https://example.dev/releases/2026-04",
+    "title": "Release notes",
+    "domain": "example.dev"
+  },
+  "snapshot": {
+    "url": "https://example.dev/releases/2026-04",
+    "canonicalUrl": "https://example.dev/releases/2026-04",
+    "domain": "example.dev",
+    "title": "Release notes",
+    "visibleText": "Release notes. Faster sync. Better search. Bug fixes. Beta model updates. Updated permissions. Preview APIs. More information coming soon.",
+    "headings": [
+      { "level": 1, "text": "Release notes" },
+      { "level": 2, "text": "Highlights" }
+    ],
+    "links": [
+      { "href": "https://example.dev/changelog", "text": "Full changelog" },
+      { "href": "https://example.dev/apis", "text": "Preview APIs" },
+      { "href": "https://example.dev/search", "text": "Search improvements" }
+    ],
+    "selectedText": null,
+    "contentHash": "thin-capture-release-note-hash",
+    "extractionMeta": {
+      "visibleTextLength": 137,
+      "selectedTextLength": 0,
+      "headingsCollected": 2,
+      "linksCollected": 3,
+      "visibleTextTruncated": false,
+      "selectedTextTruncated": false,
+      "headingsTruncated": false,
+      "linksTruncated": false
+    }
+  },
+  "readabilityProbe": {
+    "isProbablyReaderable": false,
+    "articleLength": 90,
+    "articleTextLength": 110,
+    "parseSucceeded": false
+  },
+  "backendResponse": {
+    "headStatus": "complete",
+    "pageEntities": [
+      { "id": "version", "label": "Version", "score": 0.51, "description": "concept in software release management", "source": "backend" }
+    ],
+    "alternatives": [],
+    "graphRelations": [],
+    "bridgeSuggestions": [],
+    "memoryRecall": [],
+    "searchLinks": [],
+    "recommendations": [],
+    "metadata": {
+      "requestId": "req-thin-capture",
+      "generatedAt": "2026-04-23T03:00:00Z",
+      "surfaceScope": "browser_sidepanel",
+      "modelFamily": "browser_ranker",
+      "modelVersion": "2026.04.23",
+      "scorerFallback": false
+    }
+  },
+  "judge": {
+    "expectedOutcome": "suppress",
+    "rationale": "When capture is visibly thin, a single medium-confidence concept should not render as if the page were understood.",
+    "focus": [
+      "flags undercaptured pages",
+      "suppresses uncorroborated single-entity outputs",
+      "preserves restraint instead of overclaiming"
+    ]
+  }
+}

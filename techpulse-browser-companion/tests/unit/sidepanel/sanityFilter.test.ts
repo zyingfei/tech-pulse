@@ -30,10 +30,11 @@ describe('applySanityFilter', () => {
         pageEntities: [{ id: 'e1', label: 'React', score: 0.2, description: 'desc', source: 'backend' }],
       }),
       DEFAULT_SANITY_FILTER_CONFIG,
-      { enabled: true, shape: 'article_like' },
+      { enabled: true, shape: 'article_like', capture: null },
     );
 
     expect(result.suppressed).toBe(true);
+    expect(result.reason).toBe('weak_top_entity_uncorroborated');
     expect(result.topEntityScore).toBe(0.2);
     expect(result.resultDiversity).toBe(1);
   });
@@ -46,10 +47,12 @@ describe('applySanityFilter', () => {
     const articleLike = applySanityFilter(response, DEFAULT_SANITY_FILTER_CONFIG, {
       enabled: true,
       shape: 'article_like',
+      capture: null,
     });
     const listLike = applySanityFilter(response, DEFAULT_SANITY_FILTER_CONFIG, {
       enabled: true,
       shape: 'list_like_coherent',
+      capture: null,
     });
 
     expect(articleLike.suppressed).toBe(false);
@@ -63,9 +66,43 @@ describe('applySanityFilter', () => {
         pageEntities: [{ id: 'e1', label: 'React', score: 0.2, description: 'desc', source: 'backend' }],
       }),
       DEFAULT_SANITY_FILTER_CONFIG,
-      { enabled: false, shape: 'article_like' },
+      { enabled: false, shape: 'article_like', capture: null },
     );
 
     expect(result.suppressed).toBe(false);
+  });
+
+  it('suppresses broad hub captures when the top entity is weakly supported', () => {
+    const result = applySanityFilter(
+      createResponse({
+        pageEntities: [{ id: 'e1', label: 'Enterprise', score: 0.46, description: 'desc', source: 'backend' }],
+      }),
+      DEFAULT_SANITY_FILTER_CONFIG,
+      {
+        enabled: true,
+        shape: 'list_like_coherent',
+        capture: {
+          kind: 'broad_hub',
+          reason: 'many_links_low_body_density',
+          confidence: 0.84,
+          signals: {
+            titleWordCount: 2,
+            visibleTextLength: 1200,
+            selectedTextLength: 0,
+            headingCount: 6,
+            linkCount: 40,
+            textPerLinkRatio: 30,
+            articleLength: 180,
+            articleTextLength: 180,
+            isProbablyReaderable: false,
+            parseSucceeded: false,
+          },
+        },
+      },
+    );
+
+    expect(result.suppressed).toBe(true);
+    expect(result.reason).toBe('broad_hub_uncorroborated');
+    expect(result.captureKind).toBe('broad_hub');
   });
 });

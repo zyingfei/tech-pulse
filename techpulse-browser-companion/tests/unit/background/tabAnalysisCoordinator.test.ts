@@ -46,10 +46,17 @@ describe('tabAnalysisCoordinator', () => {
       },
     });
 
-    await expect(coordinator.analyze(7)).resolves.toEqual({
+    await expect(coordinator.analyze(7)).resolves.toMatchObject({
       status: 'blocked',
       blockedReason: 'policy',
       reason: 'pageAccessMissing: Chrome did not expose the active tab URL. Grant site access and retry.',
+      diagnostics: {
+        access: {
+          urlVisible: false,
+          policyAllowed: false,
+          reason: 'pageAccessMissing',
+        },
+      },
     });
   });
 });

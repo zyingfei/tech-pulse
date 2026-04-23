@@ -18,6 +18,8 @@
     "e2e": "node ./scripts/run-e2e.mjs",
     "e2e:alpha": "TECHPULSE_E2E_MODE=alpha node ./scripts/run-e2e.mjs",
     "validate:fixtures": "npm run test -- tests/unit/contracts/fixtureSchema.test.ts",
+    "capture:quality-fixtures": "vite-node ./scripts/capture-quality-fixtures.ts",
+    "eval:quality": "vite-node ./scripts/eval-quality.ts",
     "postinstall": "wxt prepare"
   },
   "dependencies": {

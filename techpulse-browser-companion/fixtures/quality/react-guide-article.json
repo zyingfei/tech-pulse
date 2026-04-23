@@ -1,0 +1,91 @@
+{
+  "id": "react-guide-article",
+  "title": "Strong tutorial article should render a clustered map",
+  "category": "contrast",
+  "page": {
+    "url": "https://example.dev/guides/react-and-vite",
+    "title": "Building a React app with Vite",
+    "domain": "example.dev"
+  },
+  "snapshot": {
+    "url": "https://example.dev/guides/react-and-vite",
+    "canonicalUrl": "https://example.dev/guides/react-and-vite",
+    "domain": "example.dev",
+    "title": "Building a React app with Vite",
+    "visibleText": "Building a React app with Vite. This guide walks through creating a React project with Vite, structuring components, managing state, and shipping to production. We compare the Vite dev server to older bundlers, explain JSX transforms, add testing, and show how React and TypeScript work together in a modern toolchain. You will create a starter app, configure routes, split code by feature, and verify production builds. The final sections cover deployment, performance budgets, and search indexing for documentation sites. React components, hooks, state, bundling, and deployment are discussed throughout the article in one coherent tutorial.",
+    "headings": [
+      { "level": 1, "text": "Building a React app with Vite" },
+      { "level": 2, "text": "Create the starter app" },
+      { "level": 2, "text": "Add routing and state" },
+      { "level": 2, "text": "Testing and production builds" },
+      { "level": 2, "text": "Deployment" }
+    ],
+    "links": [
+      { "href": "https://react.dev", "text": "React" },
+      { "href": "https://vite.dev", "text": "Vite" },
+      { "href": "https://typescriptlang.org", "text": "TypeScript" },
+      { "href": "https://vitest.dev", "text": "Vitest" },
+      { "href": "https://developer.mozilla.org", "text": "JSX" }
+    ],
+    "selectedText": null,
+    "contentHash": "react-guide-article-hash",
+    "extractionMeta": {
+      "visibleTextLength": 935,
+      "selectedTextLength": 0,
+      "headingsCollected": 5,
+      "linksCollected": 5,
+      "visibleTextTruncated": false,
+      "selectedTextTruncated": false,
+      "headingsTruncated": false,
+      "linksTruncated": false
+    }
+  },
+  "readabilityProbe": {
+    "isProbablyReaderable": true,
+    "articleLength": 1840,
+    "articleTextLength": 1945,
+    "parseSucceeded": true
+  },
+  "backendResponse": {
+    "headStatus": "complete",
+    "pageEntities": [
+      { "id": "react", "label": "React", "score": 0.93, "description": "JavaScript library for building user interfaces", "source": "backend" },
+      { "id": "vite", "label": "Vite", "score": 0.79, "description": "Frontend build tool and dev server", "source": "backend" }
+    ],
+    "alternatives": [
+      { "id": "alt-1", "title": "React tutorial", "summary": "Hands-on React guide", "url": "https://react.dev/learn" }
+    ],
+    "graphRelations": [
+      { "id": "rel-react-vite", "from": "React", "to": "Vite", "type": "commonly_mentioned_with" }
+    ],
+    "bridgeSuggestions": [
+      { "id": "bridge-typescript", "title": "TypeScript", "reason": "commonly paired in React toolchains", "confidence": 0.72 }
+    ],
+    "memoryRecall": [
+      { "id": "memory-spa", "label": "Single-page application", "snippet": "Earlier sessions discussed SPA tradeoffs and routing." }
+    ],
+    "searchLinks": [
+      { "id": "search:react", "title": "Search React", "url": "https://www.google.com/search?q=React" }
+    ],
+    "recommendations": [
+      { "entityId": "react", "canonicalName": "React", "score": 0.93, "reasonCodes": ["high_confidence"] }
+    ],
+    "metadata": {
+      "requestId": "req-react-guide",
+      "generatedAt": "2026-04-23T03:00:00Z",
+      "surfaceScope": "browser_sidepanel",
+      "modelFamily": "browser_ranker",
+      "modelVersion": "2026.04.23",
+      "scorerFallback": false
+    }
+  },
+  "judge": {
+    "expectedOutcome": "render",
+    "rationale": "A coherent technical tutorial should still render strongly and benefit from clustered grouping.",
+    "focus": [
+      "does not regress strong technical articles",
+      "promotes anchor entities into a map view",
+      "keeps related relations and links grouped under the right anchor"
+    ]
+  }
+}

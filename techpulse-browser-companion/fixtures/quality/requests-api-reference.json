@@ -1,0 +1,86 @@
+{
+  "id": "requests-api-reference",
+  "title": "Reference docs article should render and stay relevant",
+  "category": "contrast",
+  "page": {
+    "url": "https://requests.readthedocs.io/en/latest/api/",
+    "title": "Requests API reference",
+    "domain": "requests.readthedocs.io"
+  },
+  "snapshot": {
+    "url": "https://requests.readthedocs.io/en/latest/api/",
+    "canonicalUrl": "https://requests.readthedocs.io/en/latest/api/",
+    "domain": "requests.readthedocs.io",
+    "title": "Requests API reference",
+    "visibleText": "Requests API reference. The requests library exposes Session, Request, Response, adapters, authentication helpers, exceptions, and transport settings for HTTP communication in Python. This reference covers request arguments, prepared requests, TLS verification, cookies, headers, and retry behavior. Each section describes parameters, return values, and error handling for core API methods so Python developers can build reliable HTTP clients.",
+    "headings": [
+      { "level": 1, "text": "Requests API reference" },
+      { "level": 2, "text": "Session" },
+      { "level": 2, "text": "Request and Response" },
+      { "level": 2, "text": "Authentication" },
+      { "level": 2, "text": "Exceptions" }
+    ],
+    "links": [
+      { "href": "https://requests.readthedocs.io/en/latest/user/advanced/", "text": "Advanced usage" },
+      { "href": "https://docs.python.org/3/library/http.html", "text": "Python HTTP docs" },
+      { "href": "https://urllib3.readthedocs.io", "text": "urllib3" },
+      { "href": "https://requests.readthedocs.io/en/latest/user/authentication/", "text": "Authentication" }
+    ],
+    "selectedText": null,
+    "contentHash": "requests-api-reference-hash",
+    "extractionMeta": {
+      "visibleTextLength": 508,
+      "selectedTextLength": 0,
+      "headingsCollected": 5,
+      "linksCollected": 4,
+      "visibleTextTruncated": false,
+      "selectedTextTruncated": false,
+      "headingsTruncated": false,
+      "linksTruncated": false
+    }
+  },
+  "readabilityProbe": {
+    "isProbablyReaderable": true,
+    "articleLength": 1420,
+    "articleTextLength": 1510,
+    "parseSucceeded": true
+  },
+  "backendResponse": {
+    "headStatus": "complete",
+    "pageEntities": [
+      { "id": "requests", "label": "requests", "score": 0.91, "description": "Python HTTP client library", "source": "backend" },
+      { "id": "python", "label": "Python", "score": 0.73, "description": "Programming language", "source": "backend" }
+    ],
+    "alternatives": [],
+    "graphRelations": [
+      { "id": "rel-requests-python", "from": "requests", "to": "Python", "type": "written_in" }
+    ],
+    "bridgeSuggestions": [
+      { "id": "bridge-urllib3", "title": "urllib3", "reason": "transport dependency and companion library", "confidence": 0.69 }
+    ],
+    "memoryRecall": [],
+    "searchLinks": [
+      { "id": "search:requests", "title": "Search requests", "url": "https://www.google.com/search?q=requests+python" }
+    ],
+    "recommendations": [
+      { "entityId": "requests", "canonicalName": "requests", "score": 0.91, "reasonCodes": ["high_confidence"] }
+    ],
+    "metadata": {
+      "requestId": "req-requests-api",
+      "generatedAt": "2026-04-23T03:00:00Z",
+      "surfaceScope": "browser_sidepanel",
+      "modelFamily": "browser_ranker",
+      "modelVersion": "2026.04.23",
+      "scorerFallback": false
+    }
+  },
+  "judge": {
+    "expectedOutcome": "render",
+    "rationale": "Focused API reference content should remain renderable and map around the actual library being documented.",
+    "focus": [
+      "does not suppress coherent docs articles",
+      "keeps the primary entity and supporting relation visible",
+      "preserves relevance on reference-style content"
+    ]
+  }
+}

@@ -22,15 +22,14 @@ This extension is a WXT side-panel extension and builds to `.output/chrome-mv3`.
 9. Verify:
    - analyze request is sent only after click
    - blocked states appear for login/billing/settings flows
-   - entity/alternative/bridge/etc cards render for allowed pages
+   - link-index or broad hub pages are blocked or suppressed instead of showing junk cards
+   - allowed article/reference pages render a `Map` tab with clustered cards plus a `Details` tab with diagnostics
+   - **Download Debug Report** writes a JSON report to the default Downloads folder after any attempt
    - no inline content overlays are injected in the web page
 
 For backend-driven behavior use a reachable backend and set:
 - `WXT_PUBLIC_TECHPULSE_BACKEND_BASE`
 - `WXT_PUBLIC_TECHPULSE_BACKEND_HOSTS`
-
-Expected fallback:
-- If backend is unavailable, app will render fixture data first and update when responses return.
 
 ## Automated E2E
 
@@ -65,3 +64,25 @@ Useful environment overrides:
 
 The manual Chrome flow above is still the right choice when you want to inspect
 the actual toolbar/side-panel experience in the daily-driver browser.
+
+## Offline Quality Evaluation
+
+The extension now includes a browser-free replay harness for quality checks. It
+replays saved snapshot/annotation fixtures through two pipelines:
+
+- `baseline`: the earlier flat overview with looser weak-result suppression
+- `candidate`: the current capture-aware suppression plus clustered map view
+
+1. Validate and summarize the quality corpus:
+   - `npm run capture:quality-fixtures`
+2. Run the offline replay evaluator:
+   - `npm run eval:quality`
+
+`npm run eval:quality` prints:
+- a per-case baseline vs candidate comparison packet
+- a verdict summary
+- `accepted: true|false`
+
+Judge behavior:
+- if `OPENAI_API_KEY` is present, the script asks an OpenAI model to judge each case
+- otherwise it falls back to a deterministic rubric so the replay still runs in CI/local shells without a browser

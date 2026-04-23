@@ -62,6 +62,7 @@ export interface WeakResultSuppressedPayload {
   topEntityScore: number;
   resultDiversity: number;
   shape: string | null;
+  reason?: string;
 }
 
 export type BrowserEventPayloads = {
