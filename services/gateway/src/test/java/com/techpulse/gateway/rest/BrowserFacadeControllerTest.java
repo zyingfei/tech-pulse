@@ -76,12 +76,14 @@ class BrowserFacadeControllerTest {
     private final List<RecordUserEventRequest> recordedEvents = new ArrayList<>();
     private DiscoverTechnologiesResponse recommendationResponse;
     private boolean recommendationServiceFails;
+    private Status recommendationServiceFailureStatus;
 
     @BeforeEach
     void setUp() throws Exception {
         recordedEvents.clear();
         recommendationResponse = DiscoverTechnologiesResponse.getDefaultInstance();
         recommendationServiceFails = false;
+        recommendationServiceFailureStatus = Status.UNAVAILABLE;
 
         Map<String, Entity> entities =
                 Map.of(
@@ -219,7 +221,7 @@ class BrowserFacadeControllerTest {
                                             StreamObserver<DiscoverTechnologiesResponse> responseObserver) {
                                         if (recommendationServiceFails) {
                                             responseObserver.onError(
-                                                    Status.UNAVAILABLE
+                                                    recommendationServiceFailureStatus
                                                             .withDescription("recommendation degraded")
                                                             .asRuntimeException());
                                             return;
@@ -673,6 +675,56 @@ class BrowserFacadeControllerTest {
     }
 
     @Test
+    void annotatePageFailsOpenOnRecommendationDeadlineExceeded() {
+        // §7.1 fail-open breadth: DEADLINE_EXCEEDED is treated the same as UNAVAILABLE —
+        // the gateway must not leak a specific gRPC status to the user and must hold the
+        // structured degraded contract (empty recommendations, scorerFallback=true,
+        // headStatus=partial, HTTP 200, requestId still present).
+        recommendationServiceFails = true;
+        recommendationServiceFailureStatus = Status.DEADLINE_EXCEEDED;
+
+        ResponseEntity<Map> response =
+                restTemplate.postForEntity(
+                        uri("/api/browser/annotate-page"),
+                        failOpenBreadthSampleBody("deadline-exceeded"),
+                        Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().get("headStatus")).isEqualTo("partial");
+        assertThat((List<?>) response.getBody().get("recommendations")).isEmpty();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> metadata = (Map<String, Object>) response.getBody().get("metadata");
+        assertThat(metadata.get("scorerFallback")).isEqualTo(true);
+        assertThat(metadata.get("modelVersion")).isNull();
+        assertThat(metadata.get("requestId")).isNotNull();
+    }
+
+    @Test
+    void annotatePageFailsOpenOnRecommendationInternalError() {
+        // §7.1 fail-open breadth: INTERNAL errors from the recommendation service
+        // must also degrade gracefully (independent test case per adversarial-review
+        // discipline — a shared degraded test would mask code paths that special-case
+        // a single status code).
+        recommendationServiceFails = true;
+        recommendationServiceFailureStatus = Status.INTERNAL;
+
+        ResponseEntity<Map> response =
+                restTemplate.postForEntity(
+                        uri("/api/browser/annotate-page"),
+                        failOpenBreadthSampleBody("internal"),
+                        Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().get("headStatus")).isEqualTo("partial");
+        assertThat((List<?>) response.getBody().get("recommendations")).isEmpty();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> metadata = (Map<String, Object>) response.getBody().get("metadata");
+        assertThat(metadata.get("scorerFallback")).isEqualTo(true);
+        assertThat(metadata.get("modelVersion")).isNull();
+        assertThat(metadata.get("requestId")).isNotNull();
+    }
+
+    @Test
     void annotatePageReturnsEmptyRecommendationsAndPartialHeadStatusWhenRecommendationServiceDegrades() {
         recommendationServiceFails = true;
 
@@ -805,6 +857,35 @@ class BrowserFacadeControllerTest {
 
     private URI uri(String path) {
         return URI.create("http://localhost:" + port + path);
+    }
+
+    /** Minimal but complete annotate-page body used across §7.1 fail-open breadth tests. */
+    private static Map<String, Object> failOpenBreadthSampleBody(String tag) {
+        return Map.of(
+                "visitorId", "visitor-" + tag,
+                "sessionId", "session-" + tag,
+                "tabSessionId", "tab-session-" + tag,
+                "snapshot",
+                        Map.of(
+                                "url", "https://example.com/" + tag,
+                                "canonicalUrl", "https://example.com/" + tag,
+                                "domain", "example.com",
+                                "title", "Fail-open breadth probe",
+                                "visibleText", "We use Postgres and Kafka with React in production.",
+                                "headings", List.of(),
+                                "links", List.of(),
+                                "selectedText", "",
+                                "contentHash", "hash-" + tag,
+                                "extractionMeta",
+                                        Map.of(
+                                                "visibleTextLength", 53,
+                                                "selectedTextLength", 0,
+                                                "headingsCollected", 0,
+                                                "linksCollected", 0,
+                                                "visibleTextTruncated", false,
+                                                "selectedTextTruncated", false,
+                                                "headingsTruncated", false,
+                                                "linksTruncated", false)));
     }
 
     private Entity entity(
