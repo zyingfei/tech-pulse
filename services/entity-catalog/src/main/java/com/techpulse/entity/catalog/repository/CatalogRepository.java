@@ -1,6 +1,7 @@
 package com.techpulse.entity.catalog.repository;
 
 import com.techpulse.proto.catalog.Entity;
+import com.techpulse.proto.catalog.EntityEmbedding;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -13,6 +14,8 @@ public interface CatalogRepository {
     Optional<Entity> getEntity(String id);
 
     List<Entity> batchGetEntities(List<String> ids);
+
+    List<EntityEmbedding> batchGetEmbeddings(List<String> ids);
 
     /**
      * Compute cosine similarity between a seed entity's stored embedding and each candidate's

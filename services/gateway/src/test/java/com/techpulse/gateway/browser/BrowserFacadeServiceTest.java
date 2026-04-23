@@ -8,11 +8,13 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.CorroborationProperties;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.TopicFitProperties;
 import com.meilisearch.sdk.Client;
 import com.meilisearch.sdk.Index;
 import com.meilisearch.sdk.SearchRequest;
 import com.meilisearch.sdk.model.Searchable;
 import com.techpulse.gateway.browser.extraction.AliasDictionaryService;
+import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy;
 import com.techpulse.gateway.browser.extraction.MeiliAcExtractionStrategy;
 import com.techpulse.gateway.browser.extraction.TokenFrequencyExtractionStrategy;
 import com.techpulse.gateway.config.RequestContextFactory;
@@ -20,9 +22,14 @@ import com.techpulse.gateway.grpc.InternalGrpcClients;
 import com.techpulse.gateway.rest.dto.BrowserAnnotateRequest;
 import com.techpulse.gateway.rest.dto.BrowserAnnotationResponse;
 import com.techpulse.proto.catalog.BatchEntityResponse;
+import com.techpulse.proto.catalog.BatchGetEmbeddingsRequest;
+import com.techpulse.proto.catalog.BatchGetEmbeddingsResponse;
 import com.techpulse.proto.catalog.BatchGetEntitiesRequest;
 import com.techpulse.proto.catalog.CatalogServiceGrpc;
+import com.techpulse.proto.catalog.EmbedTextRequest;
+import com.techpulse.proto.catalog.EmbedTextResponse;
 import com.techpulse.proto.catalog.Entity;
+import com.techpulse.proto.catalog.EntityEmbedding;
 import com.techpulse.proto.catalog.ResolveAliasRequest;
 import com.techpulse.proto.catalog.ResolveAliasResponse;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
@@ -47,7 +54,11 @@ import java.util.Set;
 import java.util.function.Function;
 import org.ahocorasick.trie.Trie;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
+@ExtendWith(OutputCaptureExtension.class)
 class BrowserFacadeServiceTest {
 
     @Test
@@ -75,6 +86,8 @@ class BrowserFacadeServiceTest {
                             requestContextFactory(),
                             properties,
                             corroborationProperties(),
+                            topicFitProperties(true),
+                            topicFitService(grpcClients, true),
                             new ObjectMapper(),
                             Map.of("token_frequency", strategy));
 
@@ -119,6 +132,8 @@ class BrowserFacadeServiceTest {
                             requestContextFactory(),
                             properties,
                             corroborationProperties(),
+                            topicFitProperties(true),
+                            topicFitService(grpcClients, true),
                             new ObjectMapper(),
                             Map.of(
                                     "meili_ac",
@@ -181,6 +196,8 @@ class BrowserFacadeServiceTest {
                             requestContextFactory(),
                             properties,
                             corroborationProperties(),
+                            topicFitProperties(true),
+                            topicFitService(grpcClients, true),
                             new ObjectMapper(),
                             Map.of(
                                     "meili_ac",
@@ -240,6 +257,8 @@ class BrowserFacadeServiceTest {
                             requestContextFactory(),
                             properties,
                             corroborationProperties(),
+                            topicFitProperties(true),
+                            topicFitService(grpcClients, true),
                             new ObjectMapper(),
                             Map.of("token_frequency", strategy));
 
@@ -255,6 +274,159 @@ class BrowserFacadeServiceTest {
                     .containsExactly("co_occurrence", "graph_only");
             assertThat(response.graphRelations().get(0).rerankedScore()).isCloseTo(0.6d, within(0.0001d));
             assertThat(response.graphRelations().get(1).rerankedScore()).isCloseTo(0.55d, within(0.0001d));
+        }
+    }
+
+    @Test
+    void inferEntities_topicFitRescuesHighFitBodyOnlyCandidate() throws Exception {
+        Entity ntfy = entity("ntfy", "ntfy", "Notification service");
+        try (GrpcFixture grpcFixture =
+                grpcFixture(
+                        Map.of(ntfy.getId(), ntfy),
+                        request -> SearchEntitiesResponse.getDefaultInstance(),
+                        request -> ResolveAliasResponse.newBuilder().setFound(false).build(),
+                        request -> GetRelatedTechnologiesResponse.getDefaultInstance(),
+                        request ->
+                                BatchGetEmbeddingsResponse.newBuilder()
+                                        .addEmbeddings(entityEmbedding("ntfy", 1.0f, 0.0f, 0.0f))
+                                        .build(),
+                        request ->
+                                EmbedTextResponse.newBuilder()
+                                        .addAllEmbedding(List.of(0.98f, 0.02f, 0.0f))
+                                        .setModelVersion("all-MiniLM-L6-v2")
+                                        .build())) {
+            InternalGrpcClients grpcClients = grpcFixture.grpcClients();
+            BrowserFacadeService service =
+                    new BrowserFacadeService(
+                            grpcClients,
+                            requestContextFactory(),
+                            properties("custom"),
+                            corroborationProperties(),
+                            topicFitProperties(true),
+                            topicFitService(grpcClients, true),
+                            new ObjectMapper(),
+                            Map.of("custom", lowConfidenceBodyOnlyStrategy("ntfy", 0.3d)));
+
+            BrowserAnnotationResponse response =
+                    service.annotatePage(request(titleSnapshot("Show HN: ntfy notification service")));
+
+            assertThat(response.pageEntities())
+                    .extracting(BrowserAnnotationResponse.AnnotationEntity::id)
+                    .contains("ntfy");
+        }
+    }
+
+    @Test
+    void inferEntities_topicFitDropsLowFitBodyOnlyCandidate() throws Exception {
+        Entity stuff = entity("stuff", "Stuff", "Generic noun");
+        try (GrpcFixture grpcFixture =
+                grpcFixture(
+                        Map.of(stuff.getId(), stuff),
+                        request -> SearchEntitiesResponse.getDefaultInstance(),
+                        request -> ResolveAliasResponse.newBuilder().setFound(false).build(),
+                        request -> GetRelatedTechnologiesResponse.getDefaultInstance(),
+                        request ->
+                                BatchGetEmbeddingsResponse.newBuilder()
+                                        .addEmbeddings(entityEmbedding("stuff", 0.0f, 1.0f, 0.0f))
+                                        .build(),
+                        request ->
+                                EmbedTextResponse.newBuilder()
+                                        .addAllEmbedding(List.of(1.0f, 0.0f, 0.0f))
+                                        .setModelVersion("all-MiniLM-L6-v2")
+                                        .build())) {
+            InternalGrpcClients grpcClients = grpcFixture.grpcClients();
+            BrowserFacadeService service =
+                    new BrowserFacadeService(
+                            grpcClients,
+                            requestContextFactory(),
+                            properties("custom"),
+                            corroborationProperties(),
+                            topicFitProperties(true),
+                            topicFitService(grpcClients, true),
+                            new ObjectMapper(),
+                            Map.of("custom", lowConfidenceBodyOnlyStrategy("stuff", 0.3d)));
+
+            BrowserAnnotationResponse response =
+                    service.annotatePage(request(titleSnapshot("Show HN: ntfy notification service")));
+
+            assertThat(response.pageEntities()).isEmpty();
+        }
+    }
+
+    @Test
+    void inferEntities_topicFitDegradedFallsBackToPhase2AOnly(CapturedOutput output) throws Exception {
+        Entity stuff = entity("stuff", "Stuff", "Generic noun");
+        try (GrpcFixture grpcFixture =
+                grpcFixture(
+                        Map.of(stuff.getId(), stuff),
+                        request -> SearchEntitiesResponse.getDefaultInstance(),
+                        request -> ResolveAliasResponse.newBuilder().setFound(false).build(),
+                        request -> GetRelatedTechnologiesResponse.getDefaultInstance(),
+                        request ->
+                                BatchGetEmbeddingsResponse.newBuilder()
+                                        .addEmbeddings(entityEmbedding("stuff", 0.0f, 1.0f, 0.0f))
+                                        .build(),
+                        request -> {
+                            throw new io.grpc.StatusRuntimeException(io.grpc.Status.DEADLINE_EXCEEDED);
+                        })) {
+            InternalGrpcClients grpcClients = grpcFixture.grpcClients();
+            BrowserFacadeService service =
+                    new BrowserFacadeService(
+                            grpcClients,
+                            requestContextFactory(),
+                            properties("custom"),
+                            corroborationProperties(),
+                            topicFitProperties(true),
+                            topicFitService(grpcClients, true),
+                            new ObjectMapper(),
+                            Map.of("custom", lowConfidenceBodyOnlyStrategy("stuff", 0.3d)));
+
+            BrowserAnnotationResponse response =
+                    service.annotatePage(request(titleSnapshot("Show HN: ntfy notification service")));
+
+            assertThat(response.pageEntities())
+                    .extracting(BrowserAnnotationResponse.AnnotationEntity::id)
+                    .contains("stuff");
+            assertThat(output.getOut()).contains("degraded=topic_fit");
+        }
+    }
+
+    @Test
+    void inferEntities_topicFitDisabledMatchesPhase2ABehavior() throws Exception {
+        Entity stuff = entity("stuff", "Stuff", "Generic noun");
+        try (GrpcFixture grpcFixture =
+                grpcFixture(
+                        Map.of(stuff.getId(), stuff),
+                        request -> SearchEntitiesResponse.getDefaultInstance(),
+                        request -> ResolveAliasResponse.newBuilder().setFound(false).build(),
+                        request -> GetRelatedTechnologiesResponse.getDefaultInstance(),
+                        request ->
+                                BatchGetEmbeddingsResponse.newBuilder()
+                                        .addEmbeddings(entityEmbedding("stuff", 0.0f, 1.0f, 0.0f))
+                                        .build(),
+                        request ->
+                                EmbedTextResponse.newBuilder()
+                                        .addAllEmbedding(List.of(1.0f, 0.0f, 0.0f))
+                                        .setModelVersion("all-MiniLM-L6-v2")
+                                        .build())) {
+            InternalGrpcClients grpcClients = grpcFixture.grpcClients();
+            BrowserFacadeService service =
+                    new BrowserFacadeService(
+                            grpcClients,
+                            requestContextFactory(),
+                            properties("custom"),
+                            corroborationProperties(),
+                            topicFitProperties(false),
+                            topicFitService(grpcClients, false),
+                            new ObjectMapper(),
+                            Map.of("custom", lowConfidenceBodyOnlyStrategy("stuff", 0.3d)));
+
+            BrowserAnnotationResponse response =
+                    service.annotatePage(request(titleSnapshot("Show HN: ntfy notification service")));
+
+            assertThat(response.pageEntities())
+                    .extracting(BrowserAnnotationResponse.AnnotationEntity::id)
+                    .contains("stuff");
         }
     }
 
@@ -279,6 +451,14 @@ class BrowserFacadeServiceTest {
                         "ac_selection"),
                 Set.of("meili_body", "ac_body", "token_frequency_alias"),
                 true);
+    }
+
+    private static TopicFitProperties topicFitProperties(boolean enabled) {
+        return new TopicFitProperties(enabled, 0.5d, 0.35d, 150, 4000);
+    }
+
+    private static TopicFitService topicFitService(InternalGrpcClients grpcClients, boolean enabled) {
+        return new TopicFitService(grpcClients, topicFitProperties(enabled));
     }
 
     private static BrowserFacadeProperties properties(String strategy) {
@@ -349,6 +529,26 @@ class BrowserFacadeServiceTest {
                 .build();
     }
 
+    private static EntityEmbedding entityEmbedding(String id, float... values) {
+        EntityEmbedding.Builder builder =
+                EntityEmbedding.newBuilder().setId(id).setModelVersion("all-MiniLM-L6-v2");
+        for (float value : values) {
+            builder.addEmbedding(value);
+        }
+        return builder.build();
+    }
+
+    private static EntityExtractionStrategy lowConfidenceBodyOnlyStrategy(String entityId, double score) {
+        return (snapshot, context) ->
+                List.of(
+                        new EntityExtractionStrategy.ExtractionCandidate(
+                                entityId,
+                                score,
+                                List.of(
+                                        EntityExtractionStrategy.SignalSource.withMentions(
+                                                "ac_body", score, 1, 1))));
+    }
+
     private static SearchHit searchHit(Entity entity, float lexicalScore, float semanticScore) {
         return SearchHit.newBuilder()
                 .setEntity(entity)
@@ -366,7 +566,9 @@ class BrowserFacadeServiceTest {
                 entitiesById,
                 searchHandler,
                 resolveAliasHandler,
-                request -> GetRelatedTechnologiesResponse.getDefaultInstance());
+                request -> GetRelatedTechnologiesResponse.getDefaultInstance(),
+                request -> BatchGetEmbeddingsResponse.getDefaultInstance(),
+                request -> EmbedTextResponse.getDefaultInstance());
     }
 
     private static GrpcFixture grpcFixture(
@@ -375,7 +577,30 @@ class BrowserFacadeServiceTest {
             Function<ResolveAliasRequest, ResolveAliasResponse> resolveAliasHandler,
             Function<GetRelatedTechnologiesRequest, GetRelatedTechnologiesResponse> graphHandler)
             throws Exception {
-        return new GrpcFixture(entitiesById, searchHandler, resolveAliasHandler, graphHandler);
+        return grpcFixture(
+                entitiesById,
+                searchHandler,
+                resolveAliasHandler,
+                graphHandler,
+                request -> BatchGetEmbeddingsResponse.getDefaultInstance(),
+                request -> EmbedTextResponse.getDefaultInstance());
+    }
+
+    private static GrpcFixture grpcFixture(
+            Map<String, Entity> entitiesById,
+            Function<SearchEntitiesRequest, SearchEntitiesResponse> searchHandler,
+            Function<ResolveAliasRequest, ResolveAliasResponse> resolveAliasHandler,
+            Function<GetRelatedTechnologiesRequest, GetRelatedTechnologiesResponse> graphHandler,
+            Function<BatchGetEmbeddingsRequest, BatchGetEmbeddingsResponse> embeddingsHandler,
+            Function<EmbedTextRequest, EmbedTextResponse> embedTextHandler)
+            throws Exception {
+        return new GrpcFixture(
+                entitiesById,
+                searchHandler,
+                resolveAliasHandler,
+                graphHandler,
+                embeddingsHandler,
+                embedTextHandler);
     }
 
     private static Adjacency adjacency(String targetId, String relationType, float weight) {
@@ -395,7 +620,9 @@ class BrowserFacadeServiceTest {
                 Map<String, Entity> entitiesById,
                 Function<SearchEntitiesRequest, SearchEntitiesResponse> searchHandler,
                 Function<ResolveAliasRequest, ResolveAliasResponse> resolveAliasHandler,
-                Function<GetRelatedTechnologiesRequest, GetRelatedTechnologiesResponse> graphHandler)
+                Function<GetRelatedTechnologiesRequest, GetRelatedTechnologiesResponse> graphHandler,
+                Function<BatchGetEmbeddingsRequest, BatchGetEmbeddingsResponse> embeddingsHandler,
+                Function<EmbedTextRequest, EmbedTextResponse> embedTextHandler)
                 throws Exception {
             String serverName = InProcessServerBuilder.generateName();
             server =
@@ -427,6 +654,24 @@ class BrowserFacadeServiceTest {
                                                 StreamObserver<BatchEntityResponse>
                                                         responseObserver) {
                                             responseObserver.onNext(batchEntities(request, entitiesById));
+                                            responseObserver.onCompleted();
+                                        }
+
+                                        @Override
+                                        public void batchGetEmbeddings(
+                                                BatchGetEmbeddingsRequest request,
+                                                StreamObserver<BatchGetEmbeddingsResponse>
+                                                        responseObserver) {
+                                            responseObserver.onNext(embeddingsHandler.apply(request));
+                                            responseObserver.onCompleted();
+                                        }
+
+                                        @Override
+                                        public void embedText(
+                                                EmbedTextRequest request,
+                                                StreamObserver<EmbedTextResponse>
+                                                        responseObserver) {
+                                            responseObserver.onNext(embedTextHandler.apply(request));
                                             responseObserver.onCompleted();
                                         }
                                     })

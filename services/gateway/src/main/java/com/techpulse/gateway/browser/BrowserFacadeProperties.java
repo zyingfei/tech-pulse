@@ -218,4 +218,12 @@ public class BrowserFacadeProperties {
             bodyOnlyKinds = Set.copyOf(bodyOnlyKinds == null ? Set.of() : bodyOnlyKinds);
         }
     }
+
+    @ConfigurationProperties(prefix = "techpulse.browser.topic-fit")
+    public record TopicFitProperties(
+            @DefaultValue("true") boolean enabled,
+            @DefaultValue("0.5") double minConfidentScore,
+            @DefaultValue("0.35") double topicFitThreshold,
+            @DefaultValue("150") int timeoutMs,
+            @DefaultValue("4000") int pageTextCharBudget) {}
 }

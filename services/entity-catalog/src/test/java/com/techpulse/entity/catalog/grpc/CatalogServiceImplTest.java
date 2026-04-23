@@ -2,9 +2,15 @@ package com.techpulse.entity.catalog.grpc;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.techpulse.entity.catalog.embedding.TextEmbeddingService;
 import com.techpulse.entity.catalog.repository.CatalogRepository;
 import com.techpulse.entity.catalog.repository.CatalogSearchResult;
+import com.techpulse.proto.catalog.BatchGetEmbeddingsRequest;
+import com.techpulse.proto.catalog.BatchGetEmbeddingsResponse;
+import com.techpulse.proto.catalog.EmbedTextRequest;
+import com.techpulse.proto.catalog.EmbedTextResponse;
 import com.techpulse.proto.catalog.Entity;
+import com.techpulse.proto.catalog.EntityEmbedding;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
 import com.techpulse.proto.catalog.SearchEntitiesResponse;
 import io.grpc.stub.StreamObserver;
@@ -23,7 +29,8 @@ class CatalogServiceImplTest {
         CatalogServiceImpl service =
                 new CatalogServiceImpl(
                         new StubCatalogRepository(
-                                List.of(dockerfile, docker), Map.of("dockerfile", 0.449d)));
+                                List.of(dockerfile, docker), Map.of("dockerfile", 0.449d)),
+                        textEmbeddingService(new float[384], false));
         RecordingObserver<SearchEntitiesResponse> observer = new RecordingObserver<>();
 
         service.searchEntities(
@@ -44,7 +51,8 @@ class CatalogServiceImplTest {
                 new CatalogServiceImpl(
                         new StubCatalogRepository(
                                 List.of(docker, dockerfile, dockyard),
-                                Map.of("dockerfile", 0.95d, "dockyard", 0.10d)));
+                                Map.of("dockerfile", 0.95d, "dockyard", 0.10d)),
+                        textEmbeddingService(new float[384], false));
         RecordingObserver<SearchEntitiesResponse> observer = new RecordingObserver<>();
 
         service.searchEntities(
@@ -64,7 +72,8 @@ class CatalogServiceImplTest {
         CatalogServiceImpl service =
                 new CatalogServiceImpl(
                         new StubCatalogRepository(
-                                List.of(dockerfile, docker), Map.of("dockerfile", 0.449d)));
+                                List.of(dockerfile, docker), Map.of("dockerfile", 0.449d)),
+                        textEmbeddingService(new float[384], false));
         RecordingObserver<SearchEntitiesResponse> observer = new RecordingObserver<>();
 
         service.searchEntities(
@@ -74,6 +83,49 @@ class CatalogServiceImplTest {
         assertThat(response.getResultsCount()).isEqualTo(1);
         assertThat(response.getResults(0).getEntity().getId()).isEqualTo("docker");
         assertThat(response.getTotalCount()).isEqualTo(2);
+    }
+
+    @Test
+    void batchGetEmbeddingsReturnsRepositoryEmbeddings() {
+        CatalogServiceImpl service =
+                new CatalogServiceImpl(
+                        new StubCatalogRepository(
+                                List.of(entity("docker", "Docker", 0.65f)),
+                                Map.of(),
+                                List.of(
+                                        EntityEmbedding.newBuilder()
+                                                .setId("docker")
+                                                .addAllEmbedding(List.of(1.0f, 0.0f, 0.0f))
+                                                .setModelVersion("all-MiniLM-L6-v2")
+                                                .build())),
+                        textEmbeddingService(new float[384], false));
+        RecordingObserver<BatchGetEmbeddingsResponse> observer = new RecordingObserver<>();
+
+        service.batchGetEmbeddings(
+                BatchGetEmbeddingsRequest.newBuilder().addIds("docker").build(), observer);
+
+        BatchGetEmbeddingsResponse response = observer.value.get();
+        assertThat(response.getEmbeddingsCount()).isEqualTo(1);
+        assertThat(response.getEmbeddings(0).getId()).isEqualTo("docker");
+        assertThat(response.getEmbeddings(0).getModelVersion()).isEqualTo("all-MiniLM-L6-v2");
+    }
+
+    @Test
+    void embedTextDelegatesToEmbeddingService() {
+        float[] embedding = new float[384];
+        embedding[0] = 1.0f;
+        CatalogServiceImpl service =
+                new CatalogServiceImpl(
+                        new StubCatalogRepository(List.of(), Map.of()),
+                        textEmbeddingService(embedding, false));
+        RecordingObserver<EmbedTextResponse> observer = new RecordingObserver<>();
+
+        service.embedText(EmbedTextRequest.newBuilder().setText("docker").build(), observer);
+
+        EmbedTextResponse response = observer.value.get();
+        assertThat(response.getEmbeddingCount()).isEqualTo(384);
+        assertThat(response.getEmbedding(0)).isEqualTo(1.0f);
+        assertThat(response.getDegraded()).isFalse();
     }
 
     private static Entity entity(String id, String canonicalName, float qualityScore, String... aliases) {
@@ -88,10 +140,17 @@ class CatalogServiceImplTest {
     private static final class StubCatalogRepository implements CatalogRepository {
         private final List<Entity> entities;
         private final Map<String, Double> semanticMap;
+        private final List<EntityEmbedding> embeddings;
 
         private StubCatalogRepository(List<Entity> entities, Map<String, Double> semanticMap) {
+            this(entities, semanticMap, List.of());
+        }
+
+        private StubCatalogRepository(
+                List<Entity> entities, Map<String, Double> semanticMap, List<EntityEmbedding> embeddings) {
             this.entities = List.copyOf(entities);
             this.semanticMap = Map.copyOf(semanticMap);
+            this.embeddings = List.copyOf(embeddings);
         }
 
         @Override
@@ -115,9 +174,20 @@ class CatalogServiceImplTest {
         }
 
         @Override
+        public List<EntityEmbedding> batchGetEmbeddings(List<String> ids) {
+            return embeddings.stream().filter(embedding -> ids.contains(embedding.getId())).toList();
+        }
+
+        @Override
         public Map<String, Double> similarityFromSeed(String seedId, List<String> candidateIds) {
             return semanticMap;
         }
+    }
+
+    private static TextEmbeddingService textEmbeddingService(float[] embedding, boolean degraded) {
+        return text ->
+                new TextEmbeddingService.EmbeddingResult(
+                        embedding, "all-MiniLM-L6-v2", degraded);
     }
 
     private static final class RecordingObserver<T> implements StreamObserver<T> {

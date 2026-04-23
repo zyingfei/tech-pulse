@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.CorroborationProperties;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.TopicFitProperties;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.SignalSource;
 import com.techpulse.gateway.config.RequestContextFactory;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
@@ -96,6 +97,8 @@ class CorroborationPenaltyTest {
                 requestContextFactory(),
                 properties("custom", 6),
                 defaultCorroboration(true),
+                new TopicFitProperties(false, 0.5d, 0.35d, 150, 4000),
+                mock(TopicFitService.class),
                 new ObjectMapper(),
                 Map.of());
     }

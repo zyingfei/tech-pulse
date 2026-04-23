@@ -1,6 +1,7 @@
 package com.techpulse.entity.catalog.repository;
 
 import com.techpulse.proto.catalog.Entity;
+import com.techpulse.proto.catalog.EntityEmbedding;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -110,6 +111,44 @@ public class JdbcCatalogRepository implements CatalogRepository {
             Entity entity = entitiesById.get(normalize(id));
             if (entity != null) {
                 ordered.add(entity);
+            }
+        }
+        return ordered;
+    }
+
+    @Override
+    public List<EntityEmbedding> batchGetEmbeddings(List<String> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+
+        MapSqlParameterSource params =
+                new MapSqlParameterSource(
+                        "ids", ids.stream().map(JdbcCatalogRepository::normalize).toList());
+        Map<String, EntityEmbedding> embeddingsById = new LinkedHashMap<>();
+        jdbcTemplate.query(
+                """
+                SELECT te.tech_id, te.embedding::text AS embedding_text, COALESCE(te.version, '') AS version
+                FROM technology_embedding te
+                WHERE lower(te.tech_id) IN (:ids)
+                ORDER BY te.tech_id ASC
+                """,
+                params,
+                rs -> {
+                    EntityEmbedding embedding =
+                            EntityEmbedding.newBuilder()
+                                    .setId(rs.getString("tech_id"))
+                                    .addAllEmbedding(parseVector(rs.getString("embedding_text")))
+                                    .setModelVersion(Objects.toString(rs.getString("version"), ""))
+                                    .build();
+                    embeddingsById.putIfAbsent(normalize(embedding.getId()), embedding);
+                });
+
+        List<EntityEmbedding> ordered = new ArrayList<>(ids.size());
+        for (String id : ids) {
+            EntityEmbedding embedding = embeddingsById.get(normalize(id));
+            if (embedding != null && embedding.getEmbeddingCount() > 0) {
+                ordered.add(embedding);
             }
         }
         return ordered;
@@ -274,6 +313,30 @@ public class JdbcCatalogRepository implements CatalogRepository {
             return first;
         }
         return second == null ? "" : second;
+    }
+
+    private static List<Float> parseVector(String value) {
+        if (value == null || value.isBlank()) {
+            return List.of();
+        }
+        String trimmed = value.trim();
+        if (trimmed.length() < 2 || trimmed.charAt(0) != '[' || trimmed.charAt(trimmed.length() - 1) != ']') {
+            return List.of();
+        }
+        String body = trimmed.substring(1, trimmed.length() - 1).trim();
+        if (body.isEmpty()) {
+            return List.of();
+        }
+        String[] parts = body.split(",");
+        List<Float> vector = new ArrayList<>(parts.length);
+        for (String part : parts) {
+            try {
+                vector.add(Float.parseFloat(part.trim()));
+            } catch (NumberFormatException ignored) {
+                return List.of();
+            }
+        }
+        return vector;
     }
 
     private static String normalize(String value) {

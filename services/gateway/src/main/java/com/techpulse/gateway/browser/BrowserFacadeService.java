@@ -3,6 +3,7 @@ package com.techpulse.gateway.browser;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.CorroborationProperties;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.TopicFitProperties;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.ExtractionCandidate;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.SignalSource;
@@ -39,6 +40,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -68,6 +70,8 @@ public class BrowserFacadeService {
     private final RequestContextFactory contextFactory;
     private final BrowserFacadeProperties properties;
     private final CorroborationProperties corroborationProperties;
+    private final TopicFitProperties topicFitProperties;
+    private final TopicFitService topicFitService;
     private final ObjectMapper objectMapper;
     private final Map<String, EntityExtractionStrategy> strategies;
 
@@ -76,12 +80,16 @@ public class BrowserFacadeService {
             RequestContextFactory contextFactory,
             BrowserFacadeProperties properties,
             CorroborationProperties corroborationProperties,
+            TopicFitProperties topicFitProperties,
+            TopicFitService topicFitService,
             ObjectMapper objectMapper,
             Map<String, EntityExtractionStrategy> strategies) {
         this.grpcClients = grpcClients;
         this.contextFactory = contextFactory;
         this.properties = properties;
         this.corroborationProperties = corroborationProperties;
+        this.topicFitProperties = topicFitProperties;
+        this.topicFitService = topicFitService;
         this.objectMapper = objectMapper;
         this.strategies = strategies;
     }
@@ -262,6 +270,9 @@ public class BrowserFacadeService {
             log.warn("browser annotate entity hydration failed: {}", e.getMessage());
         }
 
+        Map<String, Double> topicFitScores =
+                topicFitService.fitScores(snapshot.visibleText(), hydratedEntities.keySet(), context);
+
         List<RankedEntity> ranked =
                 hydratedEntities.entrySet().stream()
                         .map(
@@ -275,12 +286,21 @@ public class BrowserFacadeService {
                                                     aggregate.provenance(),
                                                     entry.getValue(),
                                                     corroborationProperties);
+                                    Double topicFit = topicFitScores.get(entry.getKey());
+                                    if (penalizedScore < topicFitProperties.minConfidentScore()
+                                            && topicFit != null) {
+                                        if (topicFit < topicFitProperties.topicFitThreshold()) {
+                                            return null;
+                                        }
+                                        penalizedScore *= (0.5d + (0.5d * topicFit));
+                                    }
                                     return new RankedEntity(
                                             entry.getKey(),
                                             entry.getValue(),
                                             penalizedScore,
                                             List.copyOf(aggregate.provenance()));
                                 })
+                        .filter(Objects::nonNull)
                         .sorted(
                                 Comparator.<RankedEntity>comparingDouble(RankedEntity::score)
                                         .reversed()

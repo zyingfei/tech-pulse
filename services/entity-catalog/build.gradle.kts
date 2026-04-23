@@ -11,6 +11,9 @@ application {
 dependencies {
     implementation(project(":techpulse-starter"))
     implementation(project(":proto"))
+    implementation("ai.djl:api:0.30.0")
+    implementation("ai.djl.huggingface:tokenizers:0.30.0")
+    implementation("ai.djl.onnxruntime:onnxruntime-engine:0.30.0")
 
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-webflux")

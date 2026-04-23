@@ -1,6 +1,7 @@
 package com.techpulse.entity.catalog.repository;
 
 import com.techpulse.proto.catalog.Entity;
+import com.techpulse.proto.catalog.EntityEmbedding;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,5 +24,10 @@ public class SeedCatalogRepository implements CatalogRepository {
     @Override
     public List<Entity> batchGetEntities(List<String> ids) {
         return CatalogFixtures.batchGetEntities(ids);
+    }
+
+    @Override
+    public List<EntityEmbedding> batchGetEmbeddings(List<String> ids) {
+        return List.of();
     }
 }

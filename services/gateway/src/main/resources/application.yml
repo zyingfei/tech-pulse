@@ -84,6 +84,12 @@ techpulse:
         - ac_body
         - token_frequency_alias
       enabled: true
+    topic-fit:
+      enabled: true
+      min-confident-score: 0.5
+      topic-fit-threshold: 0.35
+      timeout-ms: 150
+      page-text-char-budget: 4000
     extraction-defaults:
       visible-text-max-chars: 40000
       selected-text-max-chars: 5000
