@@ -227,6 +227,18 @@ export const createTabAnalysisCoordinator = (params: {
   sessionManager: SessionIdentity;
   eventQueue: EventQueue;
 }) => {
+  const injectContentScript = async (tabId: number): Promise<boolean> => {
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        files: ['content-scripts/content.js'],
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const readFromContentScript = async (
     tabId: number,
     caps: ExtractionCaps,
@@ -237,7 +249,18 @@ export const createTabAnalysisCoordinator = (params: {
         caps,
       })) as ContentScriptResponse;
     } catch {
-      return null;
+      const injected = await injectContentScript(tabId);
+      if (!injected) {
+        return null;
+      }
+      try {
+        return (await chrome.tabs.sendMessage(tabId, {
+          type: 'EXTRACT_PAGE_CONTEXT',
+          caps,
+        })) as ContentScriptResponse;
+      } catch {
+        return null;
+      }
     }
   };
 
