@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureChromeForTestingInstalled } from './cft-utils.mjs';
+import { acquireProjectLock, ensureChromeForTestingInstalled } from './cft-utils.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -40,38 +40,47 @@ const backendBaseUrl =
 const pageBaseUrl = process.env.TECHPULSE_E2E_PAGE_BASE ?? DEFAULT_PAGE_BASE;
 const requestedBuildId = process.env.TECHPULSE_CFT_BUILD_ID ?? 'stable';
 
-const chromeForTesting = await ensureChromeForTestingInstalled({
+const releaseRunLock = await acquireProjectLock({
   projectRoot,
-  requestedBuildId,
+  name: 'browser-companion-e2e',
 });
 
-const extensionHosts =
-  process.env.WXT_PUBLIC_TECHPULSE_BACKEND_HOSTS ?? `${backendBaseUrl}/*,${pageBaseUrl}/*`;
-const sharedEnv = {
-  ...process.env,
-  TECHPULSE_E2E_MODE: mode,
-  TECHPULSE_E2E_BACKEND_BASE: backendBaseUrl,
-  TECHPULSE_E2E_PAGE_BASE: pageBaseUrl,
-  TECHPULSE_CFT_BUILD_ID: chromeForTesting.buildId,
-  TECHPULSE_CFT_EXECUTABLE_PATH: chromeForTesting.executablePath,
-  WXT_PUBLIC_TECHPULSE_E2E: '1',
-  WXT_PUBLIC_TECHPULSE_BACKEND_BASE: backendBaseUrl,
-  WXT_PUBLIC_TECHPULSE_BACKEND_HOSTS: extensionHosts,
-};
+try {
+  const chromeForTesting = await ensureChromeForTestingInstalled({
+    projectRoot,
+    requestedBuildId,
+  });
 
-console.log(`Building extension for ${mode} mode`);
-console.log(`Backend base: ${backendBaseUrl}`);
-console.log(`Fixture page base: ${pageBaseUrl}`);
-console.log(`Chrome for Testing: ${chromeForTesting.executablePath}`);
+  const extensionHosts =
+    process.env.WXT_PUBLIC_TECHPULSE_BACKEND_HOSTS ?? `${backendBaseUrl}/*,${pageBaseUrl}/*`;
+  const sharedEnv = {
+    ...process.env,
+    TECHPULSE_E2E_MODE: mode,
+    TECHPULSE_E2E_BACKEND_BASE: backendBaseUrl,
+    TECHPULSE_E2E_PAGE_BASE: pageBaseUrl,
+    TECHPULSE_CFT_BUILD_ID: chromeForTesting.buildId,
+    TECHPULSE_CFT_EXECUTABLE_PATH: chromeForTesting.executablePath,
+    WXT_PUBLIC_TECHPULSE_E2E: '1',
+    WXT_PUBLIC_TECHPULSE_BACKEND_BASE: backendBaseUrl,
+    WXT_PUBLIC_TECHPULSE_BACKEND_HOSTS: extensionHosts,
+  };
 
-await runCommand('npm', ['run', 'build'], sharedEnv);
+  console.log(`Building extension for ${mode} mode`);
+  console.log(`Backend base: ${backendBaseUrl}`);
+  console.log(`Fixture page base: ${pageBaseUrl}`);
+  console.log(`Chrome for Testing: ${chromeForTesting.executablePath}`);
 
-const extensionPath = path.resolve(projectRoot, '.output/chrome-mv3');
-await runCommand(
-  'npx',
-  ['playwright', 'test', ...process.argv.slice(2)],
-  {
-    ...sharedEnv,
-    TECHPULSE_EXTENSION_PATH: extensionPath,
-  },
-);
+  await runCommand('npm', ['run', 'build'], sharedEnv);
+
+  const extensionPath = path.resolve(projectRoot, '.output/chrome-mv3');
+  await runCommand(
+    'npx',
+    ['playwright', 'test', ...process.argv.slice(2)],
+    {
+      ...sharedEnv,
+      TECHPULSE_EXTENSION_PATH: extensionPath,
+    },
+  );
+} finally {
+  await releaseRunLock();
+}
