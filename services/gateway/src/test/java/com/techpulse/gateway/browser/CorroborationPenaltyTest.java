@@ -97,7 +97,7 @@ class CorroborationPenaltyTest {
                 requestContextFactory(),
                 properties("custom", 6),
                 defaultCorroboration(true),
-                new TopicFitProperties(false, 0.5d, 0.35d, 150, 4000),
+                new TopicFitProperties(false, 0.5d, 0.35d, 150, 4000, 0.7d),
                 mock(TopicFitService.class),
                 new ObjectMapper(),
                 Map.of());

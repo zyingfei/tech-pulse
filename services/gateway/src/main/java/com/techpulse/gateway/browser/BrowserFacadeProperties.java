@@ -225,5 +225,11 @@ public class BrowserFacadeProperties {
             @DefaultValue("0.5") double minConfidentScore,
             @DefaultValue("0.35") double topicFitThreshold,
             @DefaultValue("150") int timeoutMs,
-            @DefaultValue("4000") int pageTextCharBudget) {}
+            @DefaultValue("4000") int pageTextCharBudget,
+            // Topic-fit rescue scales cosine up to this ceiling. A
+            // threshold-meeting candidate's score becomes max(penalized,
+            // topicFit * rescueCeiling). Default 0.7 — a perfect fit
+            // rescues to 0.7; a fit at threshold (0.35) rescues to 0.245
+            // (still below sanity-filter default 0.4, naturally dropped).
+            @DefaultValue("0.7") double rescueCeiling) {}
 }

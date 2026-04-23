@@ -454,7 +454,7 @@ class BrowserFacadeServiceTest {
     }
 
     private static TopicFitProperties topicFitProperties(boolean enabled) {
-        return new TopicFitProperties(enabled, 0.5d, 0.35d, 150, 4000);
+        return new TopicFitProperties(enabled, 0.5d, 0.35d, 150, 4000, 0.7d);
     }
 
     private static TopicFitService topicFitService(InternalGrpcClients grpcClients, boolean enabled) {

@@ -292,7 +292,15 @@ public class BrowserFacadeService {
                                         if (topicFit < topicFitProperties.topicFitThreshold()) {
                                             return null;
                                         }
-                                        penalizedScore *= (0.5d + (0.5d * topicFit));
+                                        // Rescue: lift the low-confidence
+                                        // candidate to topicFit × rescueCeiling,
+                                        // but never below its own penalized
+                                        // score — rescue only helps, never hurts.
+                                        double rescued =
+                                                topicFit
+                                                        * topicFitProperties.rescueCeiling();
+                                        penalizedScore =
+                                                Math.max(penalizedScore, rescued);
                                     }
                                     return new RankedEntity(
                                             entry.getKey(),
