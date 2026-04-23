@@ -109,8 +109,9 @@ const getEntityReasonCodes = (
     return embeddedReasonCodes;
   }
 
+  const recommendations = Array.isArray(analysis.recommendations) ? analysis.recommendations : [];
   return normalizeReasonCodes(
-    analysis.recommendations.find((recommendation) => recommendation.entityId === item.id)?.reasonCodes,
+    recommendations.find((recommendation) => recommendation.entityId === item.id)?.reasonCodes,
   );
 };
 
