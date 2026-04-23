@@ -55,6 +55,18 @@ import org.springframework.web.server.ResponseStatusException;
 public class BrowserFacadeService {
     private static final Logger log = LoggerFactory.getLogger(BrowserFacadeService.class);
     private static final Pattern TOKEN_PATTERN = Pattern.compile("[A-Za-z][A-Za-z0-9+#._/-]{1,39}");
+    private static final Set<String> CAUSAL_EVENT_TYPES =
+            Set.of(
+                    "card_impression",
+                    "card_click",
+                    "bridge_suggestion_click",
+                    "memory_recall_impression",
+                    "memory_recall_click",
+                    "search_link_click",
+                    "dismiss_card",
+                    "page_dwell_10s",
+                    "page_dwell_30s",
+                    "page_dwell_60s");
 
     private final InternalGrpcClients grpcClients;
     private final RequestContextFactory contextFactory;
@@ -154,6 +166,14 @@ public class BrowserFacadeService {
             if (event == null || event.type() == null || event.type().isBlank()) {
                 continue;
             }
+            if (properties.requestIdRequired()
+                    && CAUSAL_EVENT_TYPES.contains(event.type())
+                    && isBlank(event.requestId())) {
+                rejected.add(
+                        new BrowserEventsBatchResponse.RejectedEvent(
+                                event.eventId(), "requestId_required"));
+                continue;
+            }
 
             UserEventEnvelope.Builder envelope =
                     UserEventEnvelope.newBuilder()
@@ -166,6 +186,9 @@ public class BrowserFacadeService {
                             .setSource("extension")
                             .setQuery("")
                             .setPayloadJson(serializePayload(event));
+            if (!isBlank(event.requestId())) {
+                envelope.setRequestId(event.requestId());
+            }
 
             Integer position = extractNumericPosition(event.payload());
             if (position != null) {
@@ -760,6 +783,10 @@ public class BrowserFacadeService {
         }
         Object value = payload.get(key);
         return value == null ? "" : value.toString().trim();
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 
     private String serializePayload(BrowserEventsBatchRequest.BrowserEventEnvelope event) {
