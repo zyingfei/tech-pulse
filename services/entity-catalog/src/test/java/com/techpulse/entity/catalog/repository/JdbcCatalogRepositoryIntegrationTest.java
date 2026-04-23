@@ -1,6 +1,7 @@
 package com.techpulse.entity.catalog.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.techpulse.proto.catalog.Entity;
@@ -10,6 +11,8 @@ import java.util.List;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.DockerClientFactory;
@@ -59,6 +62,179 @@ class JdbcCatalogRepositoryIntegrationTest {
             List<Entity> entities = repository.batchGetEntities(List.of("kubernetes", "java"));
             assertThat(entities).extracting(Entity::getId).containsExactly("kubernetes", "java");
         }
+    }
+
+    @Test
+    void migratesActiveShadowSchemaAndEnforcesScopedSlotUniqueness() throws Exception {
+        assumeTrue(
+                DockerClientFactory.instance().isDockerAvailable(),
+                "Docker is required for this integration test");
+
+        try (PostgreSQLContainer<?> postgres = startPostgres()) {
+            JdbcTemplate jdbcTemplate = migrateAndCreateJdbcTemplate(postgres);
+
+            assertThat(
+                            jdbcTemplate.queryForObject(
+                                    """
+                                    SELECT COUNT(*)
+                                      FROM information_schema.columns
+                                     WHERE table_name = 'model_registry_entry'
+                                       AND column_name = 'slot'
+                                    """,
+                                    Integer.class))
+                    .isEqualTo(1);
+            assertThat(
+                            jdbcTemplate.queryForObject(
+                                    """
+                                    SELECT slot
+                                      FROM model_registry_entry
+                                     WHERE model_id = 'baseline-linear-v1'
+                                    """,
+                                    String.class))
+                    .isEqualTo("active");
+            assertThat(tableExists(jdbcTemplate, "shadow_sampling_policy")).isTrue();
+            assertThat(tableExists(jdbcTemplate, "shadow_eval_observation")).isTrue();
+            assertThat(tableExists(jdbcTemplate, "model_slot_transition")).isTrue();
+            assertThat(
+                            jdbcTemplate.queryForObject(
+                                    """
+                                    SELECT model_id
+                                      FROM model_registry_entry
+                                     WHERE surface_scope = 'browser_sidepanel'
+                                       AND model_family = 'browser_ranker'
+                                       AND slot = 'active'
+                                    """,
+                                    String.class))
+                    .isEqualTo("baseline-linear-browser-v1");
+            assertThat(
+                            jdbcTemplate.queryForObject(
+                                    """
+                                    SELECT enabled
+                                      FROM shadow_sampling_policy
+                                     WHERE surface_scope = 'browser_sidepanel'
+                                       AND model_family = 'browser_ranker'
+                                    """,
+                                    Boolean.class))
+                    .isFalse();
+            assertThat(
+                            jdbcTemplate.queryForObject(
+                                    """
+                                    SELECT sample_rate
+                                      FROM shadow_sampling_policy
+                                     WHERE surface_scope = 'browser_sidepanel'
+                                       AND model_family = 'browser_ranker'
+                                    """,
+                                    Double.class))
+                    .isEqualTo(0.0d);
+
+            jdbcTemplate.update(
+                    """
+                    INSERT INTO model_registry_entry (
+                        model_id, version, artifact_url, metrics, status, surface_scope, model_family, slot
+                    ) VALUES (?, ?, ?, CAST(? AS jsonb), ?, ?, ?, ?)
+                    """,
+                    "active-browser-ranker-v1",
+                    "v1",
+                    "s3://models/active-browser-ranker-v1",
+                    "{}",
+                    "active",
+                    "test_surface",
+                    "test_family",
+                    "active");
+            jdbcTemplate.update(
+                    """
+                    INSERT INTO model_registry_entry (
+                        model_id, version, artifact_url, metrics, status, surface_scope, model_family, slot
+                    ) VALUES (?, ?, ?, CAST(? AS jsonb), ?, ?, ?, ?)
+                    """,
+                    "shadow-browser-ranker-v1",
+                    "v1",
+                    "s3://models/shadow-browser-ranker-v1",
+                    "{}",
+                    "candidate",
+                    "test_surface",
+                    "test_family",
+                    "shadow");
+            jdbcTemplate.update(
+                    """
+                    INSERT INTO model_registry_entry (
+                        model_id, version, artifact_url, metrics, status, surface_scope, model_family, slot
+                    ) VALUES (?, ?, ?, CAST(? AS jsonb), ?, ?, ?, ?)
+                    """,
+                    "legacy-active-browser-ranker-v1",
+                    "v1",
+                    "s3://models/legacy-active-browser-ranker-v1",
+                    "{}",
+                    "active",
+                    null,
+                    "browser_ranker",
+                    "active");
+
+            assertThatThrownBy(
+                            () ->
+                                    jdbcTemplate.update(
+                                            """
+                                            INSERT INTO model_registry_entry (
+                                                model_id,
+                                                version,
+                                                artifact_url,
+                                                metrics,
+                                                status,
+                                                surface_scope,
+                                                model_family,
+                                                slot
+                                            ) VALUES (?, ?, ?, CAST(? AS jsonb), ?, ?, ?, ?)
+                                            """,
+                                            "active-browser-ranker-v2",
+                                            "v2",
+                                            "s3://models/active-browser-ranker-v2",
+                                            "{}",
+                                            "active",
+                                            "test_surface",
+                                            "test_family",
+                                            "active"))
+                    .isInstanceOf(DataAccessException.class);
+        }
+    }
+
+    private static PostgreSQLContainer<?> startPostgres() {
+        PostgreSQLContainer<?> postgres =
+                new PostgreSQLContainer<>("pgvector/pgvector:pg16")
+                        .withDatabaseName("techpulse")
+                        .withUsername("techpulse")
+                        .withPassword("techpulse");
+        postgres.start();
+        return postgres;
+    }
+
+    private static JdbcTemplate migrateAndCreateJdbcTemplate(PostgreSQLContainer<?> postgres)
+            throws Exception {
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("filesystem:" + resolveFlywayMigrationDir())
+                .load()
+                .migrate();
+
+        return new JdbcTemplate(createDataSource(postgres));
+    }
+
+    private static DataSource createDataSource(PostgreSQLContainer<?> postgres) {
+        return new DriverManagerDataSource(
+                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+    }
+
+    private static boolean tableExists(JdbcTemplate jdbcTemplate, String tableName) {
+        Integer count =
+                jdbcTemplate.queryForObject(
+                        """
+                        SELECT COUNT(*)
+                          FROM information_schema.tables
+                         WHERE table_schema = 'public'
+                           AND table_name = ?
+                        """,
+                        Integer.class,
+                        tableName);
+        return count != null && count == 1;
     }
 
     private static String resolveFlywayMigrationDir() throws Exception {

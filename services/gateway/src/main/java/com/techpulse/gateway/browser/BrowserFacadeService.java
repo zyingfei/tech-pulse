@@ -30,6 +30,8 @@ import com.techpulse.proto.streaming.RecordUserEventResponse;
 import com.techpulse.proto.streaming.StreamingSignalServiceGrpc;
 import com.techpulse.proto.streaming.UserEventEnvelope;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -40,6 +42,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -52,6 +55,18 @@ import org.springframework.web.server.ResponseStatusException;
 public class BrowserFacadeService {
     private static final Logger log = LoggerFactory.getLogger(BrowserFacadeService.class);
     private static final Pattern TOKEN_PATTERN = Pattern.compile("[A-Za-z][A-Za-z0-9+#._/-]{1,39}");
+    private static final Set<String> CAUSAL_EVENT_TYPES =
+            Set.of(
+                    "card_impression",
+                    "card_click",
+                    "bridge_suggestion_click",
+                    "memory_recall_impression",
+                    "memory_recall_click",
+                    "search_link_click",
+                    "dismiss_card",
+                    "page_dwell_10s",
+                    "page_dwell_30s",
+                    "page_dwell_60s");
 
     private final InternalGrpcClients grpcClients;
     private final RequestContextFactory contextFactory;
@@ -85,6 +100,7 @@ public class BrowserFacadeService {
     public BrowserAnnotationResponse annotatePage(BrowserAnnotateRequest request) {
         BrowserAnnotateRequest.PageSnapshot snapshot = requireSnapshot(request);
         validateSnapshot(snapshot);
+        String requestId = UUID.randomUUID().toString();
 
         RequestContext context =
                 contextFactory.create().toBuilder()
@@ -108,10 +124,14 @@ public class BrowserFacadeService {
                         inference.entitiesById().keySet(),
                         recommendations.recommendationResponse(),
                         recommendations.entitiesById());
+        List<BrowserAnnotationResponse.Recommendation> recommendationCards =
+                toRecommendations(recommendations);
         List<BrowserAnnotationResponse.AnnotationSearchLink> searchLinks = buildSearchLinks(pageEntities);
 
         String headStatus =
                 determineHeadStatus(snapshot, pageEntities, related.degraded(), recommendations.degraded());
+        String generatedAt =
+                OffsetDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
 
         return new BrowserAnnotationResponse(
                 headStatus,
@@ -120,7 +140,18 @@ public class BrowserFacadeService {
                 graphRelations,
                 bridgeSuggestions,
                 List.of(),
-                searchLinks);
+                searchLinks,
+                recommendationCards,
+                new BrowserAnnotationResponse.Metadata(
+                        requestId,
+                        generatedAt,
+                        "browser_sidepanel",
+                        "browser_ranker",
+                        recommendations.degraded()
+                                ? null
+                                : blankToNull(
+                                        recommendations.recommendationResponse().getActiveModelVersion()),
+                        recommendations.degraded()));
     }
 
     public BrowserEventsBatchResponse ingestEvents(BrowserEventsBatchRequest request) {
@@ -135,8 +166,17 @@ public class BrowserFacadeService {
         StreamingSignalServiceGrpc.StreamingSignalServiceBlockingStub streamingStub =
                 grpcClients.getStreamingSignalServiceStub();
         int accepted = 0;
+        List<BrowserEventsBatchResponse.RejectedEvent> rejected = new ArrayList<>();
         for (BrowserEventsBatchRequest.BrowserEventEnvelope event : events) {
             if (event == null || event.type() == null || event.type().isBlank()) {
+                continue;
+            }
+            if (properties.requestIdRequired()
+                    && CAUSAL_EVENT_TYPES.contains(event.type())
+                    && isBlank(event.requestId())) {
+                rejected.add(
+                        new BrowserEventsBatchResponse.RejectedEvent(
+                                event.eventId(), "requestId_required"));
                 continue;
             }
 
@@ -151,6 +191,9 @@ public class BrowserFacadeService {
                             .setSource("extension")
                             .setQuery("")
                             .setPayloadJson(serializePayload(event));
+            if (!isBlank(event.requestId())) {
+                envelope.setRequestId(event.requestId());
+            }
 
             Integer position = extractNumericPosition(event.payload());
             if (position != null) {
@@ -162,10 +205,14 @@ public class BrowserFacadeService {
                             RecordUserEventRequest.newBuilder().setEvent(envelope.build()).build());
             if (!response.getStatus().isBlank()) {
                 accepted++;
+            } else {
+                rejected.add(
+                        new BrowserEventsBatchResponse.RejectedEvent(
+                                event.eventId(), "downstream_rejected"));
             }
         }
 
-        return new BrowserEventsBatchResponse(accepted, List.of());
+        return new BrowserEventsBatchResponse(accepted, List.copyOf(rejected));
     }
 
     private InferenceResult inferEntities(
@@ -473,6 +520,30 @@ public class BrowserFacadeService {
         return results;
     }
 
+    private List<BrowserAnnotationResponse.Recommendation> toRecommendations(
+            RecommendationResult recommendationResult) {
+        if (recommendationResult.degraded() || recommendationResult.recommendationResponse() == null) {
+            return List.of();
+        }
+
+        List<BrowserAnnotationResponse.Recommendation> results = new ArrayList<>();
+        for (Recommendation recommendation :
+                recommendationResult.recommendationResponse().getRecommendationsList().stream()
+                        .limit(10)
+                        .toList()) {
+            Entity entity = recommendationResult.entitiesById().get(recommendation.getEntityId());
+            results.add(
+                    new BrowserAnnotationResponse.Recommendation(
+                            recommendation.getEntityId(),
+                            entity != null ? entity.getCanonicalName() : recommendation.getEntityId(),
+                            recommendation.getScore(),
+                            recommendation.getReasonRefsList().stream()
+                                    .map(reason -> reason.getKey())
+                                    .toList()));
+        }
+        return results;
+    }
+
     private List<BrowserAnnotationResponse.AnnotationSearchLink> buildSearchLinks(
             List<BrowserAnnotationResponse.AnnotationEntity> pageEntities) {
         if (properties.frontendBaseUrl().isBlank()) {
@@ -743,6 +814,10 @@ public class BrowserFacadeService {
         return value == null ? "" : value.toString().trim();
     }
 
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
     private String serializePayload(BrowserEventsBatchRequest.BrowserEventEnvelope event) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("eventId", event.eventId());
@@ -829,6 +904,10 @@ public class BrowserFacadeService {
 
     private String safe(String value) {
         return value == null ? "" : value;
+    }
+
+    private String blankToNull(String value) {
+        return isBlank(value) ? null : value;
     }
 
     private String nullToEmpty(String value) {

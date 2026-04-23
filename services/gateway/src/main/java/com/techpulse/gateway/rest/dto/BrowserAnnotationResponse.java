@@ -9,7 +9,9 @@ public record BrowserAnnotationResponse(
         List<AnnotationRelation> graphRelations,
         List<AnnotationBridgeSuggestion> bridgeSuggestions,
         List<AnnotationMemoryRecall> memoryRecall,
-        List<AnnotationSearchLink> searchLinks) {
+        List<AnnotationSearchLink> searchLinks,
+        List<Recommendation> recommendations,
+        Metadata metadata) {
     public record AnnotationEntity(
             String id, String label, double score, String description, String source) {}
 
@@ -23,4 +25,15 @@ public record BrowserAnnotationResponse(
     public record AnnotationMemoryRecall(String id, String label, String snippet) {}
 
     public record AnnotationSearchLink(String id, String title, String url) {}
+
+    public record Recommendation(
+            String entityId, String canonicalName, double score, List<String> reasonCodes) {}
+
+    public record Metadata(
+            String requestId,
+            String generatedAt,
+            String surfaceScope,
+            String modelFamily,
+            String modelVersion,
+            boolean scorerFallback) {}
 }

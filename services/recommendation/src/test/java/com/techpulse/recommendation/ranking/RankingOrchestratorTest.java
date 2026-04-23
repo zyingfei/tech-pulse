@@ -4,12 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.techpulse.proto.recommendation.Recommendation;
+import com.techpulse.recommendation.shadow.ShadowObservationRecorder;
+import com.techpulse.recommendation.shadow.ShadowSamplingPolicyProvider;
 import java.sql.Connection;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import javax.sql.DataSource;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -271,6 +278,7 @@ class RankingOrchestratorTest {
                                 "",
                                 null,
                                 null,
+                                "",
                                 Set.of(),
                                 Map.of(
                                         "entity-x",
@@ -293,11 +301,346 @@ class RankingOrchestratorTest {
                                 "",
                                 null,
                                 null,
+                                "",
                                 Set.of("entity-x"),
                                 Map.of("entity-x", Set.of("graph_neighbor"))));
 
         Recommendation rec = result.recommendations().get(0);
         assertThat(rec.getReasonRefsList().stream().map(r -> r.getKey()).toList())
                 .containsExactly("trending", "graph_neighbor", "quality_fallback");
+    }
+
+    @Test
+    void shadowDisabled_returnsActiveResultWithoutObservation() {
+        CapturingScorer activeScorer =
+                new CapturingScorer(Map.of("a", 0.9d, "b", 0.1d), null);
+        CapturingScorer shadowScorer =
+                new CapturingScorer(Map.of("a", 0.2d, "b", 0.8d), null);
+        RecordingShadowObservationRecorder recorder = new RecordingShadowObservationRecorder();
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            RankingOrchestrator browserRanker =
+                    createBrowserRanker(
+                            activeScorer,
+                            shadowScorer,
+                            new FixedShadowSamplingPolicyProvider(false, true, 200),
+                            recorder,
+                            executor);
+
+            RankingOrchestrator.RankResult result =
+                    browserRanker.rank(
+                            List.of("a", "b"),
+                            10,
+                            new RankingOrchestrator.RankOptions(
+                                    false,
+                                    "",
+                                    "browser_sidepanel",
+                                    null,
+                                    "req-disabled",
+                                    Set.of(),
+                                    Map.of()));
+
+            assertThat(result.recommendations().stream().map(Recommendation::getEntityId).toList())
+                    .containsExactly("a", "b");
+            assertThat(recorder.recordCount).isZero();
+            assertThat(recorder.failureCount).isZero();
+        }
+    }
+
+    @Test
+    void shadowEnabled_recordsObservationAndKeepsActiveOrdering() {
+        CapturingScorer activeScorer =
+                new CapturingScorer(Map.of("a", 0.9d, "b", 0.1d), null);
+        CapturingScorer shadowScorer =
+                new CapturingScorer(Map.of("a", 0.1d, "b", 0.95d), null);
+        RecordingShadowObservationRecorder recorder = new RecordingShadowObservationRecorder();
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            RankingOrchestrator browserRanker =
+                    createBrowserRanker(
+                            activeScorer,
+                            shadowScorer,
+                            new FixedShadowSamplingPolicyProvider(true, true, 200),
+                            recorder,
+                            executor);
+
+            RankingOrchestrator.RankResult result =
+                    browserRanker.rank(
+                            List.of("a", "b"),
+                            10,
+                            new RankingOrchestrator.RankOptions(
+                                    false,
+                                    "",
+                                    "browser_sidepanel",
+                                    null,
+                                    "req-sampled",
+                                    Set.of(),
+                                    Map.of()));
+
+            assertThat(result.recommendations().stream().map(Recommendation::getEntityId).toList())
+                    .containsExactly("a", "b");
+            assertThat(recorder.recordCount).isEqualTo(1);
+            assertThat(recorder.failureCount).isZero();
+            assertThat(recorder.lastObservation).isNotNull();
+            assertThat(recorder.lastObservation.activeModelId()).isEqualTo("active-browser-v1");
+            assertThat(recorder.lastObservation.shadowModelId()).isEqualTo("shadow-browser-v2");
+            assertThat(recorder.lastObservation.activeRecommendations().stream()
+                            .map(Recommendation::getEntityId)
+                            .toList())
+                    .containsExactly("a", "b");
+            assertThat(recorder.lastObservation.shadowRecommendations().stream()
+                            .map(Recommendation::getEntityId)
+                            .toList())
+                    .containsExactly("b", "a");
+            assertThat(activeScorer.lastEntityIdsRef).isSameAs(shadowScorer.lastEntityIdsRef);
+            assertThat(activeScorer.lastFeaturesRef).isSameAs(shadowScorer.lastFeaturesRef);
+        }
+    }
+
+    @Test
+    void missingShadowScorer_skipsObservationAndReturnsActiveResult() {
+        CapturingScorer activeScorer =
+                new CapturingScorer(Map.of("a", 0.9d, "b", 0.1d), null);
+        RecordingShadowObservationRecorder recorder = new RecordingShadowObservationRecorder();
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            RankingOrchestrator browserRanker =
+                    createBrowserRanker(
+                            activeScorer,
+                            null,
+                            new FixedShadowSamplingPolicyProvider(true, true, 200),
+                            recorder,
+                            executor);
+
+            RankingOrchestrator.RankResult result =
+                    browserRanker.rank(
+                            List.of("a", "b"),
+                            10,
+                            new RankingOrchestrator.RankOptions(
+                                    false,
+                                    "",
+                                    "browser_sidepanel",
+                                    null,
+                                    "req-no-shadow",
+                                    Set.of(),
+                                    Map.of()));
+
+            assertThat(result.recommendations().stream().map(Recommendation::getEntityId).toList())
+                    .containsExactly("a", "b");
+            assertThat(recorder.recordCount).isZero();
+            assertThat(recorder.failureCount).isZero();
+        }
+    }
+
+    @Test
+    void shadowFailure_recordsErrorAndReturnsActiveResult() {
+        CapturingScorer activeScorer =
+                new CapturingScorer(Map.of("a", 0.9d, "b", 0.1d), null);
+        CapturingScorer shadowScorer =
+                new CapturingScorer(Map.of(), new IllegalStateException("shadow blew up"));
+        RecordingShadowObservationRecorder recorder = new RecordingShadowObservationRecorder();
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            RankingOrchestrator browserRanker =
+                    createBrowserRanker(
+                            activeScorer,
+                            shadowScorer,
+                            new FixedShadowSamplingPolicyProvider(true, true, 200),
+                            recorder,
+                            executor);
+
+            RankingOrchestrator.RankResult result =
+                    browserRanker.rank(
+                            List.of("a", "b"),
+                            10,
+                            new RankingOrchestrator.RankOptions(
+                                    false,
+                                    "",
+                                    "browser_sidepanel",
+                                    null,
+                                    "req-shadow-fail",
+                                    Set.of(),
+                                    Map.of()));
+
+            assertThat(result.recommendations().stream().map(Recommendation::getEntityId).toList())
+                    .containsExactly("a", "b");
+            assertThat(recorder.recordCount).isZero();
+            assertThat(recorder.failureCount).isEqualTo(1);
+            assertThat(recorder.lastFailure).isNotNull();
+            assertThat(recorder.lastFailure.error().get("type")).isEqualTo("shadow_error");
+        }
+    }
+
+    private RankingOrchestrator createBrowserRanker(
+            CapturingScorer activeScorer,
+            CapturingScorer shadowScorer,
+            ShadowSamplingPolicyProvider policyProvider,
+            RecordingShadowObservationRecorder recorder,
+            ExecutorService executor) {
+        RankingPolicyRecord policyRecord =
+                new RankingPolicyRecord(
+                        "browser-policy-v1",
+                        "browser-features-v1",
+                        Map.of("growth_score", 1.0d),
+                        null);
+        Map<String, Map<String, FeatureEntry>> features =
+                Map.of(
+                        "a", Map.of("growth_score", new FeatureEntry(0.9d, 1.0d)),
+                        "b", Map.of("growth_score", new FeatureEntry(0.1d, 1.0d)));
+        return new RankingOrchestrator(
+                new StubRankingPolicyQueryService(policyRecord),
+                new StubTechFeatureQueryService(features),
+                new StubScorerFactory(activeScorer, shadowScorer),
+                policyProvider,
+                recorder,
+                executor);
+    }
+
+    private static final class StubRankingPolicyQueryService extends RankingPolicyQueryService {
+        private final RankingPolicyRecord policyRecord;
+
+        private StubRankingPolicyQueryService(RankingPolicyRecord policyRecord) {
+            super(null, null);
+            this.policyRecord = policyRecord;
+        }
+
+        @Override
+        public Optional<RankingPolicyRecord> findPolicyForSurface(String surface) {
+            return Optional.of(policyRecord);
+        }
+    }
+
+    private static final class StubTechFeatureQueryService extends TechFeatureQueryService {
+        private final Map<String, Map<String, FeatureEntry>> features;
+
+        private StubTechFeatureQueryService(Map<String, Map<String, FeatureEntry>> features) {
+            super(null);
+            this.features = features;
+        }
+
+        @Override
+        public Map<String, Map<String, FeatureEntry>> loadFeaturesWithConfidence(
+                List<String> entityIds, String sessionId, String surface) {
+            return features;
+        }
+    }
+
+    private static final class StubScorerFactory extends ScorerFactory {
+        private final CapturingScorer activeScorer;
+        private final CapturingScorer shadowScorer;
+
+        private StubScorerFactory(CapturingScorer activeScorer, CapturingScorer shadowScorer) {
+            super(new LinearScorer(), null, new ObjectMapper());
+            this.activeScorer = activeScorer;
+            this.shadowScorer = shadowScorer;
+        }
+
+        @Override
+        public Optional<ResolvedScorer> resolveSlot(String surfaceScope, String modelFamily, String slot) {
+            if (!"browser_sidepanel".equals(surfaceScope)
+                    || !"browser_ranker".equals(modelFamily)) {
+                return Optional.empty();
+            }
+            if ("active".equals(slot)) {
+                return Optional.of(
+                        new ResolvedScorer(
+                                "active-browser-v1",
+                                "1",
+                                "linear:baseline",
+                                "linear",
+                                "schema-v1",
+                                activeScorer));
+            }
+            if ("shadow".equals(slot) && shadowScorer != null) {
+                return Optional.of(
+                        new ResolvedScorer(
+                                "shadow-browser-v2",
+                                "2",
+                                "linear:baseline",
+                                "linear",
+                                "schema-v2",
+                                shadowScorer));
+            }
+            return Optional.empty();
+        }
+    }
+
+    private static final class FixedShadowSamplingPolicyProvider extends ShadowSamplingPolicyProvider {
+        private final boolean enabled;
+        private final boolean shouldSample;
+        private final int maxExtraLatencyMs;
+
+        private FixedShadowSamplingPolicyProvider(
+                boolean enabled, boolean shouldSample, int maxExtraLatencyMs) {
+            super(null);
+            this.enabled = enabled;
+            this.shouldSample = shouldSample;
+            this.maxExtraLatencyMs = maxExtraLatencyMs;
+        }
+
+        @Override
+        public boolean isEnabled(String surfaceScope, String modelFamily) {
+            return enabled;
+        }
+
+        @Override
+        public boolean shouldSample(String surfaceScope, String modelFamily, String requestId) {
+            return enabled && shouldSample;
+        }
+
+        @Override
+        public int maxExtraLatencyMs(String surfaceScope, String modelFamily) {
+            return maxExtraLatencyMs;
+        }
+    }
+
+    private static final class RecordingShadowObservationRecorder
+            implements ShadowObservationRecorder {
+        private int recordCount;
+        private int failureCount;
+        private Observation lastObservation;
+        private FailureObservation lastFailure;
+
+        @Override
+        public void record(Observation observation) {
+            this.recordCount++;
+            this.lastObservation = observation;
+        }
+
+        @Override
+        public void recordFailure(FailureObservation failureObservation) {
+            this.failureCount++;
+            this.lastFailure = failureObservation;
+        }
+    }
+
+    private static final class CapturingScorer implements Scorer {
+        private final Map<String, Double> scores;
+        private final RuntimeException failure;
+        private List<String> lastEntityIdsRef;
+        private Map<String, Map<String, FeatureEntry>> lastFeaturesRef;
+
+        private CapturingScorer(Map<String, Double> scores, RuntimeException failure) {
+            this.scores = scores;
+            this.failure = failure;
+        }
+
+        @Override
+        public List<ScoredCandidate> score(
+                List<String> entityIds,
+                Map<String, Map<String, FeatureEntry>> features,
+                Map<String, Double> weights) {
+            this.lastEntityIdsRef = entityIds;
+            this.lastFeaturesRef = features;
+            if (failure != null) {
+                throw failure;
+            }
+            List<ScoredCandidate> scored = new ArrayList<>();
+            for (String entityId : entityIds) {
+                scored.add(
+                        new ScoredCandidate(
+                                entityId,
+                                scores.getOrDefault(entityId, 0.0d),
+                                features.getOrDefault(entityId, Map.of())));
+            }
+            scored.sort(Comparator.comparingDouble(ScoredCandidate::score).reversed());
+            return scored;
+        }
     }
 }

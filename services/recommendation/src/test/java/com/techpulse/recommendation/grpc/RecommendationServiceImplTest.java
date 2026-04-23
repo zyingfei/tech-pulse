@@ -84,6 +84,52 @@ class RecommendationServiceImplTest {
         assertThat(observer.value.get().getRecommendationsCount()).isEqualTo(1);
     }
 
+    @Test
+    void browserSidepanelDiscover_populatesActiveModelVersion() {
+        CandidateProvider graphNeighbor =
+                new CandidateProvider() {
+                    @Override
+                    public String name() {
+                        return "graph_neighbor";
+                    }
+
+                    @Override
+                    public List<String> generateCandidates(CandidateContext context) {
+                        return List.of("redis");
+                    }
+                };
+
+        CapturingRanker ranker =
+                new CapturingRanker(
+                        new RankResult(
+                                List.of(
+                                        Recommendation.newBuilder()
+                                                .setEntityId("redis")
+                                                .setRank(1)
+                                                .build()),
+                                "discover-v1",
+                                "v2",
+                                "baseline-linear-browser-v1",
+                                "baseline-linear-browser-v1"));
+
+        RecommendationServiceImpl service =
+                new RecommendationServiceImpl(List.of(graphNeighbor), ranker);
+        RecordingObserver<DiscoverTechnologiesResponse> observer = new RecordingObserver<>();
+
+        service.discoverTechnologies(
+                DiscoverTechnologiesRequest.newBuilder()
+                        .addSeedEntityIds("docker")
+                        .setSurface("browser_sidepanel")
+                        .setContext(RequestContext.newBuilder().setRequestId("req-123").build())
+                        .build(),
+                observer);
+
+        assertThat(ranker.lastOptions.requestId()).isEqualTo("req-123");
+        assertThat(observer.value.get()).isNotNull();
+        assertThat(observer.value.get().getActiveModelVersion())
+                .isEqualTo("baseline-linear-browser-v1");
+    }
+
     private static final class CapturingRanker extends RankingOrchestrator {
         private final RankResult result;
         private List<String> lastEntityIds = List.of();

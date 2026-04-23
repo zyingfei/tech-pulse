@@ -1,11 +1,15 @@
 package com.techpulse.gateway.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.techpulse.gateway.Application;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
 import com.techpulse.gateway.rest.dto.BrowserConfigResponse;
+import com.techpulse.gateway.rest.dto.BrowserEventsBatchResponse;
 import com.techpulse.proto.catalog.BatchEntityResponse;
 import com.techpulse.proto.catalog.BatchGetEntitiesRequest;
 import com.techpulse.proto.catalog.CatalogServiceGrpc;
@@ -27,12 +31,14 @@ import com.techpulse.proto.registry.RelationRef;
 import com.techpulse.proto.streaming.RecordUserEventRequest;
 import com.techpulse.proto.streaming.RecordUserEventResponse;
 import com.techpulse.proto.streaming.StreamingSignalServiceGrpc;
+import io.grpc.Status;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.StreamObserver;
 import java.net.URI;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -59,6 +65,8 @@ class BrowserFacadeControllerTest {
 
     @LocalServerPort private int port;
 
+    @Autowired private ObjectMapper objectMapper;
+
     @Autowired private TestRestTemplate restTemplate;
 
     @MockBean private InternalGrpcClients internalGrpcClients;
@@ -66,10 +74,16 @@ class BrowserFacadeControllerTest {
     private ManagedChannel channel;
     private Server server;
     private final List<RecordUserEventRequest> recordedEvents = new ArrayList<>();
+    private DiscoverTechnologiesResponse recommendationResponse;
+    private boolean recommendationServiceFails;
+    private Status recommendationServiceFailureStatus;
 
     @BeforeEach
     void setUp() throws Exception {
         recordedEvents.clear();
+        recommendationResponse = DiscoverTechnologiesResponse.getDefaultInstance();
+        recommendationServiceFails = false;
+        recommendationServiceFailureStatus = Status.UNAVAILABLE;
 
         Map<String, Entity> entities =
                 Map.of(
@@ -205,22 +219,14 @@ class BrowserFacadeControllerTest {
                                     public void discoverTechnologies(
                                             DiscoverTechnologiesRequest request,
                                             StreamObserver<DiscoverTechnologiesResponse> responseObserver) {
-                                        Recommendation recommendation =
-                                                Recommendation.newBuilder()
-                                                        .setEntityId("timescaledb")
-                                                        .setScore(
-                                                                request.getSeedEntityIdsCount() > 0
-                                                                        ? 0.88f
-                                                                        : 0.61f)
-                                                        .addReasonRefs(
-                                                                ReasonRef.newBuilder()
-                                                                        .setKey("semantic_match")
-                                                                        .build())
-                                                        .build();
-                                        responseObserver.onNext(
-                                                DiscoverTechnologiesResponse.newBuilder()
-                                                        .addRecommendations(recommendation)
-                                                        .build());
+                                        if (recommendationServiceFails) {
+                                            responseObserver.onError(
+                                                    recommendationServiceFailureStatus
+                                                            .withDescription("recommendation degraded")
+                                                            .asRuntimeException());
+                                            return;
+                                        }
+                                        responseObserver.onNext(recommendationResponse);
                                         responseObserver.onCompleted();
                                     }
                                 })
@@ -281,6 +287,13 @@ class BrowserFacadeControllerTest {
 
     @Test
     void annotatePageReturnsRenderableBrowserPayload() {
+        recommendationResponse =
+                recommendationResponse(
+                        "baseline-linear-browser-v1",
+                        recommendation("timescaledb", 0.91f, "semantic_match", "graph_proximity"),
+                        recommendation("mysql", 0.76f, "adjacent_usage"),
+                        recommendation("zookeeper", 0.52f, "co_deployment"));
+
         Map<String, Object> body =
                 Map.of(
                         "visitorId",
@@ -341,6 +354,7 @@ class BrowserFacadeControllerTest {
                         uri("/api/browser/annotate-page"), new HttpEntity<>(body, headers), Map.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).containsKeys("recommendations", "metadata");
         assertThat(response.getBody().get("headStatus")).isEqualTo("complete");
 
         @SuppressWarnings("unchecked")
@@ -369,6 +383,39 @@ class BrowserFacadeControllerTest {
         List<Map<String, Object>> memoryRecall =
                 (List<Map<String, Object>>) response.getBody().get("memoryRecall");
         assertThat(memoryRecall).isEmpty();
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> recommendations =
+                (List<Map<String, Object>>) response.getBody().get("recommendations");
+        assertThat(recommendations).hasSize(3);
+        assertThat(recommendations)
+                .extracting(item -> item.get("entityId"))
+                .containsExactly("timescaledb", "mysql", "zookeeper");
+        assertThat(recommendations)
+                .extracting(item -> item.get("canonicalName"))
+                .containsExactly("TimescaleDB", "MySQL", "ZooKeeper");
+        assertThat((List<String>) recommendations.get(0).get("reasonCodes"))
+                .containsExactly("semantic_match", "graph_proximity");
+        assertThat((List<String>) recommendations.get(1).get("reasonCodes"))
+                .containsExactly("adjacent_usage");
+        assertThat((List<String>) recommendations.get(2).get("reasonCodes"))
+                .containsExactly("co_deployment");
+        assertThat(((Number) recommendations.get(0).get("score")).doubleValue()).isBetween(0.909d, 0.911d);
+        assertThat(((Number) recommendations.get(1).get("score")).doubleValue()).isBetween(0.759d, 0.761d);
+        assertThat(((Number) recommendations.get(2).get("score")).doubleValue()).isBetween(0.519d, 0.521d);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> metadata = (Map<String, Object>) response.getBody().get("metadata");
+        assertThat(metadata.get("requestId"))
+                .isInstanceOf(String.class)
+                .asString()
+                .matches("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
+        assertThat(metadata.get("generatedAt")).isInstanceOf(String.class);
+        OffsetDateTime.parse((String) metadata.get("generatedAt"));
+        assertThat(metadata.get("surfaceScope")).isEqualTo("browser_sidepanel");
+        assertThat(metadata.get("modelFamily")).isEqualTo("browser_ranker");
+        assertThat(metadata.get("modelVersion")).isEqualTo("baseline-linear-browser-v1");
+        assertThat(metadata.get("scorerFallback")).isEqualTo(false);
     }
 
     @Test
@@ -411,6 +458,73 @@ class BrowserFacadeControllerTest {
         assertThat(recordedEvents.get(0).getEvent().getEntityId()).isEqualTo("postgres");
         assertThat(recordedEvents.get(0).getEvent().getEventType()).isEqualTo("entity_click");
         assertThat(recordedEvents.get(0).getEvent().getPayloadJson()).contains("\"eventId\":\"evt-1\"");
+    }
+
+    @Test
+    void causalEventsWithoutRequestIdAreAcceptedWhenFlagIsOff() {
+        Map<String, Object> body =
+                Map.of(
+                        "events",
+                                List.of(
+                                        Map.of(
+                                                "eventId",
+                                                        "evt-causal-off",
+                                                "type",
+                                                        "search_link_click",
+                                                "occurredAt",
+                                                        "2026-04-22T19:30:00Z",
+                                                "visitorId",
+                                                        "visitor-1",
+                                                "sessionId",
+                                                        "session-1",
+                                                "tabSessionId",
+                                                        "tab-session-1",
+                                                "tabId",
+                                                        7,
+                                                "pageUrl",
+                                                        "https://example.com/postgres-kafka-react",
+                                                "payload",
+                                                        Map.of(
+                                                                "cardId",
+                                                                        "search:postgres",
+                                                                "source",
+                                                                        "searchLinks"))));
+
+        ResponseEntity<Map> response =
+                restTemplate.postForEntity(uri("/api/browser/events:batch"), body, Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().get("accepted")).isEqualTo(1);
+        assertThat(recordedEvents).hasSize(1);
+        assertThat(recordedEvents.get(0).getEvent().getEventType()).isEqualTo("search_link_click");
+        assertThat(recordedEvents.get(0).getEvent().getRequestId()).isBlank();
+    }
+
+    @Test
+    void browserEventsBatchResponseSerializesRejectedEventsAsStructuredObjects()
+            throws JsonProcessingException {
+        BrowserEventsBatchResponse response =
+                new BrowserEventsBatchResponse(
+                        0,
+                        List.of(
+                                new BrowserEventsBatchResponse.RejectedEvent(
+                                        "evt-123", "requestId_required")));
+
+        String json = objectMapper.writeValueAsString(response);
+
+        assertThat(json)
+                .isEqualTo(
+                        "{\"accepted\":0,\"rejected\":[{\"eventId\":\"evt-123\",\"reason\":\"requestId_required\"}]}");
+    }
+
+    @Test
+    void browserEventsBatchResponseRejectsLegacyStringRejectedPayload() {
+        assertThatThrownBy(
+                        () ->
+                                objectMapper.readValue(
+                                        "{\"accepted\":0,\"rejected\":[\"legacy-string\"]}",
+                                        BrowserEventsBatchResponse.class))
+                .isInstanceOf(JsonProcessingException.class);
     }
 
     @Test
@@ -468,6 +582,215 @@ class BrowserFacadeControllerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody().get("headStatus")).isEqualTo("empty");
         assertThat((List<?>) response.getBody().get("pageEntities")).isEmpty();
+    }
+
+    @Test
+    void annotatePageResponseIncludesMetadataAndRecommendations() {
+        recommendationResponse =
+                recommendationResponse(
+                        "baseline-linear-browser-v1",
+                        recommendation("timescaledb", 0.88f, "semantic_match"),
+                        recommendation("mysql", 0.67f, "adjacent_usage"));
+
+        Map<String, Object> body =
+                Map.of(
+                        "visitorId",
+                                "visitor-meta",
+                        "sessionId",
+                                "session-meta",
+                        "tabSessionId",
+                                "tab-session-meta",
+                        "snapshot",
+                                Map.of(
+                                        "url",
+                                                "https://example.com/postgres",
+                                        "canonicalUrl",
+                                                "https://example.com/postgres",
+                                        "domain",
+                                                "example.com",
+                                        "title",
+                                                "Postgres",
+                                        "visibleText",
+                                                "Postgres",
+                                        "headings",
+                                                List.of(),
+                                        "links",
+                                                List.of(),
+                                        "selectedText",
+                                                "",
+                                        "contentHash",
+                                                "hash-meta",
+                                        "extractionMeta",
+                                                Map.of(
+                                                        "visibleTextLength",
+                                                                8,
+                                                        "selectedTextLength",
+                                                                0,
+                                                        "headingsCollected",
+                                                                0,
+                                                        "linksCollected",
+                                                                0,
+                                                        "visibleTextTruncated",
+                                                                false,
+                                                        "selectedTextTruncated",
+                                                                false,
+                                                        "headingsTruncated",
+                                                                false,
+                                                        "linksTruncated",
+                                                                false)));
+
+        ResponseEntity<Map> response =
+                restTemplate.postForEntity(uri("/api/browser/annotate-page"), body, Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).containsKeys("recommendations", "metadata");
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> recommendations =
+                (List<Map<String, Object>>) response.getBody().get("recommendations");
+        assertThat(recommendations)
+                .extracting(item -> item.get("entityId"))
+                .containsExactly("timescaledb", "mysql");
+        assertThat(recommendations)
+                .extracting(item -> item.get("canonicalName"))
+                .containsExactly("TimescaleDB", "MySQL");
+        assertThat((List<String>) recommendations.get(0).get("reasonCodes"))
+                .containsExactly("semantic_match");
+        assertThat((List<String>) recommendations.get(1).get("reasonCodes"))
+                .containsExactly("adjacent_usage");
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> metadata = (Map<String, Object>) response.getBody().get("metadata");
+        assertThat(metadata).isNotNull();
+        assertThat(metadata.get("requestId"))
+                .isInstanceOf(String.class)
+                .asString()
+                .matches("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
+        assertThat(metadata.get("generatedAt")).isInstanceOf(String.class);
+        OffsetDateTime.parse((String) metadata.get("generatedAt"));
+        assertThat(metadata.get("surfaceScope")).isEqualTo("browser_sidepanel");
+        assertThat(metadata.get("modelFamily")).isEqualTo("browser_ranker");
+        assertThat(metadata.get("modelVersion")).isEqualTo("baseline-linear-browser-v1");
+        assertThat(metadata.get("scorerFallback")).isEqualTo(false);
+    }
+
+    @Test
+    void annotatePageFailsOpenOnRecommendationDeadlineExceeded() {
+        // §7.1 fail-open breadth: DEADLINE_EXCEEDED is treated the same as UNAVAILABLE —
+        // the gateway must not leak a specific gRPC status to the user and must hold the
+        // structured degraded contract (empty recommendations, scorerFallback=true,
+        // headStatus=partial, HTTP 200, requestId still present).
+        recommendationServiceFails = true;
+        recommendationServiceFailureStatus = Status.DEADLINE_EXCEEDED;
+
+        ResponseEntity<Map> response =
+                restTemplate.postForEntity(
+                        uri("/api/browser/annotate-page"),
+                        failOpenBreadthSampleBody("deadline-exceeded"),
+                        Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().get("headStatus")).isEqualTo("partial");
+        assertThat((List<?>) response.getBody().get("recommendations")).isEmpty();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> metadata = (Map<String, Object>) response.getBody().get("metadata");
+        assertThat(metadata.get("scorerFallback")).isEqualTo(true);
+        assertThat(metadata.get("modelVersion")).isNull();
+        assertThat(metadata.get("requestId")).isNotNull();
+    }
+
+    @Test
+    void annotatePageFailsOpenOnRecommendationInternalError() {
+        // §7.1 fail-open breadth: INTERNAL errors from the recommendation service
+        // must also degrade gracefully (independent test case per adversarial-review
+        // discipline — a shared degraded test would mask code paths that special-case
+        // a single status code).
+        recommendationServiceFails = true;
+        recommendationServiceFailureStatus = Status.INTERNAL;
+
+        ResponseEntity<Map> response =
+                restTemplate.postForEntity(
+                        uri("/api/browser/annotate-page"),
+                        failOpenBreadthSampleBody("internal"),
+                        Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().get("headStatus")).isEqualTo("partial");
+        assertThat((List<?>) response.getBody().get("recommendations")).isEmpty();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> metadata = (Map<String, Object>) response.getBody().get("metadata");
+        assertThat(metadata.get("scorerFallback")).isEqualTo(true);
+        assertThat(metadata.get("modelVersion")).isNull();
+        assertThat(metadata.get("requestId")).isNotNull();
+    }
+
+    @Test
+    void annotatePageReturnsEmptyRecommendationsAndPartialHeadStatusWhenRecommendationServiceDegrades() {
+        recommendationServiceFails = true;
+
+        Map<String, Object> body =
+                Map.of(
+                        "visitorId",
+                                "visitor-degraded",
+                        "sessionId",
+                                "session-degraded",
+                        "tabSessionId",
+                                "tab-session-degraded",
+                        "snapshot",
+                                Map.of(
+                                        "url",
+                                                "https://example.com/postgres-kafka-react",
+                                        "canonicalUrl",
+                                                "https://example.com/postgres-kafka-react",
+                                        "domain",
+                                                "example.com",
+                                        "title",
+                                                "Postgres Kafka React stack",
+                                        "visibleText",
+                                                "We use Postgres and Kafka with React in production.",
+                                        "headings",
+                                                List.of(
+                                                        Map.of(
+                                                                "level",
+                                                                        1,
+                                                                "text",
+                                                                        "React on Kafka with Postgres")),
+                                        "links",
+                                                List.of(),
+                                        "selectedText",
+                                                "Postgres Kafka React",
+                                        "contentHash",
+                                                "hash-degraded",
+                                        "extractionMeta",
+                                                Map.of(
+                                                        "visibleTextLength",
+                                                                53,
+                                                        "selectedTextLength",
+                                                                21,
+                                                        "headingsCollected",
+                                                                1,
+                                                        "linksCollected",
+                                                                0,
+                                                        "visibleTextTruncated",
+                                                                false,
+                                                        "selectedTextTruncated",
+                                                                false,
+                                                        "headingsTruncated",
+                                                                false,
+                                                        "linksTruncated",
+                                                                false)));
+
+        ResponseEntity<Map> response =
+                restTemplate.postForEntity(uri("/api/browser/annotate-page"), body, Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().get("headStatus")).isEqualTo("partial");
+        assertThat((List<?>) response.getBody().get("recommendations")).isEmpty();
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> metadata = (Map<String, Object>) response.getBody().get("metadata");
+        assertThat(metadata.get("scorerFallback")).isEqualTo(true);
+        assertThat(metadata.get("modelVersion")).isNull();
     }
 
     @Test
@@ -536,6 +859,35 @@ class BrowserFacadeControllerTest {
         return URI.create("http://localhost:" + port + path);
     }
 
+    /** Minimal but complete annotate-page body used across §7.1 fail-open breadth tests. */
+    private static Map<String, Object> failOpenBreadthSampleBody(String tag) {
+        return Map.of(
+                "visitorId", "visitor-" + tag,
+                "sessionId", "session-" + tag,
+                "tabSessionId", "tab-session-" + tag,
+                "snapshot",
+                        Map.of(
+                                "url", "https://example.com/" + tag,
+                                "canonicalUrl", "https://example.com/" + tag,
+                                "domain", "example.com",
+                                "title", "Fail-open breadth probe",
+                                "visibleText", "We use Postgres and Kafka with React in production.",
+                                "headings", List.of(),
+                                "links", List.of(),
+                                "selectedText", "",
+                                "contentHash", "hash-" + tag,
+                                "extractionMeta",
+                                        Map.of(
+                                                "visibleTextLength", 53,
+                                                "selectedTextLength", 0,
+                                                "headingsCollected", 0,
+                                                "linksCollected", 0,
+                                                "visibleTextTruncated", false,
+                                                "selectedTextTruncated", false,
+                                                "headingsTruncated", false,
+                                                "linksTruncated", false)));
+    }
+
     private Entity entity(
             String id, String canonicalName, String description, String homepageUrl, String repositoryUrl) {
         return Entity.newBuilder()
@@ -562,5 +914,212 @@ class BrowserFacadeControllerTest {
                 .setRelationRef(RelationRef.newBuilder().setKey(relationType).build())
                 .setWeight(weight)
                 .build();
+    }
+
+    private static DiscoverTechnologiesResponse recommendationResponse(
+            String activeModelVersion, Recommendation... recommendations) {
+        DiscoverTechnologiesResponse.Builder response = DiscoverTechnologiesResponse.newBuilder();
+        if (activeModelVersion != null) {
+            response.setActiveModelVersion(activeModelVersion);
+        }
+        for (Recommendation recommendation : recommendations) {
+            response.addRecommendations(recommendation);
+        }
+        return response.build();
+    }
+
+    private static Recommendation recommendation(String entityId, float score, String... reasonKeys) {
+        Recommendation.Builder recommendation =
+                Recommendation.newBuilder().setEntityId(entityId).setScore(score);
+        for (String reasonKey : reasonKeys) {
+            recommendation.addReasonRefs(ReasonRef.newBuilder().setKey(reasonKey).build());
+        }
+        return recommendation.build();
+    }
+}
+
+@SpringBootTest(
+        classes = Application.class,
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {
+            "grpc.server.port=0",
+            "techpulse.browser.events.request-id-required=true"
+        })
+class BrowserFacadeControllerRequestIdRequiredEnabledTest {
+
+    @LocalServerPort private int port;
+
+    @Autowired private TestRestTemplate restTemplate;
+
+    @MockBean private InternalGrpcClients internalGrpcClients;
+
+    private ManagedChannel channel;
+    private Server server;
+    private final List<RecordUserEventRequest> recordedEvents = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() throws Exception {
+        recordedEvents.clear();
+
+        String serverName = InProcessServerBuilder.generateName();
+        server =
+                InProcessServerBuilder.forName(serverName)
+                        .directExecutor()
+                        .addService(
+                                new StreamingSignalServiceGrpc.StreamingSignalServiceImplBase() {
+                                    @Override
+                                    public void recordUserEvent(
+                                            RecordUserEventRequest request,
+                                            StreamObserver<RecordUserEventResponse> responseObserver) {
+                                        recordedEvents.add(request);
+                                        responseObserver.onNext(
+                                                RecordUserEventResponse.newBuilder()
+                                                        .setEventId("evt-" + recordedEvents.size())
+                                                        .setStatus("accepted")
+                                                        .build());
+                                        responseObserver.onCompleted();
+                                    }
+                                })
+                        .build()
+                        .start();
+
+        channel = InProcessChannelBuilder.forName(serverName).directExecutor().build();
+        when(internalGrpcClients.getStreamingSignalServiceStub())
+                .thenReturn(StreamingSignalServiceGrpc.newBlockingStub(channel));
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (channel != null) {
+            channel.shutdownNow();
+        }
+        if (server != null) {
+            server.shutdownNow();
+        }
+    }
+
+    @Test
+    void causalEventWithoutRequestIdIsRejectedWhenFlagIsOn() {
+        ResponseEntity<BrowserEventsBatchResponse> response =
+                restTemplate.postForEntity(
+                        uri("/api/browser/events:batch"),
+                        eventsBatchRequest(
+                                Map.of(
+                                        "eventId",
+                                                "evt-causal-missing-request-id",
+                                        "type",
+                                                "card_click",
+                                        "occurredAt",
+                                                "2026-04-22T19:30:00Z",
+                                        "visitorId",
+                                                "visitor-1",
+                                        "sessionId",
+                                                "session-1",
+                                        "tabSessionId",
+                                                "tab-session-1",
+                                        "tabId",
+                                                7,
+                                        "pageUrl",
+                                                "https://example.com/postgres-kafka-react",
+                                        "payload",
+                                                Map.of(
+                                                        "cardId",
+                                                                "postgres",
+                                                        "source",
+                                                                "pageEntities"))),
+                        BrowserEventsBatchResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().accepted()).isZero();
+        assertThat(response.getBody().rejected())
+                .containsExactly(
+                        new BrowserEventsBatchResponse.RejectedEvent(
+                                "evt-causal-missing-request-id", "requestId_required"));
+        assertThat(recordedEvents).isEmpty();
+    }
+
+    @Test
+    void causalEventWithRequestIdIsAcceptedAndForwardedWhenFlagIsOn() {
+        ResponseEntity<BrowserEventsBatchResponse> response =
+                restTemplate.postForEntity(
+                        uri("/api/browser/events:batch"),
+                        eventsBatchRequest(
+                                Map.of(
+                                        "eventId",
+                                                "evt-causal-with-request-id",
+                                        "type",
+                                                "card_click",
+                                        "occurredAt",
+                                                "2026-04-22T19:30:00Z",
+                                        "visitorId",
+                                                "visitor-1",
+                                        "sessionId",
+                                                "session-1",
+                                        "tabSessionId",
+                                                "tab-session-1",
+                                        "tabId",
+                                                7,
+                                        "pageUrl",
+                                                "https://example.com/postgres-kafka-react",
+                                        "payload",
+                                                Map.of(
+                                                        "cardId",
+                                                                "postgres",
+                                                        "source",
+                                                                "pageEntities"),
+                                        "requestId",
+                                                "req-123")),
+                        BrowserEventsBatchResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().accepted()).isEqualTo(1);
+        assertThat(response.getBody().rejected()).isEmpty();
+        assertThat(recordedEvents).hasSize(1);
+        assertThat(recordedEvents.get(0).getEvent().getRequestId()).isEqualTo("req-123");
+    }
+
+    @Test
+    void nonCausalEventWithoutRequestIdIsAcceptedWhenFlagIsOn() {
+        ResponseEntity<BrowserEventsBatchResponse> response =
+                restTemplate.postForEntity(
+                        uri("/api/browser/events:batch"),
+                        eventsBatchRequest(
+                                Map.of(
+                                        "eventId",
+                                                "evt-non-causal",
+                                        "type",
+                                                "settings_changed",
+                                        "occurredAt",
+                                                "2026-04-22T19:30:00Z",
+                                        "visitorId",
+                                                "visitor-1",
+                                        "sessionId",
+                                                "session-1",
+                                        "tabSessionId",
+                                                "tab-session-1",
+                                        "tabId",
+                                                7,
+                                        "pageUrl",
+                                                "https://example.com/settings",
+                                        "payload",
+                                                Map.of("setting", "compact-cards"))),
+                        BrowserEventsBatchResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().accepted()).isEqualTo(1);
+        assertThat(response.getBody().rejected()).isEmpty();
+        assertThat(recordedEvents).hasSize(1);
+        assertThat(recordedEvents.get(0).getEvent().getRequestId()).isBlank();
+    }
+
+    private URI uri(String path) {
+        return URI.create("http://localhost:" + port + path);
+    }
+
+    private Map<String, Object> eventsBatchRequest(Map<String, Object> event) {
+        return Map.of("events", List.of(event));
     }
 }

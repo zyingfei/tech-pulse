@@ -42,9 +42,15 @@ class ScorerFactoryTest {
                         artifact_url TEXT,
                         metrics TEXT,
                         status TEXT DEFAULT 'shadow',
+                        surface_scope TEXT,
+                        model_family TEXT,
+                        slot TEXT,
+                        runtime TEXT,
+                        feature_schema_hash TEXT,
                         feature_snapshot_ver TEXT,
                         training_run_id TEXT,
-                        alias TEXT
+                        alias TEXT,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                     )
                     """);
         }
@@ -107,5 +113,81 @@ class ScorerFactoryTest {
         Scorer first = factory.resolveScorer(null);
         Scorer second = factory.resolveScorer(null);
         assertThat(first).isSameAs(second);
+    }
+
+    @Test
+    void resolveSlot_returnsActiveScopedRow() {
+        jdbcTemplate.update(
+                """
+                INSERT INTO model_registry_entry (
+                    model_id, version, artifact_url, status,
+                    surface_scope, model_family, slot, runtime, feature_schema_hash
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                "baseline-linear-browser-v1",
+                "1",
+                "linear:baseline",
+                "active",
+                "browser_sidepanel",
+                "browser_ranker",
+                "active",
+                "linear",
+                "schema-v1");
+
+        var resolved = factory.resolveSlot("browser_sidepanel", "browser_ranker", "active");
+
+        assertThat(resolved).isPresent();
+        assertThat(resolved.orElseThrow().modelId()).isEqualTo("baseline-linear-browser-v1");
+        assertThat(resolved.orElseThrow().modelVersion()).isEqualTo("1");
+        assertThat(resolved.orElseThrow().runtime()).isEqualTo("linear");
+        assertThat(resolved.orElseThrow().featureSchemaHash()).isEqualTo("schema-v1");
+        assertThat(resolved.orElseThrow().scorer()).isSameAs(linearScorer);
+    }
+
+    @Test
+    void resolveSlot_returnsEmptyWhenNoScopedRowExists() {
+        assertThat(factory.resolveSlot("browser_sidepanel", "browser_ranker", "active")).isEmpty();
+    }
+
+    @Test
+    void resolveSlot_distinguishesActiveAndShadowSlots() {
+        jdbcTemplate.update(
+                """
+                INSERT INTO model_registry_entry (
+                    model_id, version, artifact_url, status,
+                    surface_scope, model_family, slot, runtime
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                "baseline-linear-browser-v1",
+                "1",
+                "linear:baseline",
+                "active",
+                "browser_sidepanel",
+                "browser_ranker",
+                "active",
+                "linear");
+        jdbcTemplate.update(
+                """
+                INSERT INTO model_registry_entry (
+                    model_id, version, artifact_url, status,
+                    surface_scope, model_family, slot, runtime
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                "challenger-browser-v2",
+                "2",
+                "linear:baseline",
+                "shadow",
+                "browser_sidepanel",
+                "browser_ranker",
+                "shadow",
+                "linear");
+
+        var active = factory.resolveSlot("browser_sidepanel", "browser_ranker", "active");
+        var shadow = factory.resolveSlot("browser_sidepanel", "browser_ranker", "shadow");
+
+        assertThat(active).isPresent();
+        assertThat(shadow).isPresent();
+        assertThat(active.orElseThrow().modelId()).isEqualTo("baseline-linear-browser-v1");
+        assertThat(shadow.orElseThrow().modelId()).isEqualTo("challenger-browser-v2");
     }
 }

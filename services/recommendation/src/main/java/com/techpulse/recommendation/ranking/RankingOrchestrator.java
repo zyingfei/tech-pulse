@@ -5,16 +5,29 @@ import com.techpulse.proto.recommendation.Recommendation;
 import com.techpulse.proto.registry.FeatureRef;
 import com.techpulse.proto.registry.PolicyRef;
 import com.techpulse.proto.registry.ReasonRef;
+import com.techpulse.recommendation.shadow.ShadowObservationRecorder;
+import com.techpulse.recommendation.shadow.ShadowSamplingPolicyProvider;
+import jakarta.annotation.PreDestroy;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -29,18 +42,63 @@ import org.springframework.stereotype.Component;
 public class RankingOrchestrator {
 
     private static final Logger log = LoggerFactory.getLogger(RankingOrchestrator.class);
+    private static final String BROWSER_SIDEPANEL_SURFACE = "browser_sidepanel";
+    private static final String BROWSER_RANKER_FAMILY = "browser_ranker";
 
     private final RankingPolicyQueryService policyQueryService;
     private final TechFeatureQueryService featureQueryService;
     private final ScorerFactory scorerFactory;
+    private final ShadowSamplingPolicyProvider shadowSamplingPolicyProvider;
+    private final ShadowObservationRecorder shadowObservationRecorder;
+    private final ExecutorService shadowExecutor;
 
     public RankingOrchestrator(
             RankingPolicyQueryService policyQueryService,
             TechFeatureQueryService featureQueryService,
             ScorerFactory scorerFactory) {
+        this(
+                policyQueryService,
+                featureQueryService,
+                scorerFactory,
+                new DisabledShadowSamplingPolicyProvider(),
+                new NoOpShadowObservationRecorder(),
+                Executors.newVirtualThreadPerTaskExecutor());
+    }
+
+    @Autowired
+    public RankingOrchestrator(
+            RankingPolicyQueryService policyQueryService,
+            TechFeatureQueryService featureQueryService,
+            ScorerFactory scorerFactory,
+            ShadowSamplingPolicyProvider shadowSamplingPolicyProvider,
+            ShadowObservationRecorder shadowObservationRecorder) {
+        this(
+                policyQueryService,
+                featureQueryService,
+                scorerFactory,
+                shadowSamplingPolicyProvider,
+                shadowObservationRecorder,
+                Executors.newVirtualThreadPerTaskExecutor());
+    }
+
+    public RankingOrchestrator(
+            RankingPolicyQueryService policyQueryService,
+            TechFeatureQueryService featureQueryService,
+            ScorerFactory scorerFactory,
+            ShadowSamplingPolicyProvider shadowSamplingPolicyProvider,
+            ShadowObservationRecorder shadowObservationRecorder,
+            ExecutorService shadowExecutor) {
         this.policyQueryService = policyQueryService;
         this.featureQueryService = featureQueryService;
         this.scorerFactory = scorerFactory;
+        this.shadowSamplingPolicyProvider = shadowSamplingPolicyProvider;
+        this.shadowObservationRecorder = shadowObservationRecorder;
+        this.shadowExecutor = shadowExecutor;
+    }
+
+    @PreDestroy
+    void shutdownShadowExecutor() {
+        shadowExecutor.shutdownNow();
     }
 
     /**
@@ -58,7 +116,7 @@ public class RankingOrchestrator {
         return rank(
                 entityIds,
                 limit,
-                new RankOptions(debug, sessionId, surface, null, Set.of(), Map.of()));
+                new RankOptions(debug, sessionId, surface, null, "", Set.of(), Map.of()));
     }
 
     /**
@@ -78,7 +136,8 @@ public class RankingOrchestrator {
         return rank(
                 entityIds,
                 limit,
-                new RankOptions(debug, sessionId, surface, scorerOverride, Set.of(), Map.of()));
+                new RankOptions(
+                        debug, sessionId, surface, scorerOverride, "", Set.of(), Map.of()));
     }
 
     /**
@@ -99,9 +158,11 @@ public class RankingOrchestrator {
                 opts.qualityFallbackIds() == null ? Set.of() : opts.qualityFallbackIds();
         Map<String, Set<String>> candidateReasonKeys =
                 opts.candidateReasonKeys() == null ? Map.of() : opts.candidateReasonKeys();
+        String requestId = opts.requestId();
+        String modelFamily = modelFamilyForSurface(surface);
 
         if (entityIds.isEmpty()) {
-            return new RankResult(List.of(), "none", "none", "");
+            return new RankResult(List.of(), "none", "none", "", "");
         }
 
         RankingPolicyRecord policy =
@@ -113,39 +174,19 @@ public class RankingOrchestrator {
         Map<String, Map<String, FeatureEntry>> featuresByEntity =
                 featureQueryService.loadFeaturesWithConfidence(entityIds, sessionId, surface);
 
-        Scorer scorer;
-        String scoredModelId;
-        if (scorerOverride == null || scorerOverride.isBlank() || "active".equals(scorerOverride)) {
-            // When the active policy has no model_ref pinned we're running
-            // LinearScorer (feature-weighted sum). Surface a friendly label
-            // so the UI can show "scored by baseline-linear" rather than
-            // null — otherwise active mode looks like "unknown scorer" which
-            // is confusing next to the named shadow model.
-            scoredModelId =
-                    policy.modelRef() == null || policy.modelRef().isBlank()
-                            ? "baseline-linear"
-                            : policy.modelRef();
-            scorer = scorerFactory.resolveScorer(policy.modelRef());
-        } else if ("shadow".equals(scorerOverride)) {
-            ScorerFactory.ResolvedScorer rs = scorerFactory.resolveByStatus("shadow");
-            scoredModelId = rs.modelId();
-            scorer = rs.scorer();
-        } else {
-            scoredModelId = scorerOverride;
-            scorer = scorerFactory.resolveScorer(scorerOverride);
-        }
+        RankComputation computation =
+                computeRank(
+                        entityIds,
+                        featuresByEntity,
+                        policy,
+                        surface,
+                        modelFamily,
+                        scorerOverride,
+                        requestId);
 
-        List<Scorer.ScoredCandidate> scored;
-        try {
-            scored = scorer.score(entityIds, featuresByEntity, policy.weights());
-        } catch (OnnxScorer.OnnxInferenceException e) {
-            log.warn("ONNX inference failed, falling back to LinearScorer", e);
-            scored =
-                    scorerFactory
-                            .resolveScorer(null)
-                            .score(entityIds, featuresByEntity, policy.weights());
-            scoredModelId = "";
-        }
+        List<Scorer.ScoredCandidate> scored = computation.scoredCandidates();
+        String scoredModelId = computation.scoredModelId();
+        String activeModelId = computation.activeModelId();
 
         scored.sort(Comparator.comparingDouble(Scorer.ScoredCandidate::score).reversed());
 
@@ -165,7 +206,11 @@ public class RankingOrchestrator {
         }
 
         return new RankResult(
-                recommendations, policy.version(), policy.featureSetVersion(), scoredModelId);
+                recommendations,
+                policy.version(),
+                policy.featureSetVersion(),
+                scoredModelId,
+                activeModelId);
     }
 
     /** Backward-compat overload without surface. */
@@ -263,13 +308,22 @@ public class RankingOrchestrator {
             List<Recommendation> recommendations,
             String policyVersion,
             String featureSetVersion,
-            String modelId) {
+            String modelId,
+            String activeModelId) {
         /** Legacy constructor for callers that don't care about the scored model_id. */
         public RankResult(
                 List<Recommendation> recommendations,
                 String policyVersion,
                 String featureSetVersion) {
-            this(recommendations, policyVersion, featureSetVersion, "");
+            this(recommendations, policyVersion, featureSetVersion, "", "");
+        }
+
+        public RankResult(
+                List<Recommendation> recommendations,
+                String policyVersion,
+                String featureSetVersion,
+                String modelId) {
+            this(recommendations, policyVersion, featureSetVersion, modelId, "");
         }
     }
 
@@ -293,6 +347,7 @@ public class RankingOrchestrator {
             String sessionId,
             String surface,
             String scorerOverride,
+            String requestId,
             Set<String> qualityFallbackIds,
             Map<String, Set<String>> candidateReasonKeys) {
         public RankOptions {
@@ -313,6 +368,320 @@ public class RankingOrchestrator {
                                                             (left, right) -> left,
                                                             LinkedHashMap::new),
                                                     Collections::unmodifiableMap));
+        }
+    }
+
+    private RankComputation computeRank(
+            List<String> entityIds,
+            Map<String, Map<String, FeatureEntry>> featuresByEntity,
+            RankingPolicyRecord policy,
+            String surface,
+            String modelFamily,
+            String scorerOverride,
+            String requestId) {
+        boolean useSlotResolution =
+                modelFamily != null
+                        && (scorerOverride == null
+                                || scorerOverride.isBlank()
+                                || "active".equals(scorerOverride)
+                                || "shadow".equals(scorerOverride));
+
+        if (!useSlotResolution) {
+            return computeLegacyRank(entityIds, featuresByEntity, policy, scorerOverride);
+        }
+
+        ScorerFactory.ResolvedScorer activeScorer =
+                scorerFactory
+                        .resolveSlot(surface, modelFamily, "active")
+                        .orElseThrow(
+                                () ->
+                                        new IllegalStateException(
+                                                "No active scorer registered for "
+                                                        + surface
+                                                        + "/"
+                                                        + modelFamily));
+
+        if ("shadow".equals(scorerOverride)) {
+            ScorerFactory.ResolvedScorer shadowScorer =
+                    scorerFactory
+                            .resolveSlot(surface, modelFamily, "shadow")
+                            .orElseThrow(
+                                    () ->
+                                            new IllegalStateException(
+                                                    "No shadow scorer registered for "
+                                                            + surface
+                                                            + "/"
+                                                            + modelFamily));
+            return computePrimaryRank(
+                    shadowScorer.scorer(),
+                    shadowScorer.modelId(),
+                    activeScorer.modelId(),
+                    entityIds,
+                    featuresByEntity,
+                    policy.weights());
+        }
+
+        RankComputation activeResult =
+                computePrimaryRank(
+                        activeScorer.scorer(),
+                        activeScorer.modelId(),
+                        activeScorer.modelId(),
+                        entityIds,
+                        featuresByEntity,
+                        policy.weights());
+        maybeRunShadow(
+                requestId,
+                surface,
+                modelFamily,
+                entityIds,
+                featuresByEntity,
+                policy,
+                activeScorer,
+                activeResult);
+        return activeResult;
+    }
+
+    private RankComputation computeLegacyRank(
+            List<String> entityIds,
+            Map<String, Map<String, FeatureEntry>> featuresByEntity,
+            RankingPolicyRecord policy,
+            String scorerOverride) {
+        Scorer scorer;
+        String scoredModelId;
+        if (scorerOverride == null || scorerOverride.isBlank() || "active".equals(scorerOverride)) {
+            scoredModelId =
+                    policy.modelRef() == null || policy.modelRef().isBlank()
+                            ? "baseline-linear"
+                            : policy.modelRef();
+            scorer = scorerFactory.resolveScorer(policy.modelRef());
+        } else if ("shadow".equals(scorerOverride)) {
+            ScorerFactory.ResolvedScorer rs = scorerFactory.resolveByStatus("shadow");
+            scoredModelId = rs.modelId();
+            scorer = rs.scorer();
+        } else {
+            scoredModelId = scorerOverride;
+            scorer = scorerFactory.resolveScorer(scorerOverride);
+        }
+
+        return computePrimaryRank(
+                scorer, scoredModelId, scoredModelId, entityIds, featuresByEntity, policy.weights());
+    }
+
+    private RankComputation computePrimaryRank(
+            Scorer scorer,
+            String scoredModelId,
+            String activeModelId,
+            List<String> entityIds,
+            Map<String, Map<String, FeatureEntry>> featuresByEntity,
+            Map<String, Double> weights) {
+        long startedAt = System.nanoTime();
+        try {
+            List<Scorer.ScoredCandidate> scored = scorer.score(entityIds, featuresByEntity, weights);
+            scored.sort(Comparator.comparingDouble(Scorer.ScoredCandidate::score).reversed());
+            return new RankComputation(scored, scoredModelId, activeModelId, elapsedMillis(startedAt));
+        } catch (OnnxScorer.OnnxInferenceException e) {
+            log.warn("ONNX inference failed, falling back to LinearScorer", e);
+            List<Scorer.ScoredCandidate> scored =
+                    scorerFactory.resolveScorer(null).score(entityIds, featuresByEntity, weights);
+            scored.sort(Comparator.comparingDouble(Scorer.ScoredCandidate::score).reversed());
+            return new RankComputation(scored, "", activeModelId, elapsedMillis(startedAt));
+        }
+    }
+
+    private void maybeRunShadow(
+            String requestId,
+            String surface,
+            String modelFamily,
+            List<String> entityIds,
+            Map<String, Map<String, FeatureEntry>> featuresByEntity,
+            RankingPolicyRecord policy,
+            ScorerFactory.ResolvedScorer activeScorer,
+            RankComputation activeResult) {
+        if (!shadowSamplingPolicyProvider.isEnabled(surface, modelFamily)
+                || !shadowSamplingPolicyProvider.shouldSample(surface, modelFamily, requestId)) {
+            return;
+        }
+
+        var shadowOpt = scorerFactory.resolveSlot(surface, modelFamily, "shadow");
+        if (shadowOpt.isEmpty()) {
+            return;
+        }
+
+        String candidateSetHash = candidateSetHash(entityIds);
+        int maxExtraLatencyMs = shadowSamplingPolicyProvider.maxExtraLatencyMs(surface, modelFamily);
+        ScorerFactory.ResolvedScorer shadowScorer = shadowOpt.get();
+        Future<List<Scorer.ScoredCandidate>> future =
+                shadowExecutor.submit(
+                        () -> shadowScorer.scorer().score(entityIds, featuresByEntity, policy.weights()));
+        long startedAt = System.nanoTime();
+        try {
+            List<Scorer.ScoredCandidate> shadowScored =
+                    future.get(maxExtraLatencyMs, TimeUnit.MILLISECONDS);
+            shadowScored.sort(Comparator.comparingDouble(Scorer.ScoredCandidate::score).reversed());
+            shadowObservationRecorder.record(
+                    new ShadowObservationRecorder.Observation(
+                            requestId,
+                            surface,
+                            modelFamily,
+                            activeScorer.modelId(),
+                            shadowScorer.modelId(),
+                            policy.version(),
+                            policy.featureSetVersion(),
+                            activeScorer.featureSchemaHash(),
+                            candidateSetHash,
+                            toObservationRecommendations(activeResult.scoredCandidates(), entityIds.size()),
+                            toObservationRecommendations(shadowScored, entityIds.size()),
+                            activeResult.latencyMs(),
+                            elapsedMillis(startedAt)));
+        } catch (TimeoutException e) {
+            future.cancel(true);
+            shadowObservationRecorder.recordFailure(
+                    new ShadowObservationRecorder.FailureObservation(
+                            requestId,
+                            surface,
+                            modelFamily,
+                            activeScorer.modelId(),
+                            shadowScorer.modelId(),
+                            policy.version(),
+                            policy.featureSetVersion(),
+                            activeScorer.featureSchemaHash(),
+                            candidateSetHash,
+                            shadowError(
+                                    "shadow_timeout",
+                                    "Shadow scorer exceeded "
+                                            + maxExtraLatencyMs
+                                            + " ms",
+                                    null)));
+        } catch (ExecutionException e) {
+            shadowObservationRecorder.recordFailure(
+                    new ShadowObservationRecorder.FailureObservation(
+                            requestId,
+                            surface,
+                            modelFamily,
+                            activeScorer.modelId(),
+                            shadowScorer.modelId(),
+                            policy.version(),
+                            policy.featureSetVersion(),
+                            activeScorer.featureSchemaHash(),
+                            candidateSetHash,
+                            shadowError("shadow_error", "Shadow scorer failed", e.getCause())));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            shadowObservationRecorder.recordFailure(
+                    new ShadowObservationRecorder.FailureObservation(
+                            requestId,
+                            surface,
+                            modelFamily,
+                            activeScorer.modelId(),
+                            shadowScorer.modelId(),
+                            policy.version(),
+                            policy.featureSetVersion(),
+                            activeScorer.featureSchemaHash(),
+                            candidateSetHash,
+                            shadowError("shadow_interrupted", "Shadow scorer interrupted", e)));
+        } catch (RuntimeException e) {
+            shadowObservationRecorder.recordFailure(
+                    new ShadowObservationRecorder.FailureObservation(
+                            requestId,
+                            surface,
+                            modelFamily,
+                            activeScorer.modelId(),
+                            shadowScorer.modelId(),
+                            policy.version(),
+                            policy.featureSetVersion(),
+                            activeScorer.featureSchemaHash(),
+                            candidateSetHash,
+                            shadowError("shadow_error", "Shadow recorder failed", e)));
+        }
+    }
+
+    private List<Recommendation> toObservationRecommendations(
+            List<Scorer.ScoredCandidate> scoredCandidates, int limit) {
+        int effectiveLimit =
+                limit <= 0 ? scoredCandidates.size() : Math.min(limit, scoredCandidates.size());
+        List<Recommendation> recommendations = new ArrayList<>(effectiveLimit);
+        for (int i = 0; i < effectiveLimit; i++) {
+            Scorer.ScoredCandidate candidate = scoredCandidates.get(i);
+            recommendations.add(
+                    Recommendation.newBuilder()
+                            .setEntityId(candidate.entityId())
+                            .setScore((float) candidate.score())
+                            .setRank(i + 1)
+                            .build());
+        }
+        return recommendations;
+    }
+
+    private Map<String, Object> shadowError(String type, String message, Throwable throwable) {
+        Map<String, Object> error = new LinkedHashMap<>();
+        error.put("type", type);
+        error.put("message", message);
+        if (throwable != null) {
+            error.put("exception", throwable.getClass().getSimpleName());
+            if (throwable.getMessage() != null && !throwable.getMessage().isBlank()) {
+                error.put("detail", throwable.getMessage());
+            }
+        }
+        return error;
+    }
+
+    private String candidateSetHash(List<String> entityIds) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            List<String> sortedIds = new ArrayList<>(entityIds);
+            sortedIds.sort(String::compareTo);
+            byte[] hash =
+                    digest.digest(String.join("|", sortedIds).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash, 0, 8);
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to hash candidate set", e);
+        }
+    }
+
+    private int elapsedMillis(long startedAt) {
+        return (int) TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
+    }
+
+    private String modelFamilyForSurface(String surface) {
+        if (BROWSER_SIDEPANEL_SURFACE.equals(surface)) {
+            return BROWSER_RANKER_FAMILY;
+        }
+        return null;
+    }
+
+    private record RankComputation(
+            List<Scorer.ScoredCandidate> scoredCandidates,
+            String scoredModelId,
+            String activeModelId,
+            int latencyMs) {}
+
+    private static final class NoOpShadowObservationRecorder implements ShadowObservationRecorder {
+        @Override
+        public void record(Observation observation) {}
+
+        @Override
+        public void recordFailure(FailureObservation failureObservation) {}
+    }
+
+    private static final class DisabledShadowSamplingPolicyProvider
+            extends ShadowSamplingPolicyProvider {
+        private DisabledShadowSamplingPolicyProvider() {
+            super(null);
+        }
+
+        @Override
+        public boolean isEnabled(String surfaceScope, String modelFamily) {
+            return false;
+        }
+
+        @Override
+        public boolean shouldSample(String surfaceScope, String modelFamily, String requestId) {
+            return false;
+        }
+
+        @Override
+        public int maxExtraLatencyMs(String surfaceScope, String modelFamily) {
+            return 200;
         }
     }
 }
