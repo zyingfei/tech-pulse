@@ -65,6 +65,7 @@ public class RecommendationServiceImpl
                         sessionId,
                         surface,
                         scorerOverride,
+                        request.getContext().getRequestId(),
                         gather.qualityFallbackIds,
                         gather.candidateReasonKeys);
         RankResult result = ranker.rank(gather.candidates, limit, opts);
@@ -73,6 +74,9 @@ public class RecommendationServiceImpl
                 DiscoverTechnologiesResponse.newBuilder()
                         .addAllRecommendations(result.recommendations())
                         .setMetadata(buildMetadata(result, gather.shortfall));
+        if (usesSlotScopedScorer(surface) && !result.activeModelId().isEmpty()) {
+            resp.setActiveModelVersion(result.activeModelId());
+        }
 
         // Developer-facing A/B side-by-side: rank the same candidate pool with the *other*
         // scorer (shadow when the primary was active, and vice versa) and return it on
@@ -87,6 +91,7 @@ public class RecommendationServiceImpl
                             sessionId,
                             surface,
                             alternate,
+                            request.getContext().getRequestId(),
                             gather.qualityFallbackIds,
                             gather.candidateReasonKeys);
             RankResult shadow = ranker.rank(gather.candidates, limit, altOpts);
@@ -263,4 +268,8 @@ public class RecommendationServiceImpl
             Set<String> qualityFallbackIds,
             TrendingCandidateProvider.Shortfall shortfall,
             Map<String, Set<String>> candidateReasonKeys) {}
+
+    private boolean usesSlotScopedScorer(String surface) {
+        return "browser_sidepanel".equals(surface);
+    }
 }

@@ -4,8 +4,10 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,11 +27,14 @@ import org.springframework.stereotype.Component;
 public class ScorerFactory {
 
     private static final Logger log = LoggerFactory.getLogger(ScorerFactory.class);
+    private static final Duration SLOT_CACHE_TTL = Duration.ofSeconds(30);
 
     private final LinearScorer linearScorer;
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final ConcurrentHashMap<String, OnnxScorer> cache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<SlotCacheKey, CachedSlotResolution> slotCache =
+            new ConcurrentHashMap<>();
 
     public ScorerFactory(
             LinearScorer linearScorer, JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
@@ -86,7 +91,40 @@ public class ScorerFactory {
         }
     }
 
-    public record ResolvedScorer(String modelId, Scorer scorer) {}
+    /**
+     * Resolves a scorer by surface/model family/slot for Active/Shadow routing.
+     *
+     * <p>Rows are cached for 30s, including misses, to avoid repeated lookups on hot paths.
+     */
+    public Optional<ResolvedScorer> resolveSlot(
+            String surfaceScope, String modelFamily, String slot) {
+        if (isBlank(surfaceScope) || isBlank(modelFamily) || isBlank(slot)) {
+            return Optional.empty();
+        }
+
+        SlotCacheKey key = new SlotCacheKey(surfaceScope, modelFamily, slot);
+        long now = System.currentTimeMillis();
+        CachedSlotResolution cached = slotCache.get(key);
+        if (cached != null && !cached.isExpired(now)) {
+            return cached.resolvedScorer();
+        }
+
+        Optional<ResolvedScorer> resolved = loadSlotResolution(key);
+        slotCache.put(key, new CachedSlotResolution(now + SLOT_CACHE_TTL.toMillis(), resolved));
+        return resolved;
+    }
+
+    public record ResolvedScorer(
+            String modelId,
+            String modelVersion,
+            String artifactUrl,
+            String runtime,
+            String featureSchemaHash,
+            Scorer scorer) {
+        public ResolvedScorer(String modelId, Scorer scorer) {
+            this(modelId, "", "", "linear", null, scorer);
+        }
+    }
 
     private OnnxScorer loadOnnxScorer(String modelRef) {
         // Look up artifact_url from model_registry_entry
@@ -100,6 +138,10 @@ public class ScorerFactory {
         }
 
         String artifactUrl = (String) rows.get(0).get("artifact_url");
+        return loadOnnxScorer(modelRef, artifactUrl);
+    }
+
+    private OnnxScorer loadOnnxScorer(String modelRef, String artifactUrl) {
         Path modelPath = resolveArtifactPath(artifactUrl);
 
         if (!Files.exists(modelPath)) {
@@ -120,6 +162,61 @@ public class ScorerFactory {
         } catch (Exception e) {
             throw new RuntimeException("Failed to create OnnxScorer for " + modelRef, e);
         }
+    }
+
+    private Optional<ResolvedScorer> loadSlotResolution(SlotCacheKey key) {
+        try {
+            List<Map<String, Object>> rows =
+                    jdbcTemplate.queryForList(
+                            """
+                            SELECT model_id, version, artifact_url, runtime, feature_schema_hash
+                            FROM model_registry_entry
+                            WHERE surface_scope = ? AND model_family = ? AND slot = ?
+                            LIMIT 1
+                            """,
+                            key.surfaceScope(),
+                            key.modelFamily(),
+                            key.slot());
+            if (rows.isEmpty()) {
+                return Optional.empty();
+            }
+
+            Map<String, Object> row = rows.get(0);
+            String modelId = (String) row.get("model_id");
+            String modelVersion = (String) row.get("version");
+            String artifactUrl = (String) row.get("artifact_url");
+            String runtime = normalizeRuntime((String) row.get("runtime"), artifactUrl);
+            String featureSchemaHash = (String) row.get("feature_schema_hash");
+            Scorer scorer = resolveRuntimeScorer(modelId, artifactUrl, runtime);
+
+            return Optional.of(
+                    new ResolvedScorer(
+                            modelId, modelVersion, artifactUrl, runtime, featureSchemaHash, scorer));
+        } catch (Exception e) {
+            log.warn(
+                    "resolveSlot({}, {}, {}) failed",
+                    key.surfaceScope(),
+                    key.modelFamily(),
+                    key.slot(),
+                    e);
+            return Optional.empty();
+        }
+    }
+
+    private Scorer resolveRuntimeScorer(String modelId, String artifactUrl, String runtime) {
+        if ("onnx".equalsIgnoreCase(runtime)) {
+            try {
+                return cache.computeIfAbsent(
+                        modelId, ignored -> loadOnnxScorer(modelId, artifactUrl));
+            } catch (Exception e) {
+                log.warn(
+                        "Failed to load ONNX scorer for slot model {}, falling back to LinearScorer",
+                        modelId,
+                        e);
+                return linearScorer;
+            }
+        }
+        return linearScorer;
     }
 
     private Path resolveArtifactPath(String artifactUrl) {
@@ -145,6 +242,28 @@ public class ScorerFactory {
             return columns;
         } catch (Exception e) {
             throw new RuntimeException("Failed to load feature schema from " + schemaPath, e);
+        }
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static String normalizeRuntime(String runtime, String artifactUrl) {
+        if (!isBlank(runtime)) {
+            return runtime;
+        }
+        if (artifactUrl != null && artifactUrl.endsWith(".onnx")) {
+            return "onnx";
+        }
+        return "linear";
+    }
+
+    private record SlotCacheKey(String surfaceScope, String modelFamily, String slot) {}
+
+    private record CachedSlotResolution(long expiresAtMillis, Optional<ResolvedScorer> resolvedScorer) {
+        private boolean isExpired(long nowMillis) {
+            return nowMillis >= expiresAtMillis;
         }
     }
 }
