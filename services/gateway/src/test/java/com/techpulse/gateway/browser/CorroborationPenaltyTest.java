@@ -125,7 +125,8 @@ class CorroborationPenaltyTest {
                 false,
                 "",
                 "",
-                false);
+                false,
+                1.5d);
     }
 
     private static CorroborationProperties defaultCorroboration(boolean enabled) {

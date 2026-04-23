@@ -1,6 +1,7 @@
 package com.techpulse.gateway.browser;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -28,10 +29,13 @@ import com.techpulse.proto.catalog.SearchEntitiesRequest;
 import com.techpulse.proto.catalog.SearchEntitiesResponse;
 import com.techpulse.proto.catalog.SearchHit;
 import com.techpulse.proto.common.RequestContext;
+import com.techpulse.proto.graph.Adjacency;
+import com.techpulse.proto.graph.GetRelatedTechnologiesRequest;
 import com.techpulse.proto.graph.GetRelatedTechnologiesResponse;
 import com.techpulse.proto.graph.GraphServiceGrpc;
 import com.techpulse.proto.recommendation.DiscoverTechnologiesResponse;
 import com.techpulse.proto.recommendation.RecommendationServiceGrpc;
+import com.techpulse.proto.registry.RelationRef;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
@@ -194,6 +198,66 @@ class BrowserFacadeServiceTest {
         }
     }
 
+    @Test
+    void graphRelationsBoostCoOccurringTargetsAndResortWithoutFiltering() throws Exception {
+        Entity postgres = entity("postgres", "PostgreSQL", "Relational database");
+        Entity kafka = entity("kafka", "Kafka", "Streaming platform");
+        Entity zookeeper = entity("zookeeper", "ZooKeeper", "Coordination service");
+        try (GrpcFixture grpcFixture =
+                grpcFixture(
+                        Map.of(
+                                postgres.getId(), postgres,
+                                kafka.getId(), kafka,
+                                zookeeper.getId(), zookeeper),
+                        request -> {
+                            SearchEntitiesResponse.Builder response = SearchEntitiesResponse.newBuilder();
+                            String query = request.getQuery().toLowerCase();
+                            if (query.contains("postgres")) {
+                                response.addResults(searchHit(postgres, 1.0f, 0.8f));
+                            }
+                            if (query.contains("kafka")) {
+                                response.addResults(searchHit(kafka, 0.9f, 0.75f));
+                            }
+                            return response.setTotalCount(response.getResultsCount()).build();
+                        },
+                        request -> ResolveAliasResponse.newBuilder().setFound(false).build(),
+                        request -> {
+                            if (!"postgres".equals(request.getEntityId())) {
+                                return GetRelatedTechnologiesResponse.getDefaultInstance();
+                            }
+                            return GetRelatedTechnologiesResponse.newBuilder()
+                                    .addRelated(adjacency("zookeeper", "used_with", 0.55f))
+                                    .addRelated(adjacency("kafka", "used_with", 0.40f))
+                                    .build();
+                        })) {
+            InternalGrpcClients grpcClients = grpcFixture.grpcClients();
+            BrowserFacadeProperties properties = properties("token_frequency");
+            TokenFrequencyExtractionStrategy strategy =
+                    new TokenFrequencyExtractionStrategy(grpcClients, properties);
+            BrowserFacadeService service =
+                    new BrowserFacadeService(
+                            grpcClients,
+                            requestContextFactory(),
+                            properties,
+                            corroborationProperties(),
+                            new ObjectMapper(),
+                            Map.of("token_frequency", strategy));
+
+            BrowserAnnotationResponse response =
+                    service.annotatePage(request(titleSnapshot("PostgreSQL Kafka guide")));
+
+            assertThat(response.graphRelations()).hasSize(2);
+            assertThat(response.graphRelations())
+                    .extracting(BrowserAnnotationResponse.AnnotationRelation::to)
+                    .containsExactly("Kafka", "ZooKeeper");
+            assertThat(response.graphRelations())
+                    .extracting(BrowserAnnotationResponse.AnnotationRelation::reasonCode)
+                    .containsExactly("co_occurrence", "graph_only");
+            assertThat(response.graphRelations().get(0).rerankedScore()).isCloseTo(0.6d, within(0.0001d));
+            assertThat(response.graphRelations().get(1).rerankedScore()).isCloseTo(0.55d, within(0.0001d));
+        }
+    }
+
     private static RequestContextFactory requestContextFactory() {
         RequestContextFactory factory = mock(RequestContextFactory.class);
         when(factory.create()).thenReturn(RequestContext.newBuilder().setRequestId("req-1").build());
@@ -242,7 +306,8 @@ class BrowserFacadeServiceTest {
                 false,
                 "",
                 "",
-                false);
+                false,
+                1.5d);
     }
 
     private static BrowserAnnotateRequest request(BrowserAnnotateRequest.PageSnapshot snapshot) {
@@ -297,7 +362,28 @@ class BrowserFacadeServiceTest {
             Function<SearchEntitiesRequest, SearchEntitiesResponse> searchHandler,
             Function<ResolveAliasRequest, ResolveAliasResponse> resolveAliasHandler)
             throws Exception {
-        return new GrpcFixture(entitiesById, searchHandler, resolveAliasHandler);
+        return grpcFixture(
+                entitiesById,
+                searchHandler,
+                resolveAliasHandler,
+                request -> GetRelatedTechnologiesResponse.getDefaultInstance());
+    }
+
+    private static GrpcFixture grpcFixture(
+            Map<String, Entity> entitiesById,
+            Function<SearchEntitiesRequest, SearchEntitiesResponse> searchHandler,
+            Function<ResolveAliasRequest, ResolveAliasResponse> resolveAliasHandler,
+            Function<GetRelatedTechnologiesRequest, GetRelatedTechnologiesResponse> graphHandler)
+            throws Exception {
+        return new GrpcFixture(entitiesById, searchHandler, resolveAliasHandler, graphHandler);
+    }
+
+    private static Adjacency adjacency(String targetId, String relationType, float weight) {
+        return Adjacency.newBuilder()
+                .setToEntityId(targetId)
+                .setRelationRef(RelationRef.newBuilder().setKey(relationType).build())
+                .setWeight(weight)
+                .build();
     }
 
     private static final class GrpcFixture implements AutoCloseable {
@@ -308,7 +394,8 @@ class BrowserFacadeServiceTest {
         private GrpcFixture(
                 Map<String, Entity> entitiesById,
                 Function<SearchEntitiesRequest, SearchEntitiesResponse> searchHandler,
-                Function<ResolveAliasRequest, ResolveAliasResponse> resolveAliasHandler)
+                Function<ResolveAliasRequest, ResolveAliasResponse> resolveAliasHandler,
+                Function<GetRelatedTechnologiesRequest, GetRelatedTechnologiesResponse> graphHandler)
                 throws Exception {
             String serverName = InProcessServerBuilder.generateName();
             server =
@@ -351,9 +438,7 @@ class BrowserFacadeServiceTest {
                                                         request,
                                                 StreamObserver<GetRelatedTechnologiesResponse>
                                                         responseObserver) {
-                                            responseObserver.onNext(
-                                                    GetRelatedTechnologiesResponse
-                                                            .getDefaultInstance());
+                                            responseObserver.onNext(graphHandler.apply(request));
                                             responseObserver.onCompleted();
                                         }
                                     })
