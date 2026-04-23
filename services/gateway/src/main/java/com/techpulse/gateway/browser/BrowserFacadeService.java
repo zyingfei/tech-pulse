@@ -2,6 +2,7 @@ package com.techpulse.gateway.browser;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.CorroborationProperties;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.ExtractionCandidate;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.SignalSource;
@@ -50,9 +51,6 @@ import org.springframework.web.server.ResponseStatusException;
 public class BrowserFacadeService {
     private static final Logger log = LoggerFactory.getLogger(BrowserFacadeService.class);
     private static final String DEFAULT_STRATEGY = "token_frequency";
-    private static final double ANCHOR_SCORE_FLOOR = 0.70d;
-    private static final Set<String> BODY_ONLY_SIGNAL_KINDS =
-            Set.of("meili_body", "ac_body", "token_frequency_alias");
     private static final Set<String> CAUSAL_EVENT_TYPES =
             Set.of(
                     "card_impression",
@@ -69,6 +67,7 @@ public class BrowserFacadeService {
     private final InternalGrpcClients grpcClients;
     private final RequestContextFactory contextFactory;
     private final BrowserFacadeProperties properties;
+    private final CorroborationProperties corroborationProperties;
     private final ObjectMapper objectMapper;
     private final Map<String, EntityExtractionStrategy> strategies;
 
@@ -76,11 +75,13 @@ public class BrowserFacadeService {
             InternalGrpcClients grpcClients,
             RequestContextFactory contextFactory,
             BrowserFacadeProperties properties,
+            CorroborationProperties corroborationProperties,
             ObjectMapper objectMapper,
             Map<String, EntityExtractionStrategy> strategies) {
         this.grpcClients = grpcClients;
         this.contextFactory = contextFactory;
         this.properties = properties;
+        this.corroborationProperties = corroborationProperties;
         this.objectMapper = objectMapper;
         this.strategies = strategies;
     }
@@ -115,10 +116,7 @@ public class BrowserFacadeService {
                 fetchRecommendations(snapshot, inference.entitiesById().keySet(), context);
 
         List<BrowserAnnotationResponse.AnnotationEntity> pageEntities =
-                toPageEntities(
-                        inference.entitiesById(),
-                        inference.scores(),
-                        inference.provenanceByEntity());
+                toPageEntities(inference.entitiesById(), inference.scores());
         List<BrowserAnnotationResponse.AnnotationAlternative> alternatives =
                 toAlternatives(pageEntities, related.relatedEntitiesById(), related.alternatives());
         List<BrowserAnnotationResponse.AnnotationRelation> graphRelations =
@@ -259,32 +257,42 @@ public class BrowserFacadeService {
             log.warn("browser annotate entity hydration failed: {}", e.getMessage());
         }
 
-        List<Map.Entry<String, Entity>> ranked =
+        List<RankedEntity> ranked =
                 hydratedEntities.entrySet().stream()
+                        .map(
+                                entry -> {
+                                    CandidateAggregate aggregate =
+                                            aggregates.getOrDefault(
+                                                    entry.getKey(), CandidateAggregate.empty());
+                                    double penalizedScore =
+                                            applyCorroborationPenalty(
+                                                    normalizeScore(aggregate.score()),
+                                                    aggregate.provenance(),
+                                                    entry.getValue(),
+                                                    corroborationProperties);
+                                    return new RankedEntity(
+                                            entry.getKey(),
+                                            entry.getValue(),
+                                            penalizedScore,
+                                            List.copyOf(aggregate.provenance()));
+                                })
                         .sorted(
-                                Comparator.<Map.Entry<String, Entity>>comparingDouble(
-                                                entry ->
-                                                        aggregates
-                                                                .getOrDefault(
-                                                                        entry.getKey(),
-                                                                        CandidateAggregate.empty())
-                                                                .score())
+                                Comparator.<RankedEntity>comparingDouble(RankedEntity::score)
                                         .reversed()
                                         .thenComparing(
-                                                entry -> entry.getValue().getQualityScore(),
+                                                entry -> entry.entity().getQualityScore(),
                                                 Comparator.reverseOrder())
-                                        .thenComparing(Map.Entry::getKey))
+                                        .thenComparing(RankedEntity::entityId))
                         .limit(properties.pageEntityLimit())
                         .toList();
 
         LinkedHashMap<String, Entity> entitiesById = new LinkedHashMap<>();
         LinkedHashMap<String, Double> scoresById = new LinkedHashMap<>();
         LinkedHashMap<String, List<SignalSource>> provenanceByEntity = new LinkedHashMap<>();
-        for (Map.Entry<String, Entity> entry : ranked) {
-            entitiesById.put(entry.getKey(), entry.getValue());
-            CandidateAggregate aggregate = aggregates.getOrDefault(entry.getKey(), CandidateAggregate.empty());
-            scoresById.put(entry.getKey(), aggregate.score());
-            provenanceByEntity.put(entry.getKey(), List.copyOf(aggregate.provenance()));
+        for (RankedEntity entry : ranked) {
+            entitiesById.put(entry.entityId(), entry.entity());
+            scoresById.put(entry.entityId(), entry.score());
+            provenanceByEntity.put(entry.entityId(), entry.provenance());
         }
         return new InferenceResult(entitiesById, scoresById, provenanceByEntity, degraded);
     }
@@ -406,19 +414,15 @@ public class BrowserFacadeService {
     }
 
     private List<BrowserAnnotationResponse.AnnotationEntity> toPageEntities(
-            Map<String, Entity> entitiesById,
-            Map<String, Double> scores,
-            Map<String, List<SignalSource>> provenanceByEntity) {
+            Map<String, Entity> entitiesById, Map<String, Double> scores) {
         List<BrowserAnnotationResponse.AnnotationEntity> results = new ArrayList<>(entitiesById.size());
         for (Map.Entry<String, Entity> entry : entitiesById.entrySet()) {
             Entity entity = entry.getValue();
-            double normalizedScore = normalizeScore(scores.getOrDefault(entry.getKey(), 0.0d));
-            double gatedScore = applyAnchorPromotionCap(normalizedScore, provenanceByEntity.get(entry.getKey()));
             results.add(
                     new BrowserAnnotationResponse.AnnotationEntity(
                             entity.getId(),
                             displayName(entity),
-                            gatedScore,
+                            scores.getOrDefault(entry.getKey(), 0.0d),
                             entity.getDescription(),
                             "backend"));
         }
@@ -757,18 +761,64 @@ public class BrowserFacadeService {
         return value == null ? "" : value;
     }
 
-    double applyAnchorPromotionCap(double normalizedScore, List<SignalSource> provenance) {
-        if (normalizedScore < ANCHOR_SCORE_FLOOR || provenance == null || provenance.isEmpty()) {
+    double applyCorroborationPenalty(
+            double normalizedScore,
+            List<SignalSource> provenance,
+            Entity hydrated,
+            CorroborationProperties config) {
+        if (!config.enabled()
+                || normalizedScore <= 0.0d
+                || provenance == null
+                || provenance.isEmpty()) {
             return normalizedScore;
         }
+
+        Entity entity = hydrated == null ? Entity.getDefaultInstance() : hydrated;
+        long distinctAnchorZones =
+                provenance.stream()
+                        .map(SignalSource::kind)
+                        .filter(config.anchorZones()::contains)
+                        .distinct()
+                        .count();
+        int bodyMentions =
+                provenance.stream()
+                        .filter(signal -> config.bodyOnlyKinds().contains(signal.kind()))
+                        .mapToInt(SignalSource::mentionCount)
+                        .sum();
+        int bodyDistinctSentences =
+                provenance.stream()
+                        .filter(signal -> config.bodyOnlyKinds().contains(signal.kind()))
+                        .mapToInt(SignalSource::distinctSentenceCount)
+                        .sum();
         boolean bodyOnly =
                 provenance.stream()
                         .map(SignalSource::kind)
-                        .allMatch(BODY_ONLY_SIGNAL_KINDS::contains);
-        if (!bodyOnly) {
-            return normalizedScore;
+                        .allMatch(config.bodyOnlyKinds()::contains);
+
+        double penalty = 1.0d;
+        if (bodyOnly
+                && distinctAnchorZones < config.minZoneDiversityForBodyOnly()
+                && bodyDistinctSentences < 2
+                && bodyMentions < 2) {
+            penalty *= config.singleMentionBodyPenalty();
         }
-        return Math.min(normalizedScore, ANCHOR_SCORE_FLOOR - 0.01d);
+
+        double quality = Math.max(config.qualityScoreFloor(), Math.min(1.0d, entity.getQualityScore()));
+        penalty *= quality;
+
+        double zoneTerm = 1.0d - Math.exp(-config.zoneDiversityWeight() * distinctAnchorZones);
+        double bodyCorroborationFloor =
+                (bodyDistinctSentences >= 2 || bodyMentions >= 3) ? 0.5d : 0.0d;
+        double mentionBoost = Math.min(0.25d, 0.08d * Math.log1p(bodyMentions));
+        double corroboration = Math.max(zoneTerm, bodyCorroborationFloor);
+        if (!bodyOnly && distinctAnchorZones >= config.minZoneDiversityForBodyOnly()) {
+            corroboration = Math.max(corroboration, 0.65d);
+        }
+        if (bodyMentions > 0) {
+            corroboration = Math.min(1.0d, corroboration + mentionBoost);
+        }
+
+        return normalizedScore * penalty * corroboration;
     }
 
     private EntityExtractionStrategy resolveStrategy() {
@@ -839,6 +889,9 @@ public class BrowserFacadeService {
             return new CandidateAggregate(0.0d, List.of());
         }
     }
+
+    private record RankedEntity(
+            String entityId, Entity entity, double score, List<SignalSource> provenance) {}
 
     private record RelatedResult(
             Map<String, List<AdjacencyWithSource>> alternatives,
