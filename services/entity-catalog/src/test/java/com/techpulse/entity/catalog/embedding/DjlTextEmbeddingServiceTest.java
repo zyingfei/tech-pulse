@@ -70,7 +70,7 @@ class DjlTextEmbeddingServiceTest {
                 256,
                 2,
                 false,
-                "djl://ai.djl.huggingface.pytorch/sentence-transformers/all-MiniLM-L6-v2");
+                "djl://ai.djl.huggingface.onnxruntime/sentence-transformers/all-MiniLM-L6-v2");
     }
 
     private static double l2Norm(float[] vector) {

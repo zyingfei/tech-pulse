@@ -21,5 +21,7 @@ public record CatalogEmbeddingProperties(
          * Set to false in air-gapped deploys.
          */
         @DefaultValue("true") boolean modelZooFallback,
-        @DefaultValue("djl://ai.djl.huggingface.pytorch/sentence-transformers/all-MiniLM-L6-v2")
+        // MUST be the OnnxRuntime zoo (ships .onnx files). The `pytorch` zoo
+        // bundles `.pt` which the OnnxRuntime engine can't load.
+        @DefaultValue("djl://ai.djl.huggingface.onnxruntime/sentence-transformers/all-MiniLM-L6-v2")
                 String modelZooUrl) {}
