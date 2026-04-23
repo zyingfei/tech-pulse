@@ -464,9 +464,21 @@ export default function App() {
   ]);
 
   useEffect(() => {
-    void chrome.storage.local.get('techpulse_debug').then((result: { techpulse_debug?: unknown }) => {
-      setDebugVisible(Boolean(result.techpulse_debug));
-    });
+    const envDebug = (import.meta.env.WXT_PUBLIC_TECHPULSE_BROWSER_DEBUG ?? '').toString().toLowerCase();
+    const buildTimeDebug = envDebug === '1' || envDebug === 'true';
+
+    void chrome.storage.local
+      .get({ techpulse_debug: null })
+      .then(async (result) => {
+        const stored = result.techpulse_debug ?? null;
+        const initialDebug = typeof stored === 'boolean' ? stored : buildTimeDebug;
+
+        if (stored === null && buildTimeDebug) {
+          await chrome.storage.local.set({ techpulse_debug: true });
+        }
+
+        setDebugVisible(initialDebug);
+      });
   }, []);
 
   useEffect(() => {
@@ -660,6 +672,7 @@ export default function App() {
                 title="Cluster"
                 variant="map"
                 items={section.items}
+                debugVisible={debugVisible}
                 onClick={(item) => void clickCard(item as GroupedCard)}
                 onDismiss={(id) => {
                   const card = section.items.find((item) => item.id === id);
@@ -681,6 +694,7 @@ export default function App() {
                 title="Shared cluster"
                 variant="map"
                 items={moreToExploreItems}
+                debugVisible={debugVisible}
                 onClick={(item) => void clickCard(item as GroupedCard)}
                 onDismiss={(id) => {
                   const card = moreToExploreItems.find((item) => item.id === id);
@@ -783,6 +797,7 @@ export default function App() {
                     title={section.title}
                     variant="details"
                     items={section.items}
+                    debugVisible={debugVisible}
                     onClick={(item) => void clickCard(item as GroupedCard)}
                     onDismiss={(id) => {
                       const card = section.items.find((item) => item.id === id);

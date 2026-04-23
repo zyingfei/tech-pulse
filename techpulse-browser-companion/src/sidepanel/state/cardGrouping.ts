@@ -23,6 +23,10 @@ type SourceItem =
   | AnnotationMemoryRecall
   | AnnotationSearchLink;
 
+type AnnotationEntityWithReasonCodes = AnnotationEntity & {
+  reasonCodes?: string[];
+};
+
 export interface GroupedCard extends CardItem {
   category: CardCategory;
   requestId: string | null;
@@ -87,8 +91,28 @@ const createEntityCard = (requestId: string | null, item: AnnotationEntity): Gro
   id: item.id,
   title: item.label,
   description: item.description,
+  reasonCodes: [],
   actionUrl: toDefaultActionUrl(item.label),
 });
+
+const normalizeReasonCodes = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
+    : [];
+
+const getEntityReasonCodes = (
+  analysis: BrowserAnnotationResponse,
+  item: AnnotationEntity,
+): string[] => {
+  const embeddedReasonCodes = normalizeReasonCodes((item as AnnotationEntityWithReasonCodes).reasonCodes);
+  if (embeddedReasonCodes.length > 0) {
+    return embeddedReasonCodes;
+  }
+
+  return normalizeReasonCodes(
+    analysis.recommendations.find((recommendation) => recommendation.entityId === item.id)?.reasonCodes,
+  );
+};
 
 const createAlternativeCard = (
   requestId: string | null,
@@ -176,9 +200,10 @@ export const buildOverviewSections = (
     {
       key: 'pageEntities' as const,
       title: 'Page Entities',
-      items: analysis.pageEntities.map((item) =>
-        createEntityCard(analysis.metadata?.requestId ?? null, item),
-      ),
+      items: analysis.pageEntities.map((item) => ({
+          ...createEntityCard(analysis.metadata?.requestId ?? null, item),
+          reasonCodes: getEntityReasonCodes(analysis, item),
+        })),
     },
     {
       key: 'alternatives' as const,
@@ -237,9 +262,17 @@ export const groupAnalysisCards = (
     .filter((entity) => entity.score >= config.anchorScoreFloor)
     .slice(0, config.maxAnchors);
   const anchorIds = new Set(anchorEntities.map((entity) => entity.id));
-  const anchorSections = anchorEntities.map((entity) => ({
-    anchorEntity: createEntityCard(requestId, entity),
-    items: [createEntityCard(requestId, entity)],
+  const anchorSections: GroupedSection[] = anchorEntities.map((entity) => ({
+    anchorEntity: {
+      ...createEntityCard(requestId, entity),
+      reasonCodes: getEntityReasonCodes(analysis, entity),
+    },
+    items: [
+      {
+        ...createEntityCard(requestId, entity),
+        reasonCodes: getEntityReasonCodes(analysis, entity),
+      },
+    ],
   }));
   const anchorById = new Map(anchorSections.map((section) => [section.anchorEntity.id, section] as const));
   const singleAnchorSection = anchorSections.length === 1 ? anchorSections[0] : null;
@@ -247,7 +280,10 @@ export const groupAnalysisCards = (
   const moreToExplore: GroupedView['moreToExplore'] = {
     entities: analysis.pageEntities
       .filter((entity) => !anchorIds.has(entity.id))
-      .map((entity) => createEntityCard(requestId, entity)),
+      .map((entity) => ({
+        ...createEntityCard(requestId, entity),
+        reasonCodes: getEntityReasonCodes(analysis, entity),
+      })),
     alternatives: [],
     bridgeSuggestions: analysis.bridgeSuggestions.map((item) => createBridgeCard(requestId, item)),
     graphRelations: [],
