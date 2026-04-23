@@ -6,10 +6,10 @@ const createAnnotationData = () => ({
   headStatus: 'complete' as const,
   pageEntities: [{ id: 'e1', label: 'React', score: 0.9, description: 'desc', source: 'backend' as const }],
   alternatives: [],
-  graphRelations: [],
+  graphRelations: [{ id: 'g1', from: 'React', to: 'Vite', type: 'ecosystem' }],
   bridgeSuggestions: [],
   memoryRecall: [],
-  searchLinks: [],
+  searchLinks: [{ id: 'search:e1', title: 'Search React', url: 'https://google.com?q=react' }],
   recommendations: [],
   metadata: {
     requestId: 'req-123',
@@ -33,7 +33,15 @@ const buildChromeMock = () => {
         data: createAnnotationData(),
         tabId: 7,
         tabSessionId: 'tab-session-1',
-        snapshot: { url: 'https://example.com' },
+        snapshot: {
+          url: 'https://example.com',
+          readabilityProbe: {
+            isProbablyReaderable: true,
+            articleLength: 1_500,
+            articleTextLength: 1_600,
+            parseSucceeded: true,
+          },
+        },
       };
     }
     if (message.type === 'TRACK_EVENT') {
@@ -89,7 +97,14 @@ describe('sidepanel App', () => {
       if (message.type === 'GET_SESSION_CONTEXT') {
         return { status: 'ok', identity: { visitorId: 'visitor-1', sessionId: 'session-1' } };
       }
-      return { status: 'blocked', reason: 'policy blocked', tabSessionId: undefined, data: undefined, snapshot: undefined };
+      return {
+        status: 'blocked',
+        reason: 'policy blocked',
+        blockedReason: 'policy',
+        tabSessionId: undefined,
+        data: undefined,
+        snapshot: undefined,
+      };
     }) as typeof runtime.runtime.sendMessage;
     globalThis.chrome = runtime as unknown as typeof globalThis.chrome;
 
@@ -164,7 +179,8 @@ describe('sidepanel App', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /Analyze this page/i }));
 
-    const openButton = await screen.findByRole('button', { name: 'Open' });
+    const [openButton] = await screen.findAllByRole('button', { name: 'Open' });
+    expect(screen.getByText('Page Entities')).toBeInTheDocument();
     fireEvent.click(openButton);
 
     await waitFor(() => {
@@ -188,6 +204,7 @@ describe('sidepanel App', () => {
             payload: expect.objectContaining({
               cardId: 'e1',
               source: 'pageEntities',
+              tab: 'overview',
             }),
           }),
         }),
@@ -210,7 +227,15 @@ describe('sidepanel App', () => {
           data,
           tabId: 7,
           tabSessionId: 'tab-session-1',
-          snapshot: { url: 'https://example.com' },
+          snapshot: {
+            url: 'https://example.com',
+            readabilityProbe: {
+              isProbablyReaderable: true,
+              articleLength: 1_500,
+              articleTextLength: 1_600,
+              parseSucceeded: true,
+            },
+          },
         };
       }
       if (message.type === 'TRACK_EVENT') {
@@ -224,7 +249,7 @@ describe('sidepanel App', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /Analyze this page/i }));
 
-    const openButton = await screen.findByRole('button', { name: 'Open' });
+    const [openButton] = await screen.findAllByRole('button', { name: 'Open' });
     fireEvent.click(openButton);
 
     await waitFor(() => {
@@ -243,5 +268,56 @@ describe('sidepanel App', () => {
     expect(warnSpy).toHaveBeenCalledWith(
       'annotate response missing metadata.requestId — update gateway',
     );
+  });
+
+  it('renders grouped cards under the anchor tab without minting new card ids', async () => {
+    const runtime = buildChromeMock();
+    globalThis.chrome = runtime as unknown as typeof globalThis.chrome;
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Analyze this page/i }));
+
+    const groupedTab = await screen.findByRole('button', { name: 'Grouped' });
+    fireEvent.click(groupedTab);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'React' })).toBeInTheDocument();
+      expect(screen.getByText('React → Vite')).toBeInTheDocument();
+      expect(screen.getByText('Search React')).toBeInTheDocument();
+    });
+
+    expect(runtime.runtime.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'TRACK_EVENT',
+        event: expect.objectContaining({
+          type: 'grouped_tab_viewed',
+        }),
+      }),
+    );
+  });
+
+  it('shows the page-shape blocked copy and retry affordance', async () => {
+    const runtime = buildChromeMock();
+    runtime.runtime.sendMessage = vi.fn(async (message: { type: string }) => {
+      if (message.type === 'GET_SESSION_CONTEXT') {
+        return { status: 'ok', identity: { visitorId: 'visitor-1', sessionId: 'session-1' } };
+      }
+      return {
+        status: 'blocked',
+        reason: 'This page looks like a link index rather than a single technical article.',
+        blockedReason: 'page_shape_index',
+      };
+    }) as typeof runtime.runtime.sendMessage;
+    globalThis.chrome = runtime as unknown as typeof globalThis.chrome;
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Analyze this page/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('This page looks like a link index rather than a single technical article.'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Select text and re-analyze' })).toBeInTheDocument();
+    });
   });
 });

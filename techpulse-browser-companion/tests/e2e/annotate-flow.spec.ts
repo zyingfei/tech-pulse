@@ -15,6 +15,14 @@ interface AnalyzeHookResult {
     pageEntities?: Array<{ label: string }>;
     alternatives?: Array<{ title: string }>;
   };
+  snapshot?: {
+    readabilityProbe?: {
+      isProbablyReaderable: boolean;
+      articleLength: number | null;
+      articleTextLength: number | null;
+      parseSucceeded: boolean;
+    };
+  };
 }
 
 test('analyze flow extracts the active page and renders results', async () => {
@@ -83,8 +91,13 @@ test('analyze flow extracts the active page and renders results', async () => {
         'https://docs.techpulse.local/articles/react-postgres-production',
       );
       expect(payload.snapshot.visibleText).toContain('React is a JavaScript library');
+      expect(payload.snapshot).not.toHaveProperty('readabilityProbe');
       expect(analyzeResult.data?.pageEntities?.[0]?.label).toBe('React');
       expect(analyzeResult.data?.alternatives?.[0]?.title).toBe('Vite docs');
+      expect(analyzeResult.snapshot?.readabilityProbe).toMatchObject({
+        isProbablyReaderable: true,
+        parseSucceeded: true,
+      });
     } else {
       expect(analyzeResult).toMatchObject({
         status: 'ok',

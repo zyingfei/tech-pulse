@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEventQueue } from '../../../src/background/eventQueue';
-import type { BrowserEventEnvelope } from '../../../src/shared/contracts/events';
+import {
+  CAUSAL_EVENT_TYPES,
+  type BrowserEventEnvelope,
+} from '../../../src/shared/contracts/events';
 
 const createTestChrome = (initialActiveTab = 1) => {
   const storage: Record<string, unknown> = {};
@@ -182,5 +185,12 @@ describe('eventQueue', () => {
         type: 'page_dwell_10s',
       }),
     ]);
+  });
+
+  it('classifies the new event types with the expected causal behavior', () => {
+    expect(CAUSAL_EVENT_TYPES.has('weak_result_suppressed')).toBe(true);
+    expect(CAUSAL_EVENT_TYPES.has('page_shape_evaluated')).toBe(false);
+    expect(CAUSAL_EVENT_TYPES.has('grouped_tab_viewed')).toBe(false);
+    expect(CAUSAL_EVENT_TYPES.has('overview_tab_viewed')).toBe(false);
   });
 });

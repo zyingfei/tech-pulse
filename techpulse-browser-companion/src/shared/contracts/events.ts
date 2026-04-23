@@ -1,5 +1,9 @@
 export type BrowserEventType =
   | 'page_analyzed'
+  | 'page_shape_evaluated'
+  | 'grouped_tab_viewed'
+  | 'overview_tab_viewed'
+  | 'weak_result_suppressed'
   | 'entity_impression'
   | 'entity_click'
   | 'alternative_impression'
@@ -36,6 +40,14 @@ export interface PageAnalyzedPayload {
   extractedTextHash: string;
 }
 
+export interface PageShapeEvaluatedPayload {
+  shape: string;
+  score: number;
+  signals: Record<string, unknown>;
+  blocked: boolean;
+  blockedReason?: string;
+}
+
 export interface DwellEventPayload {
   seconds: 10 | 30 | 60;
 }
@@ -43,10 +55,21 @@ export interface DwellEventPayload {
 export interface CardPayload {
   cardId: string;
   source: string;
+  tab?: 'grouped' | 'overview';
+}
+
+export interface WeakResultSuppressedPayload {
+  topEntityScore: number;
+  resultDiversity: number;
+  shape: string | null;
 }
 
 export type BrowserEventPayloads = {
   page_analyzed: PageAnalyzedPayload;
+  page_shape_evaluated: PageShapeEvaluatedPayload;
+  grouped_tab_viewed: Record<string, never>;
+  overview_tab_viewed: Record<string, never>;
+  weak_result_suppressed: WeakResultSuppressedPayload;
   entity_impression: CardPayload;
   entity_click: CardPayload;
   alternative_impression: CardPayload;
@@ -80,6 +103,10 @@ export interface BrowserEventsBatchResponse {
 
 export const EVENT_TYPE_KEYS: Record<BrowserEventType, boolean> = {
   page_analyzed: true,
+  page_shape_evaluated: true,
+  grouped_tab_viewed: true,
+  overview_tab_viewed: true,
+  weak_result_suppressed: true,
   entity_impression: true,
   entity_click: true,
   alternative_impression: true,
@@ -106,6 +133,10 @@ export const CLICK_EVENT_TYPES = new Set<BrowserEventType>([
   'search_link_click',
   'dismiss_card',
   'page_analyzed',
+  'grouped_tab_viewed',
+  'overview_tab_viewed',
+  'page_shape_evaluated',
+  'weak_result_suppressed',
 ]);
 
 export const IMPRESSION_EVENT_TYPES = new Set<BrowserEventType>([
@@ -118,6 +149,10 @@ export const IMPRESSION_EVENT_TYPES = new Set<BrowserEventType>([
 
 export const IMMEDIATE_EVENT_TYPES = new Set<BrowserEventType>([
   'page_analyzed',
+  'page_shape_evaluated',
+  'grouped_tab_viewed',
+  'overview_tab_viewed',
+  'weak_result_suppressed',
   'dismiss_card',
   ...CLICK_EVENT_TYPES,
 ]);
@@ -141,6 +176,7 @@ export const CAUSAL_EVENT_TYPES: ReadonlySet<BrowserEventType> = new Set([
   'memory_recall_click',
   'search_link_click',
   'dismiss_card',
+  'weak_result_suppressed',
   'page_dwell_10s',
   'page_dwell_30s',
   'page_dwell_60s',
