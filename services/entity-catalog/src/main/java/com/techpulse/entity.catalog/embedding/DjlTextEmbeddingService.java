@@ -74,37 +74,54 @@ public class DjlTextEmbeddingService implements TextEmbeddingService {
 
         Path modelPath = Path.of(properties.modelPath());
         Path tokenizerPath = Path.of(properties.tokenizerPath());
-        if (Files.notExists(modelPath)) {
-            log.error("catalog embed model path missing: {}", modelPath);
-            return new UnavailableBackend("model path missing");
-        }
-        if (Files.notExists(tokenizerPath)) {
-            log.error("catalog embed tokenizer path missing: {}", tokenizerPath);
-            return new UnavailableBackend("tokenizer path missing");
+        boolean localReady = Files.exists(modelPath) && Files.exists(tokenizerPath);
+
+        if (!localReady && !properties.modelZooFallback()) {
+            log.error(
+                    "catalog embed local artifact missing (model={}, tokenizer={}) and modelZooFallback=false",
+                    modelPath,
+                    tokenizerPath);
+            return new UnavailableBackend("local model artifact missing");
         }
 
         try {
-            HuggingFaceTokenizer tokenizer =
-                    HuggingFaceTokenizer.builder()
-                            .optTokenizerPath(tokenizerPath)
-                            .optMaxLength(properties.maxLength())
-                            .optPadding(true)
-                            .optPadToMaxLength()
-                            .optTruncation(true)
-                            .build();
-            TextEmbeddingTranslator translator =
-                    TextEmbeddingTranslator.builder(tokenizer)
-                            .optPoolingMode("mean")
-                            .optNormalize(true)
-                            .build();
-            Criteria<String, float[]> criteria =
-                    Criteria.builder()
-                            .setTypes(String.class, float[].class)
-                            .optEngine("OnnxRuntime")
-                            .optModelPath(modelPath)
-                            .optModelName(properties.modelName())
-                            .optTranslator(translator)
-                            .build();
+            Criteria<String, float[]> criteria;
+            if (localReady) {
+                HuggingFaceTokenizer tokenizer =
+                        HuggingFaceTokenizer.builder()
+                                .optTokenizerPath(tokenizerPath)
+                                .optMaxLength(properties.maxLength())
+                                .optPadding(true)
+                                .optPadToMaxLength()
+                                .optTruncation(true)
+                                .build();
+                TextEmbeddingTranslator translator =
+                        TextEmbeddingTranslator.builder(tokenizer)
+                                .optPoolingMode("mean")
+                                .optNormalize(true)
+                                .build();
+                criteria =
+                        Criteria.builder()
+                                .setTypes(String.class, float[].class)
+                                .optEngine("OnnxRuntime")
+                                .optModelPath(modelPath)
+                                .optModelName(properties.modelName())
+                                .optTranslator(translator)
+                                .build();
+            } else {
+                // Fall back to the DJL model zoo — downloads and caches on first
+                // use under ~/.djl.ai. DJL wires up the tokenizer + translator
+                // from the model metadata, so we don't need to build our own.
+                log.warn(
+                        "catalog embed local artifact missing — falling back to model zoo url={} (first request will download and cache)",
+                        properties.modelZooUrl());
+                criteria =
+                        Criteria.builder()
+                                .setTypes(String.class, float[].class)
+                                .optEngine("OnnxRuntime")
+                                .optModelUrls(properties.modelZooUrl())
+                                .build();
+            }
             ZooModel<String, float[]> model = criteria.loadModel();
             return new DjlEmbeddingBackend(model, properties.predictorPoolSize());
         } catch (IOException | ModelException e) {

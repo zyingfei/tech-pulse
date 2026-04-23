@@ -68,7 +68,9 @@ class DjlTextEmbeddingServiceTest {
                 "/tmp/unused-tokenizer",
                 "all-MiniLM-L6-v2",
                 256,
-                2);
+                2,
+                false,
+                "djl://ai.djl.huggingface.pytorch/sentence-transformers/all-MiniLM-L6-v2");
     }
 
     private static double l2Norm(float[] vector) {
