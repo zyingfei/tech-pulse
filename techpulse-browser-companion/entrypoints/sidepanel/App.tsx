@@ -320,6 +320,7 @@ export default function App() {
     const groupedView = groupAnalysisCards(analysis, {
       maxAnchors: groupingConfig.maxAnchors,
       anchorScoreFloor: groupingConfig.anchorScoreFloor,
+      groupedByDefault: groupingConfig.groupedByDefault,
     });
     const visibleCards =
       !groupedTabEnabled || activeTab === 'overview' || groupedView.anchors.length === 0
@@ -365,8 +366,9 @@ export default function App() {
       groupAnalysisCards(analysis, {
         maxAnchors: groupingConfig.maxAnchors,
         anchorScoreFloor: groupingConfig.anchorScoreFloor,
+        groupedByDefault: groupingConfig.groupedByDefault,
       }),
-    [analysis, groupingConfig.anchorScoreFloor, groupingConfig.maxAnchors],
+    [analysis, groupingConfig.anchorScoreFloor, groupingConfig.groupedByDefault, groupingConfig.maxAnchors],
   );
   const overviewSections = useMemo(() => buildOverviewSections(analysis), [analysis]);
   const moreToExploreItems = useMemo(

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createTabAnalysisCoordinator } from '../../../src/background/tabAnalysisCoordinator';
+import { DEFAULT_BROWSER_CONFIG } from '../../../src/shared/contracts/config';
 
 describe('tabAnalysisCoordinator', () => {
   it('returns a permission-specific blocked state when Chrome hides the tab URL', async () => {
@@ -19,16 +20,11 @@ describe('tabAnalysisCoordinator', () => {
       },
       configClient: {
         getConfig: vi.fn(async () => ({
+          ...DEFAULT_BROWSER_CONFIG,
           backendBaseUrl: 'http://127.0.0.1:33080',
           backendHostPatterns: ['http://127.0.0.1:33080/*'],
-          userExcludedDomains: [],
-          extractionDefaults: {
-            visibleTextMaxChars: 40_000,
-            selectedTextMaxChars: 5_000,
-            headingsMaxCount: 50,
-            linksMaxCount: 100,
-          },
           features: {
+            ...DEFAULT_BROWSER_CONFIG.features,
             debug: false,
           },
         })),
@@ -52,6 +48,7 @@ describe('tabAnalysisCoordinator', () => {
 
     await expect(coordinator.analyze(7)).resolves.toEqual({
       status: 'blocked',
+      blockedReason: 'policy',
       reason: 'pageAccessMissing: Chrome did not expose the active tab URL. Grant site access and retry.',
     });
   });

@@ -79,63 +79,82 @@ const categoryLabel = (category: CardCategory): string => {
   return 'Search Link';
 };
 
-const createCard = (
-  category: CardCategory,
-  requestId: string | null,
-  item: SourceItem,
-): GroupedCard => ({
-  category,
+const createEntityCard = (requestId: string | null, item: AnnotationEntity): GroupedCard => ({
+  category: 'pageEntities',
   requestId,
-  label: categoryLabel(category),
+  label: categoryLabel('pageEntities'),
   sourceItem: item,
-  ...(category === 'pageEntities'
-    ? {
-        id: item.id,
-        title: item.label,
-        description: item.description,
-        actionUrl: toDefaultActionUrl(item.label),
-      }
-    : {}),
-  ...(category === 'alternatives'
-    ? {
-        id: item.id,
-        title: item.title,
-        summary: item.summary,
-        actionUrl: item.url,
-      }
-    : {}),
-  ...(category === 'graphRelations'
-    ? {
-        id: item.id,
-        title: `${item.from} → ${item.to}`,
-        summary: item.type,
-        actionUrl: toDefaultActionUrl(`${item.from} ${item.type} ${item.to}`),
-      }
-    : {}),
-  ...(category === 'bridgeSuggestions'
-    ? {
-        id: item.id,
-        title: item.title,
-        summary: item.reason,
-        actionUrl: toDefaultActionUrl(item.title),
-      }
-    : {}),
-  ...(category === 'memoryRecall'
-    ? {
-        id: item.id,
-        title: item.label,
-        summary: item.snippet,
-        actionUrl: toDefaultActionUrl(item.label),
-      }
-    : {}),
-  ...(category === 'searchLinks'
-    ? {
-        id: item.id,
-        title: item.title,
-        summary: item.url,
-        actionUrl: item.url,
-      }
-    : {}),
+  id: item.id,
+  title: item.label,
+  description: item.description,
+  actionUrl: toDefaultActionUrl(item.label),
+});
+
+const createAlternativeCard = (
+  requestId: string | null,
+  item: AnnotationAlternative,
+): GroupedCard => ({
+  category: 'alternatives',
+  requestId,
+  label: categoryLabel('alternatives'),
+  sourceItem: item,
+  id: item.id,
+  title: item.title,
+  summary: item.summary,
+  actionUrl: item.url,
+});
+
+const createRelationCard = (requestId: string | null, item: AnnotationRelation): GroupedCard => ({
+  category: 'graphRelations',
+  requestId,
+  label: categoryLabel('graphRelations'),
+  sourceItem: item,
+  id: item.id,
+  title: `${item.from} → ${item.to}`,
+  summary: item.type,
+  actionUrl: toDefaultActionUrl(`${item.from} ${item.type} ${item.to}`),
+});
+
+const createBridgeCard = (
+  requestId: string | null,
+  item: AnnotationBridgeSuggestion,
+): GroupedCard => ({
+  category: 'bridgeSuggestions',
+  requestId,
+  label: categoryLabel('bridgeSuggestions'),
+  sourceItem: item,
+  id: item.id,
+  title: item.title,
+  summary: item.reason,
+  actionUrl: toDefaultActionUrl(item.title),
+});
+
+const createMemoryCard = (
+  requestId: string | null,
+  item: AnnotationMemoryRecall,
+): GroupedCard => ({
+  category: 'memoryRecall',
+  requestId,
+  label: categoryLabel('memoryRecall'),
+  sourceItem: item,
+  id: item.id,
+  title: item.label,
+  summary: item.snippet,
+  actionUrl: toDefaultActionUrl(item.label),
+});
+
+const createSearchLinkCard = (
+  requestId: string | null,
+  item: AnnotationSearchLink,
+): GroupedCard => ({
+  category: 'searchLinks',
+  requestId,
+  label: categoryLabel('searchLinks'),
+  sourceItem: item,
+  id: item.id,
+  title: item.title,
+  summary: item.url,
+  actionUrl: item.url,
 });
 
 const caseInsensitiveEquals = (left: string, right: string): boolean =>
@@ -152,43 +171,51 @@ const extractSearchLinkEntityId = (id: string): string | null =>
 
 export const buildOverviewSections = (
   analysis: BrowserAnnotationResponse,
-): OverviewSection[] => {
-  const requestId = analysis.metadata?.requestId ?? null;
-  return [
+): OverviewSection[] =>
+  [
     {
-      key: 'pageEntities',
+      key: 'pageEntities' as const,
       title: 'Page Entities',
-      items: analysis.pageEntities.map((item) => createCard('pageEntities', requestId, item)),
-    },
-    {
-      key: 'alternatives',
-      title: 'Alternatives',
-      items: analysis.alternatives.map((item) => createCard('alternatives', requestId, item)),
-    },
-    {
-      key: 'graphRelations',
-      title: 'Graph Relations',
-      items: analysis.graphRelations.map((item) => createCard('graphRelations', requestId, item)),
-    },
-    {
-      key: 'bridgeSuggestions',
-      title: 'Bridge Suggestions',
-      items: analysis.bridgeSuggestions.map((item) =>
-        createCard('bridgeSuggestions', requestId, item)
+      items: analysis.pageEntities.map((item) =>
+        createEntityCard(analysis.metadata?.requestId ?? null, item),
       ),
     },
     {
-      key: 'memoryRecall',
-      title: 'Memory Recall',
-      items: analysis.memoryRecall.map((item) => createCard('memoryRecall', requestId, item)),
+      key: 'alternatives' as const,
+      title: 'Alternatives',
+      items: analysis.alternatives.map((item) =>
+        createAlternativeCard(analysis.metadata?.requestId ?? null, item),
+      ),
     },
     {
-      key: 'searchLinks',
+      key: 'graphRelations' as const,
+      title: 'Graph Relations',
+      items: analysis.graphRelations.map((item) =>
+        createRelationCard(analysis.metadata?.requestId ?? null, item),
+      ),
+    },
+    {
+      key: 'bridgeSuggestions' as const,
+      title: 'Bridge Suggestions',
+      items: analysis.bridgeSuggestions.map((item) =>
+        createBridgeCard(analysis.metadata?.requestId ?? null, item),
+      ),
+    },
+    {
+      key: 'memoryRecall' as const,
+      title: 'Memory Recall',
+      items: analysis.memoryRecall.map((item) =>
+        createMemoryCard(analysis.metadata?.requestId ?? null, item),
+      ),
+    },
+    {
+      key: 'searchLinks' as const,
       title: 'Search Links',
-      items: analysis.searchLinks.map((item) => createCard('searchLinks', requestId, item)),
+      items: analysis.searchLinks.map((item) =>
+        createSearchLinkCard(analysis.metadata?.requestId ?? null, item),
+      ),
     },
   ].filter((section) => section.items.length > 0);
-};
 
 export const flattenGroupedCards = (groupedView: GroupedView): GroupedCard[] => [
   ...groupedView.anchors.flatMap((section) => section.items),
@@ -211,8 +238,8 @@ export const groupAnalysisCards = (
     .slice(0, config.maxAnchors);
   const anchorIds = new Set(anchorEntities.map((entity) => entity.id));
   const anchorSections = anchorEntities.map((entity) => ({
-    anchorEntity: createCard('pageEntities', requestId, entity),
-    items: [createCard('pageEntities', requestId, entity)],
+    anchorEntity: createEntityCard(requestId, entity),
+    items: [createEntityCard(requestId, entity)],
   }));
   const anchorById = new Map(anchorSections.map((section) => [section.anchorEntity.id, section] as const));
   const singleAnchorSection = anchorSections.length === 1 ? anchorSections[0] : null;
@@ -220,11 +247,9 @@ export const groupAnalysisCards = (
   const moreToExplore: GroupedView['moreToExplore'] = {
     entities: analysis.pageEntities
       .filter((entity) => !anchorIds.has(entity.id))
-      .map((entity) => createCard('pageEntities', requestId, entity)),
+      .map((entity) => createEntityCard(requestId, entity)),
     alternatives: [],
-    bridgeSuggestions: analysis.bridgeSuggestions.map((item) =>
-      createCard('bridgeSuggestions', requestId, item)
-    ),
+    bridgeSuggestions: analysis.bridgeSuggestions.map((item) => createBridgeCard(requestId, item)),
     graphRelations: [],
     searchLinks: [],
     memoryRecall: [],
@@ -234,7 +259,7 @@ export const groupAnalysisCards = (
     const matchedAnchor = anchorSections.find((section) =>
       caseInsensitiveEquals(relation.from, section.anchorEntity.title),
     );
-    const card = createCard('graphRelations', requestId, relation);
+    const card = createRelationCard(requestId, relation);
     if (matchedAnchor) {
       matchedAnchor.items.push(card);
     } else {
@@ -244,7 +269,7 @@ export const groupAnalysisCards = (
 
   for (const link of analysis.searchLinks) {
     const entityId = extractSearchLinkEntityId(link.id);
-    const card = createCard('searchLinks', requestId, link);
+    const card = createSearchLinkCard(requestId, link);
     if (entityId && anchorById.has(entityId)) {
       anchorById.get(entityId)?.items.push(card);
     } else {
@@ -253,7 +278,7 @@ export const groupAnalysisCards = (
   }
 
   for (const alternative of analysis.alternatives) {
-    const card = createCard('alternatives', requestId, alternative);
+    const card = createAlternativeCard(requestId, alternative);
     if (singleAnchorSection) {
       singleAnchorSection.items.push(card);
     } else {
@@ -262,7 +287,7 @@ export const groupAnalysisCards = (
   }
 
   for (const memory of analysis.memoryRecall) {
-    const card = createCard('memoryRecall', requestId, memory);
+    const card = createMemoryCard(requestId, memory);
     if (singleAnchorSection) {
       singleAnchorSection.items.push(card);
     } else {

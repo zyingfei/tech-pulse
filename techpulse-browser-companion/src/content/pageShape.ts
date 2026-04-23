@@ -5,6 +5,8 @@ import {
 import type { PageSnapshot } from '../shared/contracts/annotate';
 import type { ReadabilityProbeResult } from './readabilityProbe';
 
+export { DEFAULT_PAGE_SHAPE_THRESHOLDS } from '../shared/contracts/config';
+
 export type PageShape = 'article_like' | 'list_like_coherent' | 'multi_topic_index';
 
 export interface PageShapeSignals {

@@ -253,6 +253,7 @@ export const createTabAnalysisCoordinator = (params: {
           return {
             status: 'blocked',
             reason: PAGE_ACCESS_MISSING_REASON,
+            blockedReason: 'policy',
           };
         }
         const config = await params.configClient.getConfig();
@@ -307,7 +308,7 @@ export const createTabAnalysisCoordinator = (params: {
               tabId,
               pageUrl: raw.url,
               shape: pageShape.shape,
-              signals: pageShape.signals as Record<string, unknown>,
+              signals: pageShape.signals as unknown as Record<string, unknown>,
               blocked: blockedByShape,
               blockedReason: blockedByShape ? 'page_shape_index' : undefined,
             }),
@@ -326,7 +327,7 @@ export const createTabAnalysisCoordinator = (params: {
                 contentHash: raw.contentHash,
                 shape: pageShape.shape,
                 blockedReason: 'page_shape_index',
-                signals: pageShape.signals as Record<string, unknown>,
+                signals: pageShape.signals as unknown as Record<string, unknown>,
               }),
             );
 

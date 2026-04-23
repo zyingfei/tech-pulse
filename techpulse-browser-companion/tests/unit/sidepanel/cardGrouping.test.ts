@@ -88,6 +88,7 @@ describe('groupAnalysisCards', () => {
     const grouped = groupAnalysisCards(analysis, {
       maxAnchors: 2,
       anchorScoreFloor: 0.5,
+      groupedByDefault: false,
     });
 
     expect(grouped.anchors[0]?.anchorEntity.requestId).toBe('req-123');
