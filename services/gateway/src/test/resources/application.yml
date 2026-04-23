@@ -12,6 +12,8 @@ techpulse:
     event-batch-max-size: 100
     page-entity-limit: 6
     related-per-entity-limit: 8
+    graph:
+      co-occurrence-boost: 1.5
     bridge-suggestion-limit: 6
     search-link-limit: 4
     search-result-limit: 5

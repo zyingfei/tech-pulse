@@ -111,7 +111,8 @@ public class BrowserFacadeService {
                         .build();
 
         InferenceResult inference = inferEntities(snapshot, context);
-        RelatedResult related = fetchRelatedData(inference.entitiesById(), context);
+        Set<String> pageHitEntityIds = Set.copyOf(inference.entitiesById().keySet());
+        RelatedResult related = fetchRelatedData(inference.entitiesById(), context, pageHitEntityIds);
         RecommendationResult recommendations =
                 fetchRecommendations(snapshot, inference.entitiesById().keySet(), context);
 
@@ -120,7 +121,11 @@ public class BrowserFacadeService {
         List<BrowserAnnotationResponse.AnnotationAlternative> alternatives =
                 toAlternatives(pageEntities, related.relatedEntitiesById(), related.alternatives());
         List<BrowserAnnotationResponse.AnnotationRelation> graphRelations =
-                toGraphRelations(pageEntities, related.relatedEntitiesById(), related.graphRelations());
+                toGraphRelations(
+                        pageEntities,
+                        related.relatedEntitiesById(),
+                        related.graphRelations(),
+                        pageHitEntityIds);
         List<BrowserAnnotationResponse.AnnotationBridgeSuggestion> bridgeSuggestions =
                 toBridgeSuggestions(
                         inference.entitiesById().keySet(),
@@ -297,7 +302,10 @@ public class BrowserFacadeService {
         return new InferenceResult(entitiesById, scoresById, provenanceByEntity, degraded);
     }
 
-    private RelatedResult fetchRelatedData(Map<String, Entity> pageEntities, RequestContext context) {
+    private RelatedResult fetchRelatedData(
+            Map<String, Entity> pageEntities,
+            RequestContext context,
+            Set<String> pageHitEntityIds) {
         if (pageEntities.isEmpty()) {
             return new RelatedResult(Map.of(), List.of(), Map.of(), false);
         }
@@ -330,7 +338,7 @@ public class BrowserFacadeService {
                             new AdjacencyWithSource(entityId, adjacency.getToEntityId(), relationType, adjacency.getWeight());
                     if ("alternative_to".equals(relationType)) {
                         alternatives.add(withSource);
-                    } else if (!pageEntitiesById.containsKey(adjacency.getToEntityId())) {
+                    } else {
                         graphRelations.add(withSource);
                     }
                 }
@@ -460,7 +468,8 @@ public class BrowserFacadeService {
     private List<BrowserAnnotationResponse.AnnotationRelation> toGraphRelations(
             List<BrowserAnnotationResponse.AnnotationEntity> pageEntities,
             Map<String, Entity> relatedEntitiesById,
-            List<AdjacencyWithSource> relations) {
+            List<AdjacencyWithSource> relations,
+            Set<String> pageHitEntityIds) {
         Map<String, String> pageEntityLabels =
                 pageEntities.stream()
                         .collect(
@@ -474,13 +483,22 @@ public class BrowserFacadeService {
             if (related == null) {
                 continue;
             }
+            boolean coOccurs = pageHitEntityIds.contains(relation.targetId());
+            double boost = coOccurs ? properties.coOccurrenceBoost() : 1.0d;
+            double rerankedScore = relation.weight() * boost;
+            String reasonCode = coOccurs ? "co_occurrence" : "graph_only";
             results.add(
                     new BrowserAnnotationResponse.AnnotationRelation(
                             relation.sourceId() + "|" + relation.targetId() + "|" + relation.relationType(),
                             pageEntityLabels.getOrDefault(relation.sourceId(), relation.sourceId()),
                             displayName(related),
-                            relation.relationType()));
+                            relation.relationType(),
+                            reasonCode,
+                            rerankedScore));
         }
+        results.sort(
+                Comparator.comparingDouble(BrowserAnnotationResponse.AnnotationRelation::rerankedScore)
+                        .reversed());
         return results;
     }
 

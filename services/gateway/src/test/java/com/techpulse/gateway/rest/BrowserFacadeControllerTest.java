@@ -373,6 +373,7 @@ class BrowserFacadeControllerTest {
         List<Map<String, Object>> graphRelations =
                 (List<Map<String, Object>>) response.getBody().get("graphRelations");
         assertThat(graphRelations).extracting(item -> item.get("to")).contains("ZooKeeper");
+        assertThat(graphRelations).allSatisfy(item -> assertThat(item).containsKeys("reasonCode", "rerankedScore"));
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> bridgeSuggestions =

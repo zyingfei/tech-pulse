@@ -22,7 +22,13 @@ public record BrowserAnnotationResponse(
 
     public record AnnotationAlternative(String id, String title, String summary, String url) {}
 
-    public record AnnotationRelation(String id, String from, String to, String type) {}
+    public record AnnotationRelation(
+            String id,
+            String from,
+            String to,
+            String type,
+            String reasonCode,
+            double rerankedScore) {}
 
     public record AnnotationBridgeSuggestion(
             String id, String title, String reason, double confidence) {}
