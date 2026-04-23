@@ -1,8 +1,12 @@
-import { readdirSync } from 'node:fs';
+import { readdirSync, watch } from 'node:fs';
 import path from 'node:path';
-import type { QualityEvalFixture, QualityJudgePacket } from '../src/shared/contracts/qualityEval';
+import type {
+  AnchorCheckResult,
+  QualityEvalFixture,
+  QualityJudgePacket,
+} from '../src/shared/contracts/qualityEval';
 import { validateFixture } from '../src/shared/contracts/validation';
-import { buildQualityJudgePacket } from '../src/quality/replay';
+import { buildQualityJudgePacket, checkAnchors } from '../src/quality/replay';
 
 interface OpenAIJudgeVerdict {
   winner: 'candidate' | 'baseline' | 'tie';
@@ -10,7 +14,20 @@ interface OpenAIJudgeVerdict {
   candidateScore: number;
   baselineScore: number;
   regression: boolean;
+  anchorCheck?: AnchorCheckResult;
 }
+
+const parseCliArgs = (): { filter: string | null; watch: boolean } => {
+  const filter = (() => {
+    const arg = process.argv.find((value) => value.startsWith('--filter='));
+    if (arg) return arg.slice('--filter='.length);
+    const idx = process.argv.indexOf('--filter');
+    if (idx >= 0) return process.argv[idx + 1] ?? null;
+    return null;
+  })();
+  const watch = process.argv.includes('--watch');
+  return { filter, watch };
+};
 
 const fixturesDir = path.join(process.cwd(), 'fixtures', 'quality');
 const schemaPath = path.join(
@@ -22,9 +39,10 @@ const schemaPath = path.join(
   'qualityEvalFixture.schema.json',
 );
 
-const readFixtures = (): QualityEvalFixture[] =>
+const readFixtures = (filter: string | null = null): QualityEvalFixture[] =>
   readdirSync(fixturesDir)
     .filter((name) => name.endsWith('.json') && name !== 'qualityCorpus.json')
+    .filter((name) => !filter || name.toLowerCase().includes(filter.toLowerCase()))
     .sort()
     .map((name) => path.join(fixturesDir, name))
     .map((fixturePath) => {
@@ -161,42 +179,87 @@ const judgeWithOpenAI = async (packet: QualityJudgePacket): Promise<OpenAIJudgeV
   return JSON.parse(payload.output_text) as OpenAIJudgeVerdict;
 };
 
-const fixtures = readFixtures();
-const packets = fixtures.map((fixture) => buildQualityJudgePacket(fixture));
+const runOnce = async (filter: string | null): Promise<number> => {
+  const fixtures = readFixtures(filter);
+  if (fixtures.length === 0) {
+    console.error(filter ? `No fixtures matched --filter=${filter}` : 'No fixtures found');
+    return 1;
+  }
+  const packets = fixtures.map((fixture) => buildQualityJudgePacket(fixture));
 
-const verdicts = [];
-for (const packet of packets) {
-  verdicts.push({
-    fixtureId: packet.fixture.id,
-    title: packet.fixture.title,
-    category: packet.fixture.category,
-    expectedOutcome: packet.fixture.expectedOutcome,
-    verdict: await judgeWithOpenAI(packet),
-  });
-}
+  const verdicts: Array<{
+    fixtureId: string;
+    title: string;
+    category: string;
+    expectedOutcome: string;
+    verdict: OpenAIJudgeVerdict;
+  }> = [];
+  for (const [index, packet] of packets.entries()) {
+    const fixture = fixtures[index];
+    const baseVerdict = await judgeWithOpenAI(packet);
+    const anchorCheck = checkAnchors(packet.candidate, fixture);
+    const anchorRegression = !anchorCheck.passed;
+    verdicts.push({
+      fixtureId: packet.fixture.id,
+      title: packet.fixture.title,
+      category: packet.fixture.category,
+      expectedOutcome: packet.fixture.expectedOutcome,
+      verdict: {
+        ...baseVerdict,
+        regression: baseVerdict.regression || anchorRegression,
+        reasoning: anchorRegression
+          ? `${baseVerdict.reasoning} [anchor check failed — missingExpected=${anchorCheck.missingExpected.join(',') || 'none'} unexpectedForbidden=${anchorCheck.unexpectedForbidden.join(',') || 'none'}]`
+          : baseVerdict.reasoning,
+        anchorCheck,
+      },
+    });
+  }
 
-const regressions = verdicts.filter((item) => item.verdict.regression);
-const candidateWins = verdicts.filter((item) => item.verdict.winner === 'candidate').length;
-const baselineWins = verdicts.filter((item) => item.verdict.winner === 'baseline').length;
+  const regressions = verdicts.filter((item) => item.verdict.regression);
+  const candidateWins = verdicts.filter((item) => item.verdict.winner === 'candidate').length;
+  const baselineWins = verdicts.filter((item) => item.verdict.winner === 'baseline').length;
 
-const report = {
-  generatedAt: new Date().toISOString(),
-  judge: process.env.OPENAI_API_KEY ? 'openai' : 'heuristic_fallback',
-  summary: {
-    totalCases: verdicts.length,
-    candidateWins,
-    baselineWins,
-    ties: verdicts.length - candidateWins - baselineWins,
-    regressions: regressions.length,
-    accepted:
-      candidateWins >= baselineWins &&
-      regressions.length === 0 &&
-      verdicts
-        .filter((item) => item.category === 'failure')
-        .every((item) => item.verdict.winner !== 'baseline'),
-  },
-  verdicts,
-  packets,
+  const report = {
+    generatedAt: new Date().toISOString(),
+    judge: process.env.OPENAI_API_KEY ? 'openai' : 'heuristic_fallback',
+    summary: {
+      totalCases: verdicts.length,
+      candidateWins,
+      baselineWins,
+      ties: verdicts.length - candidateWins - baselineWins,
+      regressions: regressions.length,
+      accepted:
+        candidateWins >= baselineWins &&
+        regressions.length === 0 &&
+        verdicts
+          .filter((item) => item.category === 'failure')
+          .every((item) => item.verdict.winner !== 'baseline'),
+    },
+    verdicts,
+    packets,
+  };
+
+  console.log(JSON.stringify(report, null, 2));
+  return report.summary.accepted ? 0 : 1;
 };
 
-console.log(JSON.stringify(report, null, 2));
+const { filter, watch: watchMode } = parseCliArgs();
+const exitCode = await runOnce(filter);
+
+if (watchMode) {
+  console.error(`[watch] watching ${fixturesDir} — Ctrl-C to exit`);
+  let rerunning = false;
+  watch(fixturesDir, { recursive: false }, async (_, name) => {
+    if (!name || !name.endsWith('.json') || name === 'qualityCorpus.json') return;
+    if (rerunning) return;
+    rerunning = true;
+    console.error(`[watch] change detected (${name}) — re-running…`);
+    try {
+      await runOnce(filter);
+    } finally {
+      rerunning = false;
+    }
+  });
+} else {
+  process.exit(exitCode);
+}

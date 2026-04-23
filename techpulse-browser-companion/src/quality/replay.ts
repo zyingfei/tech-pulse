@@ -4,6 +4,7 @@ import {
   type BrowserConfig,
 } from '../shared/contracts/config';
 import type {
+  AnchorCheckResult,
   QualityEvalFixture,
   QualityEvaluationSummary,
   QualityJudgePacket,
@@ -350,6 +351,26 @@ const previewText = (value: string | null | undefined, maxLength = 280): string 
   return normalized.length <= maxLength ? normalized : `${normalized.slice(0, maxLength)}…`;
 };
 
+const normalizeAnchor = (value: string): string => value.trim().toLowerCase();
+
+export const checkAnchors = (
+  summary: QualityEvaluationSummary,
+  fixture: QualityEvalFixture,
+): AnchorCheckResult => {
+  const expected = (fixture.judge.expectedAnchors ?? []).map(normalizeAnchor);
+  const forbidden = (fixture.judge.forbiddenAnchors ?? []).map(normalizeAnchor);
+  const visible = summary.visibleCards.map((card) => normalizeAnchor(card.title));
+  const visibleSet = new Set(visible);
+  const missingExpected = expected.filter((title) => !visibleSet.has(title));
+  const unexpectedForbidden = forbidden.filter((title) => visibleSet.has(title));
+  return {
+    mode: summary.mode,
+    missingExpected,
+    unexpectedForbidden,
+    passed: missingExpected.length === 0 && unexpectedForbidden.length === 0,
+  };
+};
+
 export const buildQualityJudgePacket = (
   fixture: QualityEvalFixture,
   config: BrowserConfig = DEFAULT_BROWSER_CONFIG,
@@ -361,6 +382,8 @@ export const buildQualityJudgePacket = (
     expectedOutcome: fixture.judge.expectedOutcome,
     rationale: fixture.judge.rationale,
     focus: fixture.judge.focus,
+    expectedAnchors: fixture.judge.expectedAnchors,
+    forbiddenAnchors: fixture.judge.forbiddenAnchors,
     page: fixture.page,
     snapshotExcerpt: {
       title: fixture.snapshot.title,

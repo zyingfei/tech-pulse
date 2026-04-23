@@ -59,3 +59,32 @@ jobs:
 
       - name: Test
         run: ./gradlew test
+
+  browser-companion-quality:
+    name: Browser companion quality gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: techpulse-browser-companion/package-lock.json
+
+      - name: Install companion dependencies
+        working-directory: techpulse-browser-companion
+        run: npm ci
+
+      - name: Run vitest unit suite
+        working-directory: techpulse-browser-companion
+        run: npm test
+
+      - name: Validate quality fixtures
+        working-directory: techpulse-browser-companion
+        run: npm run validate:fixtures
+
+      - name: Offline quality evaluation (anchor-level judge)
+        working-directory: techpulse-browser-companion
+        run: npm run eval:quality
