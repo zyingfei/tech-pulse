@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { loadFixtureSchema, validateFixture } from '../../../src/shared/contracts/validation';
 
@@ -44,5 +45,26 @@ describe('fixture contracts', () => {
 
     expect(valid).toBe(true);
     expect(validate.errors).toBeNull();
+  });
+
+  it('validates the offline quality fixture corpus', () => {
+    const schemaPath = path.join(
+      process.cwd(),
+      'src',
+      'shared',
+      'contracts',
+      'schemas',
+      'qualityEvalFixture.schema.json',
+    );
+    const fixtureDir = path.join(process.cwd(), 'fixtures', 'quality');
+
+    const files = readdirSync(fixtureDir)
+      .filter((name) => name.endsWith('.json') && name !== 'qualityCorpus.json')
+      .sort();
+
+    for (const file of files) {
+      const result = validateFixture<object>(path.join(fixtureDir, file), schemaPath);
+      expect(result.valid, file).toBe(true);
+    }
   });
 });

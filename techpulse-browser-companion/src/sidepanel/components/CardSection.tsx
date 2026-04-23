@@ -16,21 +16,25 @@ export const CardSection = ({
   onClick,
   onDismiss,
   disabled,
+  variant = 'details',
 }: {
   title: string;
   items: CardItem[];
   onClick: (item: CardItem) => void;
   onDismiss: (id: string) => void;
   disabled?: boolean;
+  variant?: 'map' | 'details';
 }): ReactNode => (
-  <section>
+  <section className={`cardSection cardSection-${variant}`}>
     <h3>{title}</h3>
     <div className="cardGrid">
       {items.map((item) => (
-        <article key={item.id} className="card">
-          <strong>{item.title}</strong>
+        <article key={item.id} className={`card card-${variant}`}>
+          <div className="cardHeader">
+            <strong>{item.title}</strong>
+            {item.label ? <span className="cardBadge">{item.label}</span> : null}
+          </div>
           {item.description ? <p>{item.description}</p> : null}
-          {item.label ? <p className="muted">{item.label}</p> : null}
           {item.summary ? <p className="muted">{item.summary}</p> : null}
           {item.reason ? <p className="muted">{item.reason}</p> : null}
           <div className="row">
@@ -43,11 +47,10 @@ export const CardSection = ({
               Open
             </button>
             <button
-              className="button"
+              className="button buttonSecondary"
               onClick={() => !disabled && onDismiss(item.id)}
               disabled={disabled}
               type="button"
-              style={{ background: '#334155' }}
             >
               Dismiss
             </button>

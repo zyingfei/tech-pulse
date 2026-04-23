@@ -6,12 +6,20 @@ import {
 import type { ReadabilityProbeResult } from '../../../src/content/readabilityProbe';
 
 const createSnapshot = (overrides: Partial<{
+  title: string;
   visibleText: string;
   selectedText: string | null;
+  headings: Array<{ level: number; text: string }>;
   links: Array<{ href: string; text: string | null }>;
 }> = {}) => ({
+  title: overrides.title ?? 'Technical article',
   visibleText: overrides.visibleText ?? 'Technical article body '.repeat(100),
   selectedText: overrides.selectedText ?? null,
+  headings: overrides.headings ?? [
+    { level: 1, text: 'Heading 1' },
+    { level: 2, text: 'Heading 2' },
+    { level: 2, text: 'Heading 3' },
+  ],
   links: overrides.links ?? [],
 });
 
@@ -57,6 +65,52 @@ describe('classifyPageShape', () => {
     }, DEFAULT_PAGE_SHAPE_THRESHOLDS).shape).toBe('multi_topic_index');
   });
 
+  it('blocks feed-like pages with a generic title even when readability parsing succeeds', () => {
+    const result = classifyPageShape({
+      snapshot: createSnapshot({
+        title: 'Hacker News',
+        headings: [],
+        visibleText: 'Feed item title '.repeat(240),
+        links: Array.from({ length: 34 }, (_, index) => ({
+          href: `https://example.com/${index}`,
+          text: `Story ${index}`,
+        })),
+      }),
+      readabilityProbe: createProbe({
+        isProbablyReaderable: false,
+        parseSucceeded: true,
+        articleLength: 3_583,
+        articleTextLength: 3_583,
+      }),
+    });
+
+    expect(result.shape).toBe('multi_topic_index');
+    expect(result.reason).toBe('not_readable_feed_like_many_links');
+  });
+
+  it('blocks dense feed pages even when the title is not especially short', () => {
+    const result = classifyPageShape({
+      snapshot: createSnapshot({
+        title: 'New Links | Hacker News',
+        headings: [],
+        visibleText: 'Feed item title '.repeat(255),
+        links: Array.from({ length: 60 }, (_, index) => ({
+          href: `https://example.com/${index}`,
+          text: `Story ${index}`,
+        })),
+      }),
+      readabilityProbe: createProbe({
+        isProbablyReaderable: false,
+        parseSucceeded: true,
+        articleLength: 3_793,
+        articleTextLength: 3_793,
+      }),
+    });
+
+    expect(result.shape).toBe('multi_topic_index');
+    expect(result.reason).toBe('not_readable_dense_feed');
+  });
+
   it('soft-allows non-readerable pages with fewer links', () => {
     expect(classifyPageShape({
       snapshot: createSnapshot({
@@ -87,12 +141,12 @@ describe('classifyPageShape', () => {
     }).shape).toBe('list_like_coherent');
   });
 
-  it('lets selected text override all other signals', () => {
+  it('lets selected text override on otherwise coherent pages', () => {
     expect(classifyPageShape({
       snapshot: createSnapshot({
         visibleText: 'Short text',
         selectedText: 'Selected paragraph',
-        links: Array.from({ length: 50 }, (_, index) => ({
+        links: Array.from({ length: 8 }, (_, index) => ({
           href: `https://example.com/${index}`,
           text: `Link ${index}`,
         })),
@@ -105,5 +159,30 @@ describe('classifyPageShape', () => {
         errorKind: 'not_attempted',
       }),
     }).shape).toBe('article_like');
+  });
+
+  it('does not let selected text override a dense feed page', () => {
+    const result = classifyPageShape({
+      snapshot: createSnapshot({
+        title: 'New Links | Hacker News',
+        visibleText: 'Feed item title '.repeat(255),
+        selectedText:
+          'Ask HN: Is the ongoing AI research driving LLM models to be better? Microsoft issues emergency update for macOS and Linux ASP.NET threat Stop Hardcoding Your Timeouts.',
+        headings: [],
+        links: Array.from({ length: 60 }, (_, index) => ({
+          href: `https://example.com/${index}`,
+          text: `Story ${index}`,
+        })),
+      }),
+      readabilityProbe: createProbe({
+        isProbablyReaderable: false,
+        parseSucceeded: true,
+        articleLength: 3_793,
+        articleTextLength: 3_793,
+      }),
+    });
+
+    expect(result.shape).toBe('multi_topic_index');
+    expect(result.reason).toBe('not_readable_dense_feed');
   });
 });

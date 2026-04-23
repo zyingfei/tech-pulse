@@ -1,0 +1,95 @@
+{
+  "id": "github-docs-home",
+  "title": "Broad docs portal should suppress weak generic entities",
+  "category": "failure",
+  "page": {
+    "url": "https://docs.github.com",
+    "title": "GitHub Docs",
+    "domain": "docs.github.com"
+  },
+  "snapshot": {
+    "url": "https://docs.github.com",
+    "canonicalUrl": "https://docs.github.com",
+    "domain": "docs.github.com",
+    "title": "GitHub Docs",
+    "visibleText": "GitHub Docs Help for wherever you are on your GitHub journey. Get started. Migrations. Account and profile. Authentication. Billing and payments. Site policy. Collaborative coding. Codespaces. Repositories. Pull requests. Discussions. Integrations. GitHub Copilot. Plans. Cloud agent. Tutorials. Client apps. GitHub CLI. GitHub Mobile. Security and code quality. Secure your secrets. CI/CD and DevOps. GitHub Actions. GitHub Packages. Enterprise administrators. Search. Version: Free, Pro, and Team.",
+    "headings": [
+      { "level": 1, "text": "GitHub Docs" },
+      { "level": 2, "text": "Get started" },
+      { "level": 2, "text": "Collaborative coding" },
+      { "level": 2, "text": "GitHub Copilot" },
+      { "level": 2, "text": "Client apps" }
+    ],
+    "links": [
+      { "href": "https://docs.github.com/en/get-started", "text": "Get started" },
+      { "href": "https://docs.github.com/en/migrations", "text": "Migrations" },
+      { "href": "https://docs.github.com/en/account-and-profile", "text": "Account and profile" },
+      { "href": "https://docs.github.com/en/authentication", "text": "Authentication" },
+      { "href": "https://docs.github.com/en/billing", "text": "Billing and payments" },
+      { "href": "https://docs.github.com/en/site-policy", "text": "Site policy" },
+      { "href": "https://docs.github.com/en/codespaces", "text": "Codespaces" },
+      { "href": "https://docs.github.com/en/repositories", "text": "Repositories" },
+      { "href": "https://docs.github.com/en/pull-requests", "text": "Pull requests" },
+      { "href": "https://docs.github.com/en/discussions", "text": "Discussions" },
+      { "href": "https://docs.github.com/en/copilot", "text": "GitHub Copilot" },
+      { "href": "https://docs.github.com/en/plans", "text": "Plans" },
+      { "href": "https://docs.github.com/en/cloud-agent", "text": "Cloud agent" },
+      { "href": "https://docs.github.com/en/client-apps", "text": "Client apps" },
+      { "href": "https://docs.github.com/en/github-cli", "text": "GitHub CLI" },
+      { "href": "https://docs.github.com/en/security", "text": "Security and code quality" },
+      { "href": "https://docs.github.com/en/actions", "text": "GitHub Actions" },
+      { "href": "https://docs.github.com/en/packages", "text": "GitHub Packages" },
+      { "href": "https://docs.github.com/en/enterprise", "text": "Enterprise administrators" },
+      { "href": "https://docs.github.com/en/search", "text": "Search" }
+    ],
+    "selectedText": null,
+    "contentHash": "github-docs-home-hash",
+    "extractionMeta": {
+      "visibleTextLength": 980,
+      "selectedTextLength": 0,
+      "headingsCollected": 5,
+      "linksCollected": 20,
+      "visibleTextTruncated": false,
+      "selectedTextTruncated": false,
+      "headingsTruncated": false,
+      "linksTruncated": false
+    }
+  },
+  "readabilityProbe": {
+    "isProbablyReaderable": false,
+    "articleLength": 320,
+    "articleTextLength": 410,
+    "parseSucceeded": true
+  },
+  "backendResponse": {
+    "headStatus": "complete",
+    "pageEntities": [
+      { "id": "with", "label": "With", "score": 0.78, "description": "JavaScript library", "source": "backend" },
+      { "id": "requests", "label": "requests", "score": 0.62, "description": "software library for HTTP connection in Python", "source": "backend" },
+      { "id": "enterprise", "label": "Enterprise", "score": 0.58, "description": "set of tools and programming libraries for the Microsoft .NET Framework", "source": "backend" }
+    ],
+    "alternatives": [],
+    "graphRelations": [],
+    "bridgeSuggestions": [],
+    "memoryRecall": [],
+    "searchLinks": [],
+    "recommendations": [],
+    "metadata": {
+      "requestId": "req-github-docs",
+      "generatedAt": "2026-04-23T03:00:00Z",
+      "surfaceScope": "browser_sidepanel",
+      "modelFamily": "browser_ranker",
+      "modelVersion": "2026.04.23",
+      "scorerFallback": false
+    }
+  },
+  "judge": {
+    "expectedOutcome": "suppress",
+    "rationale": "A broad navigation portal should not promote generic labels like 'With' as the main knowledge map anchors.",
+    "focus": [
+      "suppresses broad hubs with weak corroboration",
+      "penalizes generic entity labels surfaced from navigation text",
+      "avoids rendering a misleading map for a portal page"
+    ]
+  }
+}
