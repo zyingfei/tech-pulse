@@ -2,18 +2,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBackendClient } from '../../../src/background/backendClient';
 import * as environment from '../../../src/shared/utils/environment';
 import type { BrowserEventEnvelope } from '../../../src/shared/contracts/events';
+import { DEFAULT_BROWSER_CONFIG } from '../../../src/shared/contracts/config';
 
 const configProvider = async () => ({
+  ...DEFAULT_BROWSER_CONFIG,
   backendBaseUrl: 'https://backend.example',
   backendHostPatterns: ['https://backend.example/*'],
   userExcludedDomains: [],
-  extractionDefaults: {
-    visibleTextMaxChars: 40_000,
-    selectedTextMaxChars: 5_000,
-    headingsMaxCount: 50,
-    linksMaxCount: 100,
-  },
   features: {
+    ...DEFAULT_BROWSER_CONFIG.features,
     debug: false,
   },
 });

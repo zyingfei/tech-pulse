@@ -1,7 +1,7 @@
 {
   "$id": "browserConfig",
   "type": "object",
-  "required": ["backendBaseUrl", "backendHostPatterns", "userExcludedDomains", "extractionDefaults", "features"],
+  "required": ["backendBaseUrl", "backendHostPatterns", "userExcludedDomains", "extractionDefaults", "pageShape", "grouping", "sanityFilter", "features"],
   "properties": {
     "backendBaseUrl": { "type": "string", "format": "uri" },
     "backendHostPatterns": {
@@ -23,11 +23,45 @@
       },
       "additionalProperties": false
     },
+    "pageShape": {
+      "type": "object",
+      "required": ["articleLengthMin", "articleLengthCoherent", "minLinksForIndex", "maxTextPerLinkRatio"],
+      "properties": {
+        "articleLengthMin": { "type": "number", "minimum": 1 },
+        "articleLengthCoherent": { "type": "number", "minimum": 1 },
+        "minLinksForIndex": { "type": "number", "minimum": 1 },
+        "maxTextPerLinkRatio": { "type": "number", "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "grouping": {
+      "type": "object",
+      "required": ["maxAnchors", "anchorScoreFloor", "groupedByDefault"],
+      "properties": {
+        "maxAnchors": { "type": "number", "minimum": 1 },
+        "anchorScoreFloor": { "type": "number", "minimum": 0 },
+        "groupedByDefault": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "sanityFilter": {
+      "type": "object",
+      "required": ["enabled", "minTopEntityScore", "minResultDiversity"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "minTopEntityScore": { "type": "number", "minimum": 0 },
+        "minResultDiversity": { "type": "number", "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
     "features": {
       "type": "object",
-      "required": ["debug"],
+      "required": ["debug", "pageShapeGuard", "groupedTab", "sanityFilter"],
       "properties": {
-        "debug": { "type": "boolean" }
+        "debug": { "type": "boolean" },
+        "pageShapeGuard": { "type": "boolean" },
+        "groupedTab": { "type": "boolean" },
+        "sanityFilter": { "type": "boolean" }
       },
       "additionalProperties": false
     }
