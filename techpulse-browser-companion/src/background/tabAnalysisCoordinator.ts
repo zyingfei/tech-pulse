@@ -88,6 +88,7 @@ const createAnalysisEvent = (config: {
     tabSessionId: config.tabSessionId,
     tabId: config.tabId,
     pageUrl: config.pageUrl,
+    requestId: null,
     payload: {
       analyzedUrl: config.pageUrl,
       canonicalUrl: config.canonicalUrl,
@@ -138,6 +139,7 @@ export const createTabAnalysisCoordinator = (params: {
       tabSessionId: event.tabSessionId ?? currentTabSession?.tabSessionId ?? null,
       tabId: event.tabId ?? tabId,
       pageUrl: event.pageUrl ?? null,
+      requestId: event.requestId ?? null,
       payload: event.payload ?? {},
     };
   };

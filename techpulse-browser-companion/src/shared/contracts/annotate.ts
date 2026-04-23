@@ -82,6 +82,22 @@ export interface AnnotationSearchLink {
   url: string;
 }
 
+export interface BrowserAnnotationMetadata {
+  requestId: string;
+  generatedAt: string;
+  surfaceScope: 'browser_sidepanel';
+  modelFamily: 'browser_ranker';
+  modelVersion: string | null;
+  scorerFallback: boolean;
+}
+
+export interface BrowserAnnotationRecommendation {
+  entityId: string;
+  canonicalName: string;
+  score: number;
+  reasonCodes: string[];
+}
+
 export interface BrowserAnnotationResponse {
   headStatus: BrowserHeadStatus | 'error';
   pageEntities: AnnotationEntity[];
@@ -90,4 +106,6 @@ export interface BrowserAnnotationResponse {
   bridgeSuggestions: AnnotationBridgeSuggestion[];
   memoryRecall: AnnotationMemoryRecall[];
   searchLinks: AnnotationSearchLink[];
+  recommendations: BrowserAnnotationRecommendation[];
+  metadata: BrowserAnnotationMetadata;
 }
