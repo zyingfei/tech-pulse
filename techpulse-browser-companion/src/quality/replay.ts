@@ -10,7 +10,7 @@ import type {
   QualityMode,
 } from '../shared/contracts/qualityEval';
 import { evaluateCaptureDiagnostics } from '../content/captureDiagnostics';
-import { classifyPageShape } from '../content/pageShape';
+import { classifyPageShape, type PageShapeResult } from '../content/pageShape';
 import { buildOverviewSections, flattenGroupedCards, groupAnalysisCards } from '../sidepanel/state/cardGrouping';
 import { applySanityFilter } from '../sidepanel/state/sanityFilter';
 
@@ -40,6 +40,121 @@ const getResultDiversity = (response: BrowserAnnotationResponse): number =>
     response.memoryRecall,
     response.searchLinks,
   ].filter((items) => items.length > 0).length;
+
+const evaluateBaselinePageShape = (
+  fixture: QualityEvalFixture,
+  config: BrowserConfig,
+): PageShapeResult => {
+  const linkCount = fixture.snapshot.links.length;
+  const textPerLinkRatio =
+    linkCount > 0
+      ? fixture.snapshot.visibleText.trim().length / linkCount
+      : Number.POSITIVE_INFINITY;
+  const hasSelection = Boolean(fixture.snapshot.selectedText?.trim());
+  const articleLength = fixture.readabilityProbe.articleLength;
+
+  if (hasSelection) {
+    return {
+      shape: 'article_like',
+      reason: 'selected_text_override',
+      signals: {
+        isProbablyReaderable: fixture.readabilityProbe.isProbablyReaderable,
+        articleLength,
+        linkCount,
+        headingCount: fixture.snapshot.headings.length,
+        titleWordCount: fixture.snapshot.title.trim().split(/\s+/).filter(Boolean).length,
+        textPerLinkRatio,
+        hasSelection,
+        parseSucceeded: fixture.readabilityProbe.parseSucceeded,
+      },
+    };
+  }
+
+  if (
+    fixture.readabilityProbe.isProbablyReaderable &&
+    fixture.readabilityProbe.parseSucceeded &&
+    (articleLength ?? 0) >= config.pageShape.articleLengthMin
+  ) {
+    return classifyPageShape({
+      snapshot: fixture.snapshot,
+      readabilityProbe: fixture.readabilityProbe,
+    }, config.pageShape);
+  }
+
+  if (
+    fixture.readabilityProbe.isProbablyReaderable &&
+    fixture.readabilityProbe.parseSucceeded &&
+    (articleLength ?? 0) >= config.pageShape.articleLengthCoherent
+  ) {
+    return {
+      shape: 'list_like_coherent',
+      reason: 'readable_short_article',
+      signals: {
+        isProbablyReaderable: fixture.readabilityProbe.isProbablyReaderable,
+        articleLength,
+        linkCount,
+        headingCount: fixture.snapshot.headings.length,
+        titleWordCount: fixture.snapshot.title.trim().split(/\s+/).filter(Boolean).length,
+        textPerLinkRatio,
+        hasSelection,
+        parseSucceeded: fixture.readabilityProbe.parseSucceeded,
+      },
+    };
+  }
+
+  if (
+    !fixture.readabilityProbe.isProbablyReaderable &&
+    linkCount >= config.pageShape.minLinksForIndex &&
+    textPerLinkRatio < config.pageShape.maxTextPerLinkRatio
+  ) {
+    return {
+      shape: 'multi_topic_index',
+      reason: 'not_readable_many_links',
+      signals: {
+        isProbablyReaderable: fixture.readabilityProbe.isProbablyReaderable,
+        articleLength,
+        linkCount,
+        headingCount: fixture.snapshot.headings.length,
+        titleWordCount: fixture.snapshot.title.trim().split(/\s+/).filter(Boolean).length,
+        textPerLinkRatio,
+        hasSelection,
+        parseSucceeded: fixture.readabilityProbe.parseSucceeded,
+      },
+    };
+  }
+
+  if (!fixture.readabilityProbe.parseSucceeded || !fixture.readabilityProbe.isProbablyReaderable) {
+    return {
+      shape: 'list_like_coherent',
+      reason: 'inconclusive_soft_allow',
+      signals: {
+        isProbablyReaderable: fixture.readabilityProbe.isProbablyReaderable,
+        articleLength,
+        linkCount,
+        headingCount: fixture.snapshot.headings.length,
+        titleWordCount: fixture.snapshot.title.trim().split(/\s+/).filter(Boolean).length,
+        textPerLinkRatio,
+        hasSelection,
+        parseSucceeded: fixture.readabilityProbe.parseSucceeded,
+      },
+    };
+  }
+
+  return {
+    shape: 'article_like',
+    reason: 'default_article_like',
+    signals: {
+      isProbablyReaderable: fixture.readabilityProbe.isProbablyReaderable,
+      articleLength,
+      linkCount,
+      headingCount: fixture.snapshot.headings.length,
+      titleWordCount: fixture.snapshot.title.trim().split(/\s+/).filter(Boolean).length,
+      textPerLinkRatio,
+      hasSelection,
+      parseSucceeded: fixture.readabilityProbe.parseSucceeded,
+    },
+  };
+};
 
 const summarizeVisibleCards = (
   mode: QualityMode,
@@ -89,10 +204,7 @@ const evaluateBaseline = (
   config: BrowserConfig,
 ): QualityEvaluationSummary => {
   const capture = evaluateCaptureDiagnostics(fixture.snapshot, fixture.readabilityProbe);
-  const pageShape = classifyPageShape({
-    snapshot: fixture.snapshot,
-    readabilityProbe: fixture.readabilityProbe,
-  }, config.pageShape);
+  const pageShape = evaluateBaselinePageShape(fixture, config);
 
   const topEntityScore = getTopEntityScore(fixture.backendResponse);
   const resultDiversity = getResultDiversity(fixture.backendResponse);

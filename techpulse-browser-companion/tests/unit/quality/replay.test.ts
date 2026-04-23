@@ -35,6 +35,19 @@ describe('quality replay', () => {
     expect(candidate.sanityFilter?.reason).toBe('broad_hub_uncorroborated');
   });
 
+  it('blocks the live HN homepage case in the candidate pipeline while baseline still soft-allows it', () => {
+    const fixture = loadQualityFixture('hn-home-live.json');
+
+    const baseline = evaluateQualityFixture(fixture, 'baseline');
+    const candidate = evaluateQualityFixture(fixture, 'candidate');
+
+    expect(baseline.state).toBe('ready');
+    expect(baseline.pageShape).toBe('list_like_coherent');
+    expect(candidate.state).toBe('blocked');
+    expect(candidate.blockedReason).toBe('page_shape_index');
+    expect(candidate.pageShape).toBe('multi_topic_index');
+  });
+
   it('keeps coherent technical articles renderable and grouped in the candidate pipeline', () => {
     const fixture = loadQualityFixture('react-guide-article.json');
 

@@ -20,41 +20,8 @@ const getResultDiversity = (response: BrowserAnnotationResponse): number =>
 
 const buildCorroboration = (response: BrowserAnnotationResponse) => {
   const entityIds = new Set(response.pageEntities.map((entity) => entity.id));
-  const entityLabels = new Map(
-    response.pageEntities.map((entity) => [entity.label.trim().toLowerCase(), entity.id] as const),
-  );
   const supportingEntityIds = new Set<string>();
   const supportingSurfaces = new Set<string>();
-
-  for (const recommendation of response.recommendations) {
-    if (entityIds.has(recommendation.entityId)) {
-      supportingEntityIds.add(recommendation.entityId);
-      supportingSurfaces.add('recommendations');
-    }
-  }
-
-  for (const link of response.searchLinks) {
-    if (link.id.startsWith('search:')) {
-      const entityId = link.id.slice('search:'.length);
-      if (entityIds.has(entityId)) {
-        supportingEntityIds.add(entityId);
-        supportingSurfaces.add('searchLinks');
-      }
-    }
-  }
-
-  for (const relation of response.graphRelations) {
-    const fromId = entityLabels.get(relation.from.trim().toLowerCase());
-    const toId = entityLabels.get(relation.to.trim().toLowerCase());
-    if (fromId) {
-      supportingEntityIds.add(fromId);
-      supportingSurfaces.add('graphRelations');
-    }
-    if (toId) {
-      supportingEntityIds.add(toId);
-      supportingSurfaces.add('graphRelations');
-    }
-  }
 
   if (response.pageEntities.length === 1) {
     if (response.alternatives.length > 0) {
@@ -64,10 +31,6 @@ const buildCorroboration = (response: BrowserAnnotationResponse) => {
     if (response.memoryRecall.length > 0) {
       supportingEntityIds.add(response.pageEntities[0].id);
       supportingSurfaces.add('memoryRecall');
-    }
-    if (response.bridgeSuggestions.length > 0) {
-      supportingEntityIds.add(response.pageEntities[0].id);
-      supportingSurfaces.add('bridgeSuggestions');
     }
   }
 
@@ -93,9 +56,9 @@ export const applySanityFilter = (
   const topEntityCorroborated = topEntity ? supportingEntityIds.has(topEntity.id) : false;
   const corroboratedEntityCount = supportingEntityIds.size;
   const capturePenalty =
-    options.capture?.kind === 'broad_hub' ? 0.2 : options.capture?.kind === 'thin_capture' ? 0.1 : 0;
+    options.capture?.kind === 'broad_hub' ? 0.25 : options.capture?.kind === 'thin_capture' ? 0.2 : 0;
   const appliedMinTopEntityScore =
-    config.minTopEntityScore + (options.shape === 'list_like_coherent' ? 0.1 : 0) + capturePenalty;
+    config.minTopEntityScore + (options.shape === 'list_like_coherent' ? 0.15 : 0) + capturePenalty;
 
   if (!config.enabled || !options.enabled) {
     return {
@@ -121,7 +84,7 @@ export const applySanityFilter = (
   const thinCaptureUncorroborated =
     options.capture?.kind === 'thin_capture' &&
     !topEntityCorroborated &&
-    resultDiversity <= 1;
+    (options.shape === 'list_like_coherent' || topEntityScore < appliedMinTopEntityScore + 0.1);
 
   const reason = broadHubUncorroborated
     ? 'broad_hub_uncorroborated'
