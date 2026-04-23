@@ -98,4 +98,36 @@ describe('backendClient.sendEvents', () => {
       'Invalid events:batch response: rejected must be {eventId, reason}[]',
     );
   });
+
+  it('surfaces the backend URL when fetch rejects with a network error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }),
+    );
+
+    const client = createBackendClient(configProvider);
+
+    await expect(client.sendEvents([sampleEvent])).rejects.toThrow(
+      /Network error reaching backend at https:\/\/backend\.example\/api\/browser\/events:batch.*Failed to fetch/,
+    );
+  });
+
+  it('surfaces the backend URL and status on HTTP errors', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: false,
+        status: 503,
+        text: async () => 'gateway unavailable',
+      })),
+    );
+
+    const client = createBackendClient(configProvider);
+
+    await expect(client.sendEvents([sampleEvent])).rejects.toThrow(
+      /Backend https:\/\/backend\.example\/api\/browser\/events:batch returned HTTP 503: gateway unavailable/,
+    );
+  });
 });

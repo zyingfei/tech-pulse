@@ -68,6 +68,27 @@ export const extractPageSnapshot = (
       element.getAttribute('aria-hidden') === 'true'
     );
   };
+  const isLaidOutVisible = (element: Element): boolean => {
+    const el = element as HTMLElement & {
+      checkVisibility?: (options?: Record<string, boolean>) => boolean;
+    };
+    if (typeof el.checkVisibility === 'function') {
+      return el.checkVisibility({
+        checkOpacity: true,
+        checkVisibilityCSS: true,
+        contentVisibilityAuto: true,
+      });
+    }
+    let current: Element | null = element;
+    while (current) {
+      const style = getComputedStyle(current);
+      if (style.display === 'none') return false;
+      if (style.visibility === 'hidden' || style.visibility === 'collapse') return false;
+      if (current.getAttribute('aria-hidden') === 'true') return false;
+      current = current.parentElement;
+    }
+    return true;
+  };
   const getCanonical = (doc: Document): string => {
     const canonical = doc.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
     if (canonical?.getAttribute('href')) {
@@ -125,22 +146,16 @@ export const extractPageSnapshot = (
     seenLinks.add(href);
   }
 
-  const forms = [...document.querySelectorAll('form')];
-  const hasPasswordInputs = forms.some((form) => {
-    return [...form.querySelectorAll('input')].some((input) => {
-      const type = (input.getAttribute('type') ?? '').toLowerCase();
-      const id = `${input.getAttribute('name') ?? ''} ${input.getAttribute('id') ?? ''}`.toLowerCase();
-      const placeholder = (input.getAttribute('placeholder') ?? '').toLowerCase();
-      return (
-        type === 'password' ||
-        id.includes('password') ||
-        placeholder.includes('password') ||
-        type === 'email' ||
-        id.includes('auth') ||
-        placeholder.includes('auth')
-      );
-    });
+  const passwordInputs = [...document.querySelectorAll('input')].filter((input) => {
+    const type = (input.getAttribute('type') ?? '').toLowerCase();
+    const autocomplete = (input.getAttribute('autocomplete') ?? '').toLowerCase();
+    return (
+      type === 'password' ||
+      autocomplete === 'current-password' ||
+      autocomplete === 'new-password'
+    );
   });
+  const hasPasswordInputs = passwordInputs.some((input) => isLaidOutVisible(input));
 
   const extractionMeta: SnapshotExtractionMeta = {
     visibleTextLength: visibleTextCapture.text.length,

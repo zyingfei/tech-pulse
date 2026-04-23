@@ -165,3 +165,46 @@ For more details, see README.md and docs/QUICKSTART.md.
 - If push fails, resolve and retry until it succeeds
 
 <!-- END BEADS INTEGRATION -->
+
+## Codex delegation (`/codex-implement`)
+
+For bounded implementation, fix, plan, or review tasks where Claude
+should orchestrate and Codex / GPT-5.4 acts as the worker, prefer the
+**`/codex-implement` skill** over the `codex:codex-rescue` subagent.
+
+### When to reach for it
+
+- A self-contained implementation task that fits in a single bounded
+  prompt (one feature, one fix, one plan, one review pass).
+- A second-opinion review of staged/unstaged changes — `/codex-implement review`.
+- An implementation plan without code edits — `/codex-implement plan`.
+
+Do **not** use it for vague project-wide objectives. Rewrite broad
+requests into a bounded worker prompt before invoking.
+
+### Why this skill, not `codex:codex-rescue`
+
+- The skill is a thin `codex exec` wrapper — direct, predictable, fast.
+- `codex:codex-rescue` is a subagent designed for diagnostic rescue of
+  stuck Claude Code sessions; it adds orchestration overhead that's
+  wasted on routine implementation work.
+- Project-level config lives at `.claude-codex-worker/config.env`
+  (gitignored); the skill manages it via `init` mode on first run.
+
+### Worktree gotcha
+
+When running `codex` directly (not through the skill) from a git
+worktree under `.claude/worktrees/…` or `.codex/worktrees/…`, pass
+`--config` explicitly so Codex doesn't fail to locate the project
+config. The `/codex-implement` skill handles this for you.
+
+### Batch sizing
+
+When fanning work out across multiple Codex workers, prefer **fewer,
+heavier bundles** (one per service or repo area) over many fine-sliced
+workers. Coordination overhead dominates with small workers.
+
+### Skill location
+
+Project skill: `.claude/skills/codex-implement/SKILL.md`.
+Modes: `init | implement | fix | review | plan`. Default is `implement`.
