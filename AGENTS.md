@@ -13,6 +13,25 @@ bd close <id>         # Complete work
 bd dolt push          # Push beads data to remote
 ```
 
+## BV Graph Triage
+
+This repo also uses **BV (Beads Viewer)** as a graph-aware triage layer over the
+Beads issue graph. BV is a sidecar, not a second tracker: Beads remains the
+source of truth for issue state, dependencies, and sync.
+
+Before choosing the next implementation task, run one of:
+
+```bash
+bv --robot-triage     # Unified graph-aware recommendations for agents
+bv --robot-plan       # Dependency-respecting execution tracks
+bv --robot-next       # Single top recommendation
+bv --robot-insights   # Graph health and structural insights
+```
+
+Prefer ready tasks with high unblock impact unless the user gives a direct
+instruction. BV output may print `br ...` helper commands; use this repo's
+canonical `bd ...` commands for claiming, updating, and closing work.
+
 ## Non-Interactive Shell Commands
 
 **ALWAYS use non-interactive flags** with file operations to avoid hanging on confirmation prompts.
