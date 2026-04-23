@@ -1,0 +1,403 @@
+package com.techpulse.gateway.browser;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.meilisearch.sdk.Client;
+import com.meilisearch.sdk.Index;
+import com.meilisearch.sdk.SearchRequest;
+import com.meilisearch.sdk.model.Searchable;
+import com.techpulse.gateway.browser.extraction.AliasDictionaryService;
+import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.SignalSource;
+import com.techpulse.gateway.browser.extraction.MeiliAcExtractionStrategy;
+import com.techpulse.gateway.browser.extraction.TokenFrequencyExtractionStrategy;
+import com.techpulse.gateway.config.RequestContextFactory;
+import com.techpulse.gateway.grpc.InternalGrpcClients;
+import com.techpulse.gateway.rest.dto.BrowserAnnotateRequest;
+import com.techpulse.gateway.rest.dto.BrowserAnnotationResponse;
+import com.techpulse.proto.catalog.BatchEntityResponse;
+import com.techpulse.proto.catalog.BatchGetEntitiesRequest;
+import com.techpulse.proto.catalog.CatalogServiceGrpc;
+import com.techpulse.proto.catalog.Entity;
+import com.techpulse.proto.catalog.ResolveAliasRequest;
+import com.techpulse.proto.catalog.ResolveAliasResponse;
+import com.techpulse.proto.catalog.SearchEntitiesRequest;
+import com.techpulse.proto.catalog.SearchEntitiesResponse;
+import com.techpulse.proto.catalog.SearchHit;
+import com.techpulse.proto.common.RequestContext;
+import com.techpulse.proto.graph.GetRelatedTechnologiesResponse;
+import com.techpulse.proto.graph.GraphServiceGrpc;
+import com.techpulse.proto.recommendation.DiscoverTechnologiesResponse;
+import com.techpulse.proto.recommendation.RecommendationServiceGrpc;
+import io.grpc.ManagedChannel;
+import io.grpc.Server;
+import io.grpc.inprocess.InProcessChannelBuilder;
+import io.grpc.inprocess.InProcessServerBuilder;
+import io.grpc.stub.StreamObserver;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import org.ahocorasick.trie.Trie;
+import org.junit.jupiter.api.Test;
+
+class BrowserFacadeServiceTest {
+
+    @Test
+    void inferEntities_tokenFrequencyStrategy_reproducesExistingBehavior_onBenignInput()
+            throws Exception {
+        Entity postgres = entity("postgres", "PostgreSQL", "Relational database");
+        try (GrpcFixture grpcFixture =
+                grpcFixture(
+                        Map.of(postgres.getId(), postgres),
+                        request -> {
+                            SearchEntitiesResponse.Builder response = SearchEntitiesResponse.newBuilder();
+                            if (request.getQuery().toLowerCase().contains("postgres")) {
+                                response.addResults(searchHit(postgres, 1.0f, 0.8f));
+                            }
+                            return response.setTotalCount(response.getResultsCount()).build();
+                        },
+                        request -> ResolveAliasResponse.newBuilder().setFound(false).build())) {
+            InternalGrpcClients grpcClients = grpcFixture.grpcClients();
+            BrowserFacadeProperties properties = properties("token_frequency");
+            TokenFrequencyExtractionStrategy strategy =
+                    new TokenFrequencyExtractionStrategy(grpcClients, properties);
+            BrowserFacadeService service =
+                    new BrowserFacadeService(
+                            grpcClients,
+                            requestContextFactory(),
+                            properties,
+                            new ObjectMapper(),
+                            Map.of("token_frequency", strategy));
+
+            BrowserAnnotationResponse response =
+                    service.annotatePage(request(titleSnapshot("PostgreSQL guide")));
+
+            assertThat(response.pageEntities())
+                    .extracting(BrowserAnnotationResponse.AnnotationEntity::id)
+                    .contains("postgres");
+        }
+    }
+
+    @Test
+    void inferEntities_meiliAcStrategy_hnItemPage_producesNoStopwordAnchors() throws Exception {
+        Entity cloud = entity("aws_cloud_services", "AWS Cloud Services", "Cloud platform");
+        try (GrpcFixture grpcFixture =
+                grpcFixture(
+                        Map.of(cloud.getId(), cloud),
+                        request -> SearchEntitiesResponse.getDefaultInstance(),
+                        request -> ResolveAliasResponse.newBuilder().setFound(false).build())) {
+            InternalGrpcClients grpcClients = grpcFixture.grpcClients();
+
+            Client client = mock(Client.class);
+            Index index = mock(Index.class);
+            Searchable searchable = mock(Searchable.class);
+            when(client.index("technologies")).thenReturn(index);
+            when(index.search(any(SearchRequest.class))).thenReturn(searchable);
+            when(searchable.getHits()).thenReturn(new java.util.ArrayList<>());
+
+            AliasDictionaryService dictionary = mock(AliasDictionaryService.class);
+            Trie trie =
+                    Trie.builder().ignoreCase().onlyWholeWords().ignoreOverlaps().addKeyword("cloud").build();
+            when(dictionary.currentTrie()).thenReturn(java.util.Optional.of(trie));
+            when(dictionary.patternToEntityId()).thenReturn(Map.of("cloud", "aws_cloud_services"));
+
+            BrowserFacadeProperties properties = properties("meili_ac");
+            MeiliAcExtractionStrategy strategy =
+                    new MeiliAcExtractionStrategy(properties, dictionary, client);
+            BrowserFacadeService service =
+                    new BrowserFacadeService(
+                            grpcClients,
+                            requestContextFactory(),
+                            properties,
+                            new ObjectMapper(),
+                            Map.of(
+                                    "meili_ac",
+                                    strategy,
+                                    "token_frequency",
+                                    new TokenFrequencyExtractionStrategy(
+                                            grpcClients, properties("token_frequency"))));
+
+            BrowserAnnotationResponse response =
+                    service.annotatePage(
+                            request(
+                                    new BrowserAnnotateRequest.PageSnapshot(
+                                            "https://news.ycombinator.com/item?id=47872324",
+                                            "https://news.ycombinator.com/item?id=47872324",
+                                            "news.ycombinator.com",
+                                            "I am building a cloud | Hacker News",
+                                            "This is a long thread with comments about how I am doing this with friends and with more context around a cloud setup.",
+                                            List.of(
+                                                    new BrowserAnnotateRequest.PageHeading(
+                                                            1, "Cloud migration notes")),
+                                            List.of(),
+                                            "",
+                                            "hash-hn",
+                                            null)));
+
+            assertThat(response.pageEntities())
+                    .extracting(BrowserAnnotationResponse.AnnotationEntity::id)
+                    .contains("aws_cloud_services");
+            assertThat(response.pageEntities())
+                    .extracting(BrowserAnnotationResponse.AnnotationEntity::label)
+                    .doesNotContain("Is", "With");
+        }
+    }
+
+    @Test
+    void inferEntities_meiliAcStrategy_meilisearchUnreachable_fallsBackToAcOnly() throws Exception {
+        Entity cloud = entity("aws_cloud_services", "AWS Cloud Services", "Cloud platform");
+        try (GrpcFixture grpcFixture =
+                grpcFixture(
+                        Map.of(cloud.getId(), cloud),
+                        request -> SearchEntitiesResponse.getDefaultInstance(),
+                        request -> ResolveAliasResponse.newBuilder().setFound(false).build())) {
+            InternalGrpcClients grpcClients = grpcFixture.grpcClients();
+
+            Client client = mock(Client.class);
+            Index index = mock(Index.class);
+            when(client.index("technologies")).thenReturn(index);
+            when(index.search(any(SearchRequest.class))).thenThrow(new RuntimeException("timeout"));
+
+            AliasDictionaryService dictionary = mock(AliasDictionaryService.class);
+            Trie trie =
+                    Trie.builder().ignoreCase().onlyWholeWords().ignoreOverlaps().addKeyword("cloud").build();
+            when(dictionary.currentTrie()).thenReturn(java.util.Optional.of(trie));
+            when(dictionary.patternToEntityId()).thenReturn(Map.of("cloud", "aws_cloud_services"));
+
+            BrowserFacadeProperties properties = properties("meili_ac");
+            BrowserFacadeService service =
+                    new BrowserFacadeService(
+                            grpcClients,
+                            requestContextFactory(),
+                            properties,
+                            new ObjectMapper(),
+                            Map.of(
+                                    "meili_ac",
+                                    new MeiliAcExtractionStrategy(properties, dictionary, client),
+                                    "token_frequency",
+                                    new TokenFrequencyExtractionStrategy(
+                                            grpcClients, properties("token_frequency"))));
+
+            BrowserAnnotationResponse response =
+                    service.annotatePage(request(titleSnapshot("Cloud migration")));
+
+            assertThat(response.pageEntities())
+                    .extracting(BrowserAnnotationResponse.AnnotationEntity::id)
+                    .contains("aws_cloud_services");
+        }
+    }
+
+    @Test
+    void anchorPromotionGate_bodyOnlyCandidate_capsScoreBelowAnchorFloor() {
+        BrowserFacadeService service =
+                new BrowserFacadeService(
+                        mock(InternalGrpcClients.class),
+                        requestContextFactory(),
+                        properties("token_frequency"),
+                        new ObjectMapper(),
+                        Map.of());
+
+        double capped =
+                service.applyAnchorPromotionCap(
+                        0.93d,
+                        List.of(
+                                new SignalSource("ac_body", 1.2d),
+                                new SignalSource("token_frequency_alias", 0.9d)));
+
+        assertThat(capped).isEqualTo(0.69d);
+        assertThat(
+                        service.applyAnchorPromotionCap(
+                                0.93d,
+                                List.of(
+                                        new SignalSource("meili_title", 1.2d),
+                                        new SignalSource("ac_body", 0.3d))))
+                .isEqualTo(0.93d);
+    }
+
+    private static RequestContextFactory requestContextFactory() {
+        RequestContextFactory factory = mock(RequestContextFactory.class);
+        when(factory.create()).thenReturn(RequestContext.newBuilder().setRequestId("req-1").build());
+        return factory;
+    }
+
+    private static BrowserFacadeProperties properties(String strategy) {
+        return new BrowserFacadeProperties(
+                40_000,
+                5_000,
+                50,
+                100,
+                100,
+                6,
+                8,
+                6,
+                4,
+                5,
+                60,
+                4_000,
+                strategy,
+                "http://meilisearch:7700",
+                "",
+                "technologies",
+                500,
+                10,
+                3600,
+                3,
+                false,
+                "",
+                "",
+                false);
+    }
+
+    private static BrowserAnnotateRequest request(BrowserAnnotateRequest.PageSnapshot snapshot) {
+        return new BrowserAnnotateRequest(snapshot, "visitor-1", "session-1", "tab-session-1");
+    }
+
+    private static BrowserAnnotateRequest.PageSnapshot titleSnapshot(String title) {
+        return new BrowserAnnotateRequest.PageSnapshot(
+                "https://example.com/postgres",
+                "https://example.com/postgres",
+                "example.com",
+                title,
+                title,
+                List.of(new BrowserAnnotateRequest.PageHeading(1, title)),
+                List.of(),
+                title,
+                "hash-1",
+                null);
+    }
+
+    private static BatchEntityResponse batchEntities(
+            BatchGetEntitiesRequest request, Map<String, Entity> entitiesById) {
+        BatchEntityResponse.Builder response = BatchEntityResponse.newBuilder();
+        for (String id : request.getIdsList()) {
+            Entity entity = entitiesById.get(id);
+            if (entity != null) {
+                response.addEntities(entity);
+            }
+        }
+        return response.build();
+    }
+
+    private static Entity entity(String id, String canonicalName, String description) {
+        return Entity.newBuilder()
+                .setId(id)
+                .setCanonicalName(canonicalName)
+                .setDescription(description)
+                .setQualityScore(0.9f)
+                .build();
+    }
+
+    private static SearchHit searchHit(Entity entity, float lexicalScore, float semanticScore) {
+        return SearchHit.newBuilder()
+                .setEntity(entity)
+                .setLexicalScore(lexicalScore)
+                .setSemanticScore(semanticScore)
+                .build();
+    }
+
+    private static GrpcFixture grpcFixture(
+            Map<String, Entity> entitiesById,
+            Function<SearchEntitiesRequest, SearchEntitiesResponse> searchHandler,
+            Function<ResolveAliasRequest, ResolveAliasResponse> resolveAliasHandler)
+            throws Exception {
+        return new GrpcFixture(entitiesById, searchHandler, resolveAliasHandler);
+    }
+
+    private static final class GrpcFixture implements AutoCloseable {
+        private final ManagedChannel channel;
+        private final Server server;
+        private final InternalGrpcClients grpcClients;
+
+        private GrpcFixture(
+                Map<String, Entity> entitiesById,
+                Function<SearchEntitiesRequest, SearchEntitiesResponse> searchHandler,
+                Function<ResolveAliasRequest, ResolveAliasResponse> resolveAliasHandler)
+                throws Exception {
+            String serverName = InProcessServerBuilder.generateName();
+            server =
+                    InProcessServerBuilder.forName(serverName)
+                            .directExecutor()
+                            .addService(
+                                    new CatalogServiceGrpc.CatalogServiceImplBase() {
+                                        @Override
+                                        public void searchEntities(
+                                                SearchEntitiesRequest request,
+                                                StreamObserver<SearchEntitiesResponse>
+                                                        responseObserver) {
+                                            responseObserver.onNext(searchHandler.apply(request));
+                                            responseObserver.onCompleted();
+                                        }
+
+                                        @Override
+                                        public void resolveAlias(
+                                                ResolveAliasRequest request,
+                                                StreamObserver<ResolveAliasResponse>
+                                                        responseObserver) {
+                                            responseObserver.onNext(resolveAliasHandler.apply(request));
+                                            responseObserver.onCompleted();
+                                        }
+
+                                        @Override
+                                        public void batchGetEntities(
+                                                BatchGetEntitiesRequest request,
+                                                StreamObserver<BatchEntityResponse>
+                                                        responseObserver) {
+                                            responseObserver.onNext(batchEntities(request, entitiesById));
+                                            responseObserver.onCompleted();
+                                        }
+                                    })
+                            .addService(
+                                    new GraphServiceGrpc.GraphServiceImplBase() {
+                                        @Override
+                                        public void getRelatedTechnologies(
+                                                com.techpulse.proto.graph.GetRelatedTechnologiesRequest
+                                                        request,
+                                                StreamObserver<GetRelatedTechnologiesResponse>
+                                                        responseObserver) {
+                                            responseObserver.onNext(
+                                                    GetRelatedTechnologiesResponse
+                                                            .getDefaultInstance());
+                                            responseObserver.onCompleted();
+                                        }
+                                    })
+                            .addService(
+                                    new RecommendationServiceGrpc.RecommendationServiceImplBase() {
+                                        @Override
+                                        public void discoverTechnologies(
+                                                com.techpulse.proto.recommendation
+                                                                .DiscoverTechnologiesRequest
+                                                        request,
+                                                StreamObserver<DiscoverTechnologiesResponse>
+                                                        responseObserver) {
+                                            responseObserver.onNext(
+                                                    DiscoverTechnologiesResponse
+                                                            .getDefaultInstance());
+                                            responseObserver.onCompleted();
+                                        }
+                                    })
+                            .build()
+                            .start();
+
+            channel = InProcessChannelBuilder.forName(serverName).directExecutor().build();
+            grpcClients = mock(InternalGrpcClients.class);
+            when(grpcClients.getCatalogServiceStub())
+                    .thenReturn(CatalogServiceGrpc.newBlockingStub(channel));
+            when(grpcClients.getGraphServiceStub()).thenReturn(GraphServiceGrpc.newBlockingStub(channel));
+            when(grpcClients.getRecommendationServiceStub())
+                    .thenReturn(RecommendationServiceGrpc.newBlockingStub(channel));
+        }
+
+        private InternalGrpcClients grpcClients() {
+            return grpcClients;
+        }
+
+        @Override
+        public void close() {
+            channel.shutdownNow();
+            server.shutdownNow();
+        }
+    }
+}

@@ -19,6 +19,14 @@ public class BrowserFacadeProperties {
     private final int searchResultLimit;
     private final int aliasCandidateLimit;
     private final int aliasPreviewChars;
+    private final String extractionStrategy;
+    private final String meiliUrl;
+    private final String meiliMasterKey;
+    private final String meiliIndexName;
+    private final int meiliTimeoutMs;
+    private final int meiliPerSignalLimit;
+    private final int acDictionaryRefreshSeconds;
+    private final int acMinTermChars;
     private final boolean debug;
     private final String frontendBaseUrl;
     private final List<String> userExcludedDomains;
@@ -41,6 +49,16 @@ public class BrowserFacadeProperties {
             @Value("${techpulse.browser.search-result-limit}") int searchResultLimit,
             @Value("${techpulse.browser.alias-candidate-limit}") int aliasCandidateLimit,
             @Value("${techpulse.browser.alias-preview-chars}") int aliasPreviewChars,
+            @Value("${techpulse.browser.extraction.strategy:meili_ac}") String extractionStrategy,
+            @Value("${techpulse.browser.meili.url:${MEILI_URL:http://meilisearch:7700}}") String meiliUrl,
+            @Value("${techpulse.browser.meili.master-key:${MEILI_MASTER_KEY:}}")
+                    String meiliMasterKey,
+            @Value("${techpulse.browser.meili.index-name:technologies}") String meiliIndexName,
+            @Value("${techpulse.browser.meili.timeout-ms:500}") int meiliTimeoutMs,
+            @Value("${techpulse.browser.meili.per-signal-limit:10}") int meiliPerSignalLimit,
+            @Value("${techpulse.browser.ac.dictionary-refresh-seconds:3600}")
+                    int acDictionaryRefreshSeconds,
+            @Value("${techpulse.browser.ac.min-term-chars:3}") int acMinTermChars,
             @Value("${techpulse.browser.features.debug}") boolean debug,
             @Value("${techpulse.browser.frontend-base-url:}") String frontendBaseUrl,
             @Value("${techpulse.browser.user-excluded-domains:}") String userExcludedDomainsCsv,
@@ -57,6 +75,14 @@ public class BrowserFacadeProperties {
         this.searchResultLimit = searchResultLimit;
         this.aliasCandidateLimit = aliasCandidateLimit;
         this.aliasPreviewChars = aliasPreviewChars;
+        this.extractionStrategy = extractionStrategy;
+        this.meiliUrl = meiliUrl;
+        this.meiliMasterKey = meiliMasterKey;
+        this.meiliIndexName = meiliIndexName;
+        this.meiliTimeoutMs = meiliTimeoutMs;
+        this.meiliPerSignalLimit = meiliPerSignalLimit;
+        this.acDictionaryRefreshSeconds = acDictionaryRefreshSeconds;
+        this.acMinTermChars = acMinTermChars;
         this.debug = debug;
         this.frontendBaseUrl = frontendBaseUrl == null ? "" : frontendBaseUrl.trim();
         this.userExcludedDomains = parseCsv(userExcludedDomainsCsv);
@@ -109,6 +135,38 @@ public class BrowserFacadeProperties {
 
     public int aliasPreviewChars() {
         return aliasPreviewChars;
+    }
+
+    public String extractionStrategy() {
+        return extractionStrategy;
+    }
+
+    public String meiliUrl() {
+        return meiliUrl;
+    }
+
+    public String meiliMasterKey() {
+        return meiliMasterKey;
+    }
+
+    public String meiliIndexName() {
+        return meiliIndexName;
+    }
+
+    public int meiliTimeoutMs() {
+        return meiliTimeoutMs;
+    }
+
+    public int meiliPerSignalLimit() {
+        return meiliPerSignalLimit;
+    }
+
+    public int acDictionaryRefreshSeconds() {
+        return acDictionaryRefreshSeconds;
+    }
+
+    public int acMinTermChars() {
+        return acMinTermChars;
     }
 
     public boolean debug() {

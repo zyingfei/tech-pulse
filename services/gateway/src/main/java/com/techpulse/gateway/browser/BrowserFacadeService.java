@@ -2,6 +2,9 @@ package com.techpulse.gateway.browser;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy;
+import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.ExtractionCandidate;
+import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.SignalSource;
 import com.techpulse.gateway.config.RequestContextFactory;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
 import com.techpulse.gateway.rest.dto.BrowserAnnotateRequest;
@@ -11,13 +14,7 @@ import com.techpulse.gateway.rest.dto.BrowserEventsBatchRequest;
 import com.techpulse.gateway.rest.dto.BrowserEventsBatchResponse;
 import com.techpulse.proto.catalog.BatchEntityResponse;
 import com.techpulse.proto.catalog.BatchGetEntitiesRequest;
-import com.techpulse.proto.catalog.CatalogServiceGrpc;
 import com.techpulse.proto.catalog.Entity;
-import com.techpulse.proto.catalog.ResolveAliasRequest;
-import com.techpulse.proto.catalog.ResolveAliasResponse;
-import com.techpulse.proto.catalog.SearchEntitiesRequest;
-import com.techpulse.proto.catalog.SearchEntitiesResponse;
-import com.techpulse.proto.catalog.SearchHit;
 import com.techpulse.proto.common.RequestContext;
 import com.techpulse.proto.graph.Adjacency;
 import com.techpulse.proto.graph.GetRelatedTechnologiesRequest;
@@ -43,8 +40,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -54,7 +49,10 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class BrowserFacadeService {
     private static final Logger log = LoggerFactory.getLogger(BrowserFacadeService.class);
-    private static final Pattern TOKEN_PATTERN = Pattern.compile("[A-Za-z][A-Za-z0-9+#._/-]{1,39}");
+    private static final String DEFAULT_STRATEGY = "token_frequency";
+    private static final double ANCHOR_SCORE_FLOOR = 0.70d;
+    private static final Set<String> BODY_ONLY_SIGNAL_KINDS =
+            Set.of("meili_body", "ac_body", "token_frequency_alias");
     private static final Set<String> CAUSAL_EVENT_TYPES =
             Set.of(
                     "card_impression",
@@ -72,16 +70,19 @@ public class BrowserFacadeService {
     private final RequestContextFactory contextFactory;
     private final BrowserFacadeProperties properties;
     private final ObjectMapper objectMapper;
+    private final Map<String, EntityExtractionStrategy> strategies;
 
     public BrowserFacadeService(
             InternalGrpcClients grpcClients,
             RequestContextFactory contextFactory,
             BrowserFacadeProperties properties,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            Map<String, EntityExtractionStrategy> strategies) {
         this.grpcClients = grpcClients;
         this.contextFactory = contextFactory;
         this.properties = properties;
         this.objectMapper = objectMapper;
+        this.strategies = strategies;
     }
 
     public BrowserConfigResponse getConfig() {
@@ -114,7 +115,10 @@ public class BrowserFacadeService {
                 fetchRecommendations(snapshot, inference.entitiesById().keySet(), context);
 
         List<BrowserAnnotationResponse.AnnotationEntity> pageEntities =
-                toPageEntities(inference.entitiesById(), inference.scores());
+                toPageEntities(
+                        inference.entitiesById(),
+                        inference.scores(),
+                        inference.provenanceByEntity());
         List<BrowserAnnotationResponse.AnnotationAlternative> alternatives =
                 toAlternatives(pageEntities, related.relatedEntitiesById(), related.alternatives());
         List<BrowserAnnotationResponse.AnnotationRelation> graphRelations =
@@ -151,7 +155,11 @@ public class BrowserFacadeService {
                                 ? null
                                 : blankToNull(
                                         recommendations.recommendationResponse().getActiveModelVersion()),
-                        recommendations.degraded()));
+                        recommendations.degraded()),
+                properties.debug()
+                        ? new BrowserAnnotationResponse.AnnotationDebug(
+                                toDebugProvenance(pageEntities, inference.provenanceByEntity()))
+                        : null);
     }
 
     public BrowserEventsBatchResponse ingestEvents(BrowserEventsBatchRequest request) {
@@ -217,91 +225,68 @@ public class BrowserFacadeService {
 
     private InferenceResult inferEntities(
             BrowserAnnotateRequest.PageSnapshot snapshot, RequestContext context) {
-        CatalogServiceGrpc.CatalogServiceBlockingStub catalogStub = grpcClients.getCatalogServiceStub();
-        Map<String, EntityAccumulator> accumulators = new LinkedHashMap<>();
+        EntityExtractionStrategy strategy = resolveStrategy();
         boolean degraded = false;
-
-        for (SearchSignal signal : buildSearchSignals(snapshot)) {
-            try {
-                SearchEntitiesResponse response =
-                        catalogStub.searchEntities(
-                                SearchEntitiesRequest.newBuilder()
-                                        .setQuery(signal.query())
-                                        .setLimit(properties.searchResultLimit())
-                                        .setContext(context)
-                                        .build());
-                int rank = 0;
-                for (SearchHit hit : response.getResultsList()) {
-                    accumulate(accumulators, hit.getEntity(), scoreSearchHit(hit, rank));
-                    rank++;
-                }
-            } catch (Exception e) {
-                degraded = true;
-                log.warn("browser annotate search fallback failed for query '{}': {}", signal.query(), e.getMessage());
-            }
+        List<ExtractionCandidate> extracted;
+        try {
+            extracted = strategy.extract(snapshot, context);
+        } catch (Exception e) {
+            degraded = true;
+            log.warn("browser annotate strategy '{}' failed: {}", properties.extractionStrategy(), e.getMessage());
+            extracted = List.of();
         }
 
-        LinkedHashMap<String, Double> aliasCandidates = buildAliasCandidates(snapshot);
-        Map<String, Double> resolvedIds = new LinkedHashMap<>();
-        for (Map.Entry<String, Double> entry : aliasCandidates.entrySet()) {
-            try {
-                ResolveAliasResponse response =
-                        catalogStub.resolveAlias(
-                                ResolveAliasRequest.newBuilder()
-                                        .setAlias(entry.getKey())
-                                        .setContext(context)
-                                        .build());
-                if (response.getFound() && !response.getCanonicalId().isBlank()) {
-                    resolvedIds.merge(response.getCanonicalId(), entry.getValue(), Double::sum);
-                }
-            } catch (Exception e) {
-                degraded = true;
-                log.warn("browser annotate alias fallback failed for '{}': {}", entry.getKey(), e.getMessage());
-            }
+        Map<String, CandidateAggregate> aggregates = aggregateCandidates(extracted);
+        if (aggregates.isEmpty()) {
+            return new InferenceResult(new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>(), degraded);
         }
 
-        Set<String> unresolvedIds = new LinkedHashSet<>();
-        for (String entityId : resolvedIds.keySet()) {
-            if (!accumulators.containsKey(entityId)) {
-                unresolvedIds.add(entityId);
+        Map<String, Entity> hydratedEntities = new HashMap<>();
+        try {
+            BatchEntityResponse response =
+                    grpcClients
+                            .getCatalogServiceStub()
+                            .batchGetEntities(
+                                    BatchGetEntitiesRequest.newBuilder()
+                                            .addAllIds(aggregates.keySet())
+                                            .setContext(context)
+                                            .build());
+            for (Entity entity : response.getEntitiesList()) {
+                hydratedEntities.put(entity.getId(), entity);
             }
-        }
-        if (!unresolvedIds.isEmpty()) {
-            try {
-                BatchEntityResponse response =
-                        catalogStub.batchGetEntities(
-                                BatchGetEntitiesRequest.newBuilder()
-                                        .addAllIds(unresolvedIds)
-                                        .setContext(context)
-                                        .build());
-                for (Entity entity : response.getEntitiesList()) {
-                    accumulate(accumulators, entity, resolvedIds.getOrDefault(entity.getId(), 0.0d));
-                }
-            } catch (Exception e) {
-                degraded = true;
-                log.warn("browser annotate entity hydration failed: {}", e.getMessage());
-            }
+        } catch (Exception e) {
+            degraded = true;
+            log.warn("browser annotate entity hydration failed: {}", e.getMessage());
         }
 
-        List<EntityAccumulator> ranked =
-                accumulators.values().stream()
+        List<Map.Entry<String, Entity>> ranked =
+                hydratedEntities.entrySet().stream()
                         .sorted(
-                                Comparator.comparingDouble(EntityAccumulator::score)
+                                Comparator.<Map.Entry<String, Entity>>comparingDouble(
+                                                entry ->
+                                                        aggregates
+                                                                .getOrDefault(
+                                                                        entry.getKey(),
+                                                                        CandidateAggregate.empty())
+                                                                .score())
                                         .reversed()
                                         .thenComparing(
-                                                accumulator -> accumulator.entity().getQualityScore(),
+                                                entry -> entry.getValue().getQualityScore(),
                                                 Comparator.reverseOrder())
-                                        .thenComparing(accumulator -> accumulator.entity().getId()))
+                                        .thenComparing(Map.Entry::getKey))
                         .limit(properties.pageEntityLimit())
                         .toList();
 
         LinkedHashMap<String, Entity> entitiesById = new LinkedHashMap<>();
         LinkedHashMap<String, Double> scoresById = new LinkedHashMap<>();
-        for (EntityAccumulator accumulator : ranked) {
-            entitiesById.put(accumulator.entity().getId(), accumulator.entity());
-            scoresById.put(accumulator.entity().getId(), accumulator.score());
+        LinkedHashMap<String, List<SignalSource>> provenanceByEntity = new LinkedHashMap<>();
+        for (Map.Entry<String, Entity> entry : ranked) {
+            entitiesById.put(entry.getKey(), entry.getValue());
+            CandidateAggregate aggregate = aggregates.getOrDefault(entry.getKey(), CandidateAggregate.empty());
+            scoresById.put(entry.getKey(), aggregate.score());
+            provenanceByEntity.put(entry.getKey(), List.copyOf(aggregate.provenance()));
         }
-        return new InferenceResult(entitiesById, scoresById, degraded);
+        return new InferenceResult(entitiesById, scoresById, provenanceByEntity, degraded);
     }
 
     private RelatedResult fetchRelatedData(Map<String, Entity> pageEntities, RequestContext context) {
@@ -421,15 +406,19 @@ public class BrowserFacadeService {
     }
 
     private List<BrowserAnnotationResponse.AnnotationEntity> toPageEntities(
-            Map<String, Entity> entitiesById, Map<String, Double> scores) {
+            Map<String, Entity> entitiesById,
+            Map<String, Double> scores,
+            Map<String, List<SignalSource>> provenanceByEntity) {
         List<BrowserAnnotationResponse.AnnotationEntity> results = new ArrayList<>(entitiesById.size());
         for (Map.Entry<String, Entity> entry : entitiesById.entrySet()) {
             Entity entity = entry.getValue();
+            double normalizedScore = normalizeScore(scores.getOrDefault(entry.getKey(), 0.0d));
+            double gatedScore = applyAnchorPromotionCap(normalizedScore, provenanceByEntity.get(entry.getKey()));
             results.add(
                     new BrowserAnnotationResponse.AnnotationEntity(
                             entity.getId(),
                             displayName(entity),
-                            normalizeScore(scores.getOrDefault(entry.getKey(), 0.0d)),
+                            gatedScore,
                             entity.getDescription(),
                             "backend"));
         }
@@ -580,148 +569,6 @@ public class BrowserFacadeService {
                     HttpStatus.PAYLOAD_TOO_LARGE,
                     "selectedText exceeds max of " + properties.selectedTextMaxChars());
         }
-    }
-
-    private List<SearchSignal> buildSearchSignals(BrowserAnnotateRequest.PageSnapshot snapshot) {
-        List<SearchSignal> signals = new ArrayList<>();
-        addSearchSignal(signals, snapshot.selectedText());
-        addSearchSignal(signals, snapshot.title());
-        List<BrowserAnnotateRequest.PageHeading> headings =
-                snapshot.headings() == null ? List.of() : snapshot.headings();
-        for (BrowserAnnotateRequest.PageHeading heading :
-                headings.stream().limit(3).toList()) {
-            addSearchSignal(signals, heading.text());
-        }
-        String visibleSnippet = truncate(safe(snapshot.visibleText()), 240);
-        addSearchSignal(signals, visibleSnippet);
-        return signals;
-    }
-
-    private void addSearchSignal(List<SearchSignal> signals, String raw) {
-        String query = normalizeWhitespace(raw);
-        if (query.isBlank()) {
-            return;
-        }
-        signals.add(new SearchSignal(truncate(query, 120)));
-    }
-
-    private LinkedHashMap<String, Double> buildAliasCandidates(BrowserAnnotateRequest.PageSnapshot snapshot) {
-        LinkedHashMap<String, Double> candidates = new LinkedHashMap<>();
-        addNgrams(candidates, snapshot.selectedText());
-        addNgrams(candidates, snapshot.title());
-        if (snapshot.headings() != null) {
-            for (BrowserAnnotateRequest.PageHeading heading :
-                    snapshot.headings().stream().limit(4).toList()) {
-                addNgrams(candidates, heading.text());
-            }
-        }
-        addVisibleTextTokens(candidates, snapshot.visibleText());
-
-        LinkedHashMap<String, Double> limited = new LinkedHashMap<>();
-        candidates.entrySet().stream()
-                .sorted(Map.Entry.<String, Double>comparingByValue().reversed())
-                .limit(properties.aliasCandidateLimit())
-                .forEach(entry -> limited.put(entry.getKey(), entry.getValue()));
-        return limited;
-    }
-
-    private void addNgrams(LinkedHashMap<String, Double> candidates, String raw) {
-        List<String> tokens = tokenize(raw);
-        int limit = Math.min(tokens.size(), 12);
-        for (int i = 0; i < limit; i++) {
-            String token = normalizeCandidate(tokens.get(i));
-            if (!isCandidateToken(token)) {
-                continue;
-            }
-            candidates.merge(token, 1.0d, Double::sum);
-            if (i + 1 < limit) {
-                String bigram =
-                        normalizeCandidate(tokens.get(i) + " " + tokens.get(i + 1));
-                if (isUsefulPhrase(bigram)) {
-                    candidates.merge(bigram, 1.0d, Double::sum);
-                }
-            }
-            if (i + 2 < limit) {
-                String trigram =
-                        normalizeCandidate(tokens.get(i) + " " + tokens.get(i + 1) + " " + tokens.get(i + 2));
-                if (isUsefulPhrase(trigram)) {
-                    candidates.merge(trigram, 1.0d, Double::sum);
-                }
-            }
-        }
-    }
-
-    private void addVisibleTextTokens(LinkedHashMap<String, Double> candidates, String visibleText) {
-        String preview = truncate(safe(visibleText), properties.aliasPreviewChars());
-        Map<String, Integer> counts = new HashMap<>();
-        for (String token : tokenize(preview)) {
-            String normalized = normalizeCandidate(token);
-            if (!isCandidateToken(normalized)) {
-                continue;
-            }
-            counts.merge(normalized, 1, Integer::sum);
-        }
-
-        counts.entrySet().stream()
-                .sorted(
-                        Map.Entry.<String, Integer>comparingByValue()
-                                .reversed()
-                                .thenComparing(Map.Entry::getKey))
-                .limit(24)
-                .forEach(
-                        entry ->
-                                candidates.merge(
-                                        entry.getKey(),
-                                        (double) entry.getValue(),
-                                        Double::sum));
-    }
-
-    private List<String> tokenize(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return List.of();
-        }
-        List<String> tokens = new ArrayList<>();
-        Matcher matcher = TOKEN_PATTERN.matcher(raw);
-        while (matcher.find()) {
-            tokens.add(matcher.group());
-        }
-        return tokens;
-    }
-
-    private boolean isUsefulPhrase(String phrase) {
-        if (phrase.isBlank() || phrase.length() < 3) {
-            return false;
-        }
-        return phrase.chars().anyMatch(Character::isLetter);
-    }
-
-    private boolean isCandidateToken(String token) {
-        return token.length() >= 2
-                && token.length() <= 40
-                && token.chars().anyMatch(Character::isLetter)
-                && !token.chars().allMatch(Character::isDigit);
-    }
-
-    private double scoreSearchHit(SearchHit hit, int rank) {
-        double composite =
-                (0.6d * hit.getLexicalScore())
-                        + (0.3d * hit.getSemanticScore())
-                        + (0.1d * hit.getEntity().getQualityScore());
-        return composite / (1.0d + rank);
-    }
-
-    private void accumulate(Map<String, EntityAccumulator> accumulators, Entity entity, double score) {
-        if (entity == null || entity.getId().isBlank() || score <= 0.0d) {
-            return;
-        }
-        accumulators.compute(
-                entity.getId(),
-                (id, existing) -> {
-                    if (existing == null) {
-                        return new EntityAccumulator(entity, score);
-                    }
-                    return new EntityAccumulator(entity, existing.score() + score);
-                });
     }
 
     private String determineHeadStatus(
@@ -878,10 +725,6 @@ public class BrowserFacadeService {
         return Math.min(0.99d, 1.0d - Math.exp(-rawScore));
     }
 
-    private String normalizeCandidate(String value) {
-        return normalizeWhitespace(value).toLowerCase(Locale.ROOT);
-    }
-
     private String normalizeWhitespace(String value) {
         return safe(value).replaceAll("\\s+", " ").trim();
     }
@@ -914,9 +757,73 @@ public class BrowserFacadeService {
         return value == null ? "" : value;
     }
 
-    private record SearchSignal(String query) {}
+    double applyAnchorPromotionCap(double normalizedScore, List<SignalSource> provenance) {
+        if (normalizedScore < ANCHOR_SCORE_FLOOR || provenance == null || provenance.isEmpty()) {
+            return normalizedScore;
+        }
+        boolean bodyOnly =
+                provenance.stream()
+                        .map(SignalSource::kind)
+                        .allMatch(BODY_ONLY_SIGNAL_KINDS::contains);
+        if (!bodyOnly) {
+            return normalizedScore;
+        }
+        return Math.min(normalizedScore, ANCHOR_SCORE_FLOOR - 0.01d);
+    }
 
-    private record EntityAccumulator(Entity entity, double score) {}
+    private EntityExtractionStrategy resolveStrategy() {
+        String configuredName = properties.extractionStrategy();
+        EntityExtractionStrategy configuredStrategy = strategies.get(configuredName);
+        if (configuredStrategy != null) {
+            return configuredStrategy;
+        }
+        log.warn(
+                "unknown browser extraction strategy '{}'; falling back to '{}'",
+                configuredName,
+                DEFAULT_STRATEGY);
+        EntityExtractionStrategy fallback = strategies.get(DEFAULT_STRATEGY);
+        if (fallback != null) {
+            return fallback;
+        }
+        throw new IllegalStateException("missing extraction strategy bean: " + DEFAULT_STRATEGY);
+    }
+
+    private Map<String, CandidateAggregate> aggregateCandidates(List<ExtractionCandidate> candidates) {
+        Map<String, CandidateAggregate> aggregates = new LinkedHashMap<>();
+        for (ExtractionCandidate candidate : candidates) {
+            if (candidate == null || candidate.entityId() == null || candidate.entityId().isBlank()) {
+                continue;
+            }
+            aggregates.compute(
+                    candidate.entityId(),
+                    (entityId, existing) -> {
+                        if (existing == null) {
+                            return new CandidateAggregate(
+                                    candidate.score(),
+                                    new ArrayList<>(
+                                            candidate.provenance() == null
+                                                    ? List.of()
+                                                    : candidate.provenance()));
+                        }
+                        List<SignalSource> combined = new ArrayList<>(existing.provenance());
+                        if (candidate.provenance() != null) {
+                            combined.addAll(candidate.provenance());
+                        }
+                        return new CandidateAggregate(existing.score() + candidate.score(), combined);
+                    });
+        }
+        return aggregates;
+    }
+
+    private Map<String, List<SignalSource>> toDebugProvenance(
+            List<BrowserAnnotationResponse.AnnotationEntity> pageEntities,
+            Map<String, List<SignalSource>> provenanceByEntity) {
+        Map<String, List<SignalSource>> debug = new LinkedHashMap<>();
+        for (BrowserAnnotationResponse.AnnotationEntity entity : pageEntities) {
+            debug.put(entity.id(), provenanceByEntity.getOrDefault(entity.id(), List.of()));
+        }
+        return debug;
+    }
 
     private record AdjacencyWithSource(
             String sourceId, String targetId, String relationType, double weight) {}
@@ -924,7 +831,14 @@ public class BrowserFacadeService {
     private record InferenceResult(
             LinkedHashMap<String, Entity> entitiesById,
             LinkedHashMap<String, Double> scores,
+            LinkedHashMap<String, List<SignalSource>> provenanceByEntity,
             boolean degraded) {}
+
+    private record CandidateAggregate(double score, List<SignalSource> provenance) {
+        private static CandidateAggregate empty() {
+            return new CandidateAggregate(0.0d, List.of());
+        }
+    }
 
     private record RelatedResult(
             Map<String, List<AdjacencyWithSource>> alternatives,

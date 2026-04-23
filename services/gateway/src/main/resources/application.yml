@@ -54,6 +54,17 @@ techpulse:
     alias-preview-chars: 4000
     events:
       request-id-required: false # Flip to true to reject causal browser events missing requestId during rollout step 3.
+    extraction:
+      strategy: ${BROWSER_EXTRACTION_STRATEGY:meili_ac}
+    meili:
+      url: ${MEILI_URL:http://meilisearch:7700}
+      master-key: ${MEILI_MASTER_KEY:}
+      index-name: technologies
+      timeout-ms: 500
+      per-signal-limit: 10
+    ac:
+      dictionary-refresh-seconds: 3600
+      min-term-chars: 3
     extraction-defaults:
       visible-text-max-chars: 40000
       selected-text-max-chars: 5000
