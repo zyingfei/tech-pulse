@@ -10,5 +10,23 @@ public interface EntityExtractionStrategy {
 
     record ExtractionCandidate(String entityId, double score, List<SignalSource> provenance) {}
 
-    record SignalSource(String kind, double score) {}
+    record SignalSource(String kind, double score, int mentionCount, int distinctSentenceCount) {
+        public SignalSource(String kind, double score) {
+            this(kind, score, 1, 1);
+        }
+
+        public SignalSource {
+            mentionCount = Math.max(1, mentionCount);
+            distinctSentenceCount = Math.max(1, distinctSentenceCount);
+        }
+
+        public static SignalSource of(String kind, double score) {
+            return new SignalSource(kind, score);
+        }
+
+        public static SignalSource withMentions(
+                String kind, double score, int mentionCount, int distinctSentenceCount) {
+            return new SignalSource(kind, score, mentionCount, distinctSentenceCount);
+        }
+    }
 }

@@ -28,6 +28,23 @@ techpulse:
     ac:
       dictionary-refresh-seconds: 3600
       min-term-chars: 3
+    corroboration:
+      zone-diversity-weight: 1.0
+      quality-score-floor: 0.2
+      single-mention-body-penalty: 0.25
+      min-zone-diversity-for-body-only: 1
+      anchor-zones:
+        - meili_title
+        - ac_title
+        - meili_heading
+        - ac_heading
+        - meili_selection
+        - ac_selection
+      body-only-kinds:
+        - meili_body
+        - ac_body
+        - token_frequency_alias
+      enabled: true
     extraction-defaults:
       visible-text-max-chars: 40000
       selected-text-max-chars: 5000

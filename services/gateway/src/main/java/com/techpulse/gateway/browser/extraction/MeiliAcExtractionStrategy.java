@@ -8,14 +8,19 @@ import com.techpulse.gateway.rest.dto.BrowserAnnotateRequest;
 import com.techpulse.proto.common.RequestContext;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.ahocorasick.trie.Emit;
 import org.ahocorasick.trie.Trie;
 import com.meilisearch.sdk.model.Searchable;
@@ -28,6 +33,7 @@ public class MeiliAcExtractionStrategy implements EntityExtractionStrategy {
     private static final Logger log = LoggerFactory.getLogger(MeiliAcExtractionStrategy.class);
     private static final List<String> SEARCH_ATTRIBUTES =
             List.of("name", "aliases", "description", "category");
+    private static final Pattern SENTENCE_BOUNDARY_PATTERN = Pattern.compile("[.!?]\\s+");
 
     private final BrowserFacadeProperties properties;
     private final AliasDictionaryService dictionary;
@@ -112,7 +118,7 @@ public class MeiliAcExtractionStrategy implements EntityExtractionStrategy {
                 scanAcSignal(accumulators, trie.get(), "ac_heading", heading.text(), 1.0d);
             }
         }
-        scanAcSignal(accumulators, trie.get(), "ac_body", snapshot.visibleText(), 0.3d);
+        scanBodyAcSignal(accumulators, trie.get(), "ac_body", snapshot.visibleText(), 0.3d);
     }
 
     private void scanAcSignal(
@@ -140,7 +146,46 @@ public class MeiliAcExtractionStrategy implements EntityExtractionStrategy {
                     accumulators,
                     entry.getKey(),
                     score,
-                    List.of(new SignalSource(kind, score)));
+                    List.of(SignalSource.of(kind, score)));
+        }
+    }
+
+    private void scanBodyAcSignal(
+            Map<String, CandidateAccumulator> accumulators,
+            Trie trie,
+            String kind,
+            String raw,
+            double baseWeight) {
+        if (raw == null || raw.isBlank()) {
+            return;
+        }
+        List<Integer> sentenceStarts = sentenceStarts(raw);
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        Map<String, Set<Integer>> sentenceIndicesByEntity = new LinkedHashMap<>();
+        for (Emit emit : trie.parseText(raw)) {
+            String entityId =
+                    dictionary
+                            .patternToEntityId()
+                            .get(normalizePattern(emit.getKeyword()));
+            if (entityId == null || entityId.isBlank()) {
+                continue;
+            }
+            counts.merge(entityId, 1, Integer::sum);
+            sentenceIndicesByEntity
+                    .computeIfAbsent(entityId, unused -> new HashSet<>())
+                    .add(sentenceIndex(sentenceStarts, emit.getStart()));
+        }
+        for (Map.Entry<String, Integer> entry : counts.entrySet()) {
+            int distinctSentenceCount =
+                    sentenceIndicesByEntity.getOrDefault(entry.getKey(), Set.of()).size();
+            double score = baseWeight * Math.log1p(entry.getValue());
+            accumulate(
+                    accumulators,
+                    entry.getKey(),
+                    score,
+                    List.of(
+                            SignalSource.withMentions(
+                                    kind, score, entry.getValue(), distinctSentenceCount)));
         }
     }
 
@@ -248,6 +293,24 @@ public class MeiliAcExtractionStrategy implements EntityExtractionStrategy {
             return first;
         }
         return second == null ? "" : second;
+    }
+
+    private List<Integer> sentenceStarts(String raw) {
+        List<Integer> sentenceStarts = new ArrayList<>();
+        sentenceStarts.add(0);
+        Matcher matcher = SENTENCE_BOUNDARY_PATTERN.matcher(raw);
+        while (matcher.find()) {
+            sentenceStarts.add(matcher.end());
+        }
+        return sentenceStarts;
+    }
+
+    private int sentenceIndex(List<Integer> sentenceStarts, int offset) {
+        int index = Collections.binarySearch(sentenceStarts, offset);
+        if (index >= 0) {
+            return index;
+        }
+        return Math.max(0, -index - 2);
     }
 
     private record MeiliSignal(String kind, String query) {}

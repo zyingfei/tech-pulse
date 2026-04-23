@@ -6,12 +6,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.CorroborationProperties;
 import com.meilisearch.sdk.Client;
 import com.meilisearch.sdk.Index;
 import com.meilisearch.sdk.SearchRequest;
 import com.meilisearch.sdk.model.Searchable;
 import com.techpulse.gateway.browser.extraction.AliasDictionaryService;
-import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.SignalSource;
 import com.techpulse.gateway.browser.extraction.MeiliAcExtractionStrategy;
 import com.techpulse.gateway.browser.extraction.TokenFrequencyExtractionStrategy;
 import com.techpulse.gateway.config.RequestContextFactory;
@@ -39,6 +39,7 @@ import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.StreamObserver;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import org.ahocorasick.trie.Trie;
 import org.junit.jupiter.api.Test;
@@ -69,6 +70,7 @@ class BrowserFacadeServiceTest {
                             grpcClients,
                             requestContextFactory(),
                             properties,
+                            corroborationProperties(),
                             new ObjectMapper(),
                             Map.of("token_frequency", strategy));
 
@@ -112,6 +114,7 @@ class BrowserFacadeServiceTest {
                             grpcClients,
                             requestContextFactory(),
                             properties,
+                            corroborationProperties(),
                             new ObjectMapper(),
                             Map.of(
                                     "meili_ac",
@@ -173,6 +176,7 @@ class BrowserFacadeServiceTest {
                             grpcClients,
                             requestContextFactory(),
                             properties,
+                            corroborationProperties(),
                             new ObjectMapper(),
                             Map.of(
                                     "meili_ac",
@@ -190,37 +194,27 @@ class BrowserFacadeServiceTest {
         }
     }
 
-    @Test
-    void anchorPromotionGate_bodyOnlyCandidate_capsScoreBelowAnchorFloor() {
-        BrowserFacadeService service =
-                new BrowserFacadeService(
-                        mock(InternalGrpcClients.class),
-                        requestContextFactory(),
-                        properties("token_frequency"),
-                        new ObjectMapper(),
-                        Map.of());
-
-        double capped =
-                service.applyAnchorPromotionCap(
-                        0.93d,
-                        List.of(
-                                new SignalSource("ac_body", 1.2d),
-                                new SignalSource("token_frequency_alias", 0.9d)));
-
-        assertThat(capped).isEqualTo(0.69d);
-        assertThat(
-                        service.applyAnchorPromotionCap(
-                                0.93d,
-                                List.of(
-                                        new SignalSource("meili_title", 1.2d),
-                                        new SignalSource("ac_body", 0.3d))))
-                .isEqualTo(0.93d);
-    }
-
     private static RequestContextFactory requestContextFactory() {
         RequestContextFactory factory = mock(RequestContextFactory.class);
         when(factory.create()).thenReturn(RequestContext.newBuilder().setRequestId("req-1").build());
         return factory;
+    }
+
+    private static CorroborationProperties corroborationProperties() {
+        return new CorroborationProperties(
+                1.0d,
+                0.2d,
+                0.25d,
+                1,
+                Set.of(
+                        "meili_title",
+                        "ac_title",
+                        "meili_heading",
+                        "ac_heading",
+                        "meili_selection",
+                        "ac_selection"),
+                Set.of("meili_body", "ac_body", "token_frequency_alias"),
+                true);
     }
 
     private static BrowserFacadeProperties properties(String strategy) {

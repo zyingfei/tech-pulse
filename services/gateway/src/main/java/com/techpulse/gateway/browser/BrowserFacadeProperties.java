@@ -2,7 +2,10 @@ package com.techpulse.gateway.browser;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -190,5 +193,22 @@ public class BrowserFacadeProperties {
                 .map(String::trim)
                 .filter(value -> !value.isEmpty())
                 .toList();
+    }
+
+    @ConfigurationProperties(prefix = "techpulse.browser.corroboration")
+    public record CorroborationProperties(
+            @DefaultValue("1.0") double zoneDiversityWeight,
+            @DefaultValue("0.2") double qualityScoreFloor,
+            @DefaultValue("0.25") double singleMentionBodyPenalty,
+            @DefaultValue("1") int minZoneDiversityForBodyOnly,
+            @DefaultValue(
+                            "meili_title,ac_title,meili_heading,ac_heading,meili_selection,ac_selection")
+                    Set<String> anchorZones,
+            @DefaultValue("meili_body,ac_body,token_frequency_alias") Set<String> bodyOnlyKinds,
+            @DefaultValue("true") boolean enabled) {
+        public CorroborationProperties {
+            anchorZones = Set.copyOf(anchorZones == null ? Set.of() : anchorZones);
+            bodyOnlyKinds = Set.copyOf(bodyOnlyKinds == null ? Set.of() : bodyOnlyKinds);
+        }
     }
 }
