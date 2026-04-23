@@ -31,6 +31,7 @@ import com.techpulse.proto.registry.RelationRef;
 import com.techpulse.proto.streaming.RecordUserEventRequest;
 import com.techpulse.proto.streaming.RecordUserEventResponse;
 import com.techpulse.proto.streaming.StreamingSignalServiceGrpc;
+import io.grpc.Status;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
@@ -73,10 +74,14 @@ class BrowserFacadeControllerTest {
     private ManagedChannel channel;
     private Server server;
     private final List<RecordUserEventRequest> recordedEvents = new ArrayList<>();
+    private DiscoverTechnologiesResponse recommendationResponse;
+    private boolean recommendationServiceFails;
 
     @BeforeEach
     void setUp() throws Exception {
         recordedEvents.clear();
+        recommendationResponse = DiscoverTechnologiesResponse.getDefaultInstance();
+        recommendationServiceFails = false;
 
         Map<String, Entity> entities =
                 Map.of(
@@ -212,22 +217,14 @@ class BrowserFacadeControllerTest {
                                     public void discoverTechnologies(
                                             DiscoverTechnologiesRequest request,
                                             StreamObserver<DiscoverTechnologiesResponse> responseObserver) {
-                                        Recommendation recommendation =
-                                                Recommendation.newBuilder()
-                                                        .setEntityId("timescaledb")
-                                                        .setScore(
-                                                                request.getSeedEntityIdsCount() > 0
-                                                                        ? 0.88f
-                                                                        : 0.61f)
-                                                        .addReasonRefs(
-                                                                ReasonRef.newBuilder()
-                                                                        .setKey("semantic_match")
-                                                                        .build())
-                                                        .build();
-                                        responseObserver.onNext(
-                                                DiscoverTechnologiesResponse.newBuilder()
-                                                        .addRecommendations(recommendation)
-                                                        .build());
+                                        if (recommendationServiceFails) {
+                                            responseObserver.onError(
+                                                    Status.UNAVAILABLE
+                                                            .withDescription("recommendation degraded")
+                                                            .asRuntimeException());
+                                            return;
+                                        }
+                                        responseObserver.onNext(recommendationResponse);
                                         responseObserver.onCompleted();
                                     }
                                 })
@@ -288,6 +285,13 @@ class BrowserFacadeControllerTest {
 
     @Test
     void annotatePageReturnsRenderableBrowserPayload() {
+        recommendationResponse =
+                recommendationResponse(
+                        "baseline-linear-browser-v1",
+                        recommendation("timescaledb", 0.91f, "semantic_match", "graph_proximity"),
+                        recommendation("mysql", 0.76f, "adjacent_usage"),
+                        recommendation("zookeeper", 0.52f, "co_deployment"));
+
         Map<String, Object> body =
                 Map.of(
                         "visitorId",
@@ -378,7 +382,25 @@ class BrowserFacadeControllerTest {
                 (List<Map<String, Object>>) response.getBody().get("memoryRecall");
         assertThat(memoryRecall).isEmpty();
 
-        assertThat((List<?>) response.getBody().get("recommendations")).isEmpty();
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> recommendations =
+                (List<Map<String, Object>>) response.getBody().get("recommendations");
+        assertThat(recommendations).hasSize(3);
+        assertThat(recommendations)
+                .extracting(item -> item.get("entityId"))
+                .containsExactly("timescaledb", "mysql", "zookeeper");
+        assertThat(recommendations)
+                .extracting(item -> item.get("canonicalName"))
+                .containsExactly("TimescaleDB", "MySQL", "ZooKeeper");
+        assertThat((List<String>) recommendations.get(0).get("reasonCodes"))
+                .containsExactly("semantic_match", "graph_proximity");
+        assertThat((List<String>) recommendations.get(1).get("reasonCodes"))
+                .containsExactly("adjacent_usage");
+        assertThat((List<String>) recommendations.get(2).get("reasonCodes"))
+                .containsExactly("co_deployment");
+        assertThat(((Number) recommendations.get(0).get("score")).doubleValue()).isBetween(0.909d, 0.911d);
+        assertThat(((Number) recommendations.get(1).get("score")).doubleValue()).isBetween(0.759d, 0.761d);
+        assertThat(((Number) recommendations.get(2).get("score")).doubleValue()).isBetween(0.519d, 0.521d);
 
         @SuppressWarnings("unchecked")
         Map<String, Object> metadata = (Map<String, Object>) response.getBody().get("metadata");
@@ -390,7 +412,7 @@ class BrowserFacadeControllerTest {
         OffsetDateTime.parse((String) metadata.get("generatedAt"));
         assertThat(metadata.get("surfaceScope")).isEqualTo("browser_sidepanel");
         assertThat(metadata.get("modelFamily")).isEqualTo("browser_ranker");
-        assertThat(metadata.get("modelVersion")).isNull();
+        assertThat(metadata.get("modelVersion")).isEqualTo("baseline-linear-browser-v1");
         assertThat(metadata.get("scorerFallback")).isEqualTo(false);
     }
 
@@ -561,7 +583,13 @@ class BrowserFacadeControllerTest {
     }
 
     @Test
-    void annotatePageResponseIncludesMetadataAndEmptyRecommendations() {
+    void annotatePageResponseIncludesMetadataAndRecommendations() {
+        recommendationResponse =
+                recommendationResponse(
+                        "baseline-linear-browser-v1",
+                        recommendation("timescaledb", 0.88f, "semantic_match"),
+                        recommendation("mysql", 0.67f, "adjacent_usage"));
+
         Map<String, Object> body =
                 Map.of(
                         "visitorId",
@@ -614,7 +642,20 @@ class BrowserFacadeControllerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).containsKeys("recommendations", "metadata");
-        assertThat((List<?>) response.getBody().get("recommendations")).isEmpty();
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> recommendations =
+                (List<Map<String, Object>>) response.getBody().get("recommendations");
+        assertThat(recommendations)
+                .extracting(item -> item.get("entityId"))
+                .containsExactly("timescaledb", "mysql");
+        assertThat(recommendations)
+                .extracting(item -> item.get("canonicalName"))
+                .containsExactly("TimescaleDB", "MySQL");
+        assertThat((List<String>) recommendations.get(0).get("reasonCodes"))
+                .containsExactly("semantic_match");
+        assertThat((List<String>) recommendations.get(1).get("reasonCodes"))
+                .containsExactly("adjacent_usage");
 
         @SuppressWarnings("unchecked")
         Map<String, Object> metadata = (Map<String, Object>) response.getBody().get("metadata");
@@ -627,8 +668,77 @@ class BrowserFacadeControllerTest {
         OffsetDateTime.parse((String) metadata.get("generatedAt"));
         assertThat(metadata.get("surfaceScope")).isEqualTo("browser_sidepanel");
         assertThat(metadata.get("modelFamily")).isEqualTo("browser_ranker");
-        assertThat(metadata.get("modelVersion")).isNull();
+        assertThat(metadata.get("modelVersion")).isEqualTo("baseline-linear-browser-v1");
         assertThat(metadata.get("scorerFallback")).isEqualTo(false);
+    }
+
+    @Test
+    void annotatePageReturnsEmptyRecommendationsAndPartialHeadStatusWhenRecommendationServiceDegrades() {
+        recommendationServiceFails = true;
+
+        Map<String, Object> body =
+                Map.of(
+                        "visitorId",
+                                "visitor-degraded",
+                        "sessionId",
+                                "session-degraded",
+                        "tabSessionId",
+                                "tab-session-degraded",
+                        "snapshot",
+                                Map.of(
+                                        "url",
+                                                "https://example.com/postgres-kafka-react",
+                                        "canonicalUrl",
+                                                "https://example.com/postgres-kafka-react",
+                                        "domain",
+                                                "example.com",
+                                        "title",
+                                                "Postgres Kafka React stack",
+                                        "visibleText",
+                                                "We use Postgres and Kafka with React in production.",
+                                        "headings",
+                                                List.of(
+                                                        Map.of(
+                                                                "level",
+                                                                        1,
+                                                                "text",
+                                                                        "React on Kafka with Postgres")),
+                                        "links",
+                                                List.of(),
+                                        "selectedText",
+                                                "Postgres Kafka React",
+                                        "contentHash",
+                                                "hash-degraded",
+                                        "extractionMeta",
+                                                Map.of(
+                                                        "visibleTextLength",
+                                                                53,
+                                                        "selectedTextLength",
+                                                                21,
+                                                        "headingsCollected",
+                                                                1,
+                                                        "linksCollected",
+                                                                0,
+                                                        "visibleTextTruncated",
+                                                                false,
+                                                        "selectedTextTruncated",
+                                                                false,
+                                                        "headingsTruncated",
+                                                                false,
+                                                        "linksTruncated",
+                                                                false)));
+
+        ResponseEntity<Map> response =
+                restTemplate.postForEntity(uri("/api/browser/annotate-page"), body, Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().get("headStatus")).isEqualTo("partial");
+        assertThat((List<?>) response.getBody().get("recommendations")).isEmpty();
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> metadata = (Map<String, Object>) response.getBody().get("metadata");
+        assertThat(metadata.get("scorerFallback")).isEqualTo(true);
+        assertThat(metadata.get("modelVersion")).isNull();
     }
 
     @Test
@@ -723,6 +833,27 @@ class BrowserFacadeControllerTest {
                 .setRelationRef(RelationRef.newBuilder().setKey(relationType).build())
                 .setWeight(weight)
                 .build();
+    }
+
+    private static DiscoverTechnologiesResponse recommendationResponse(
+            String activeModelVersion, Recommendation... recommendations) {
+        DiscoverTechnologiesResponse.Builder response = DiscoverTechnologiesResponse.newBuilder();
+        if (activeModelVersion != null) {
+            response.setActiveModelVersion(activeModelVersion);
+        }
+        for (Recommendation recommendation : recommendations) {
+            response.addRecommendations(recommendation);
+        }
+        return response.build();
+    }
+
+    private static Recommendation recommendation(String entityId, float score, String... reasonKeys) {
+        Recommendation.Builder recommendation =
+                Recommendation.newBuilder().setEntityId(entityId).setScore(score);
+        for (String reasonKey : reasonKeys) {
+            recommendation.addReasonRefs(ReasonRef.newBuilder().setKey(reasonKey).build());
+        }
+        return recommendation.build();
     }
 }
 

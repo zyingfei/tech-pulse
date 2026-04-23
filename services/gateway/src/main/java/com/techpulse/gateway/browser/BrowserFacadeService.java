@@ -124,6 +124,8 @@ public class BrowserFacadeService {
                         inference.entitiesById().keySet(),
                         recommendations.recommendationResponse(),
                         recommendations.entitiesById());
+        List<BrowserAnnotationResponse.Recommendation> recommendationCards =
+                toRecommendations(recommendations);
         List<BrowserAnnotationResponse.AnnotationSearchLink> searchLinks = buildSearchLinks(pageEntities);
 
         String headStatus =
@@ -139,14 +141,17 @@ public class BrowserFacadeService {
                 bridgeSuggestions,
                 List.of(),
                 searchLinks,
-                List.of(),
+                recommendationCards,
                 new BrowserAnnotationResponse.Metadata(
                         requestId,
                         generatedAt,
                         "browser_sidepanel",
                         "browser_ranker",
-                        null,
-                        false));
+                        recommendations.degraded()
+                                ? null
+                                : blankToNull(
+                                        recommendations.recommendationResponse().getActiveModelVersion()),
+                        recommendations.degraded()));
     }
 
     public BrowserEventsBatchResponse ingestEvents(BrowserEventsBatchRequest request) {
@@ -515,6 +520,30 @@ public class BrowserFacadeService {
         return results;
     }
 
+    private List<BrowserAnnotationResponse.Recommendation> toRecommendations(
+            RecommendationResult recommendationResult) {
+        if (recommendationResult.degraded() || recommendationResult.recommendationResponse() == null) {
+            return List.of();
+        }
+
+        List<BrowserAnnotationResponse.Recommendation> results = new ArrayList<>();
+        for (Recommendation recommendation :
+                recommendationResult.recommendationResponse().getRecommendationsList().stream()
+                        .limit(10)
+                        .toList()) {
+            Entity entity = recommendationResult.entitiesById().get(recommendation.getEntityId());
+            results.add(
+                    new BrowserAnnotationResponse.Recommendation(
+                            recommendation.getEntityId(),
+                            entity != null ? entity.getCanonicalName() : recommendation.getEntityId(),
+                            recommendation.getScore(),
+                            recommendation.getReasonRefsList().stream()
+                                    .map(reason -> reason.getKey())
+                                    .toList()));
+        }
+        return results;
+    }
+
     private List<BrowserAnnotationResponse.AnnotationSearchLink> buildSearchLinks(
             List<BrowserAnnotationResponse.AnnotationEntity> pageEntities) {
         if (properties.frontendBaseUrl().isBlank()) {
@@ -875,6 +904,10 @@ public class BrowserFacadeService {
 
     private String safe(String value) {
         return value == null ? "" : value;
+    }
+
+    private String blankToNull(String value) {
+        return isBlank(value) ? null : value;
     }
 
     private String nullToEmpty(String value) {
