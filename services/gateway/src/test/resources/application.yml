@@ -17,6 +17,17 @@ techpulse:
     search-result-limit: 5
     alias-candidate-limit: 60
     alias-preview-chars: 4000
+    extraction:
+      strategy: token_frequency
+    meili:
+      url: http://meilisearch:7700
+      master-key: ""
+      index-name: technologies
+      timeout-ms: 500
+      per-signal-limit: 10
+    ac:
+      dictionary-refresh-seconds: 3600
+      min-term-chars: 3
     extraction-defaults:
       visible-text-max-chars: 40000
       selected-text-max-chars: 5000

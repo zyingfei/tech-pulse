@@ -13,6 +13,7 @@ services:
       RECOMMENDATION_SERVICE_HOST: recommendation
       INSIGHT_SERVICE_HOST: insight
       STREAMING_SERVICE_HOST: streaming-signal
+      MEILI_URL: http://meilisearch:7700
       # Gateway reads feature_snapshot + trend_metric directly for the
       # dataFreshness chip (see DataFreshnessDatafetcher). Without these
       # Spring Boot defaults to localhost:5432 and crashloops.

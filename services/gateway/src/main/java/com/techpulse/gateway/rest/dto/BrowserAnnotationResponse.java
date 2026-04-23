@@ -1,7 +1,11 @@
 package com.techpulse.gateway.rest.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.SignalSource;
 import java.util.List;
+import java.util.Map;
 
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public record BrowserAnnotationResponse(
         String headStatus,
         List<AnnotationEntity> pageEntities,
@@ -11,7 +15,8 @@ public record BrowserAnnotationResponse(
         List<AnnotationMemoryRecall> memoryRecall,
         List<AnnotationSearchLink> searchLinks,
         List<Recommendation> recommendations,
-        Metadata metadata) {
+        Metadata metadata,
+        AnnotationDebug debug) {
     public record AnnotationEntity(
             String id, String label, double score, String description, String source) {}
 
@@ -36,4 +41,6 @@ public record BrowserAnnotationResponse(
             String modelFamily,
             String modelVersion,
             boolean scorerFallback) {}
+
+    public record AnnotationDebug(Map<String, List<SignalSource>> candidateProvenance) {}
 }

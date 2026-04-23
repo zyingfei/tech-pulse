@@ -43,6 +43,8 @@ spec:
               value: insight
             - name: STREAMING_SERVICE_HOST
               value: streaming-signal
+            - name: MEILI_URL
+              value: http://meilisearch:7700
             # Gateway now reads feature_snapshot + trend_metric directly for
             # the dataFreshness chip (see DataFreshnessDatafetcher). Point it
             # at the cluster Postgres the same way every other Java service

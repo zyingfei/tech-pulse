@@ -16,6 +16,8 @@ dependencies {
     implementation(project(":proto"))
     implementation("org.springframework.boot:spring-boot-starter-webflux")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
+    implementation("com.meilisearch.sdk:meilisearch-java:0.20.1")
+    implementation("org.ahocorasick:ahocorasick:0.6.3")
 
     // GraphQL
     implementation(libs.dgs.spring.boot.starter)
