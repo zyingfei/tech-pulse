@@ -3,6 +3,10 @@ import { CAUSAL_EVENT_TYPES } from '../../shared/contracts/events';
 
 export type SidePanelState = 'idle' | 'loading' | 'blocked' | 'partial' | 'ready' | 'empty' | 'error';
 
+export type BlockedReason = 'policy' | 'sensitive_page' | 'page_shape_index' | 'weak_results';
+
+export type PanelTab = 'grouped' | 'overview';
+
 export type CardCategory =
   | 'pageEntities'
   | 'alternatives'

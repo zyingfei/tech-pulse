@@ -1,5 +1,9 @@
 import type { BrowserEventEnvelope, BrowserEventType } from '../shared/contracts/events';
-import { CLICK_EVENT_TYPES, DWELL_EVENT_TYPES, IMPRESSION_EVENT_TYPES } from '../shared/contracts/events';
+import {
+  DWELL_EVENT_TYPES,
+  IMPRESSION_EVENT_TYPES,
+  IMMEDIATE_EVENT_TYPES,
+} from '../shared/contracts/events';
 import { createStorageProvider, type JsonValue } from '../shared/storage/extensionStorage';
 import type { BackendClient } from './backendClient';
 
@@ -144,7 +148,7 @@ export const createEventQueue = (backend: BackendClient): EventQueue => {
     await persist();
   };
 
-  const isImmediateEvent = (type: BrowserEventType) => CLICK_EVENT_TYPES.has(type);
+  const isImmediateEvent = (type: BrowserEventType) => IMMEDIATE_EVENT_TYPES.has(type);
 
   const markFailure = async (failed: QueuedEvent[]) => {
     for (const item of failed) {
@@ -172,7 +176,7 @@ export const createEventQueue = (backend: BackendClient): EventQueue => {
   return {
     enqueueImmediate: async (event) => {
       await addImmediate(event);
-      if (CLICK_EVENT_TYPES.has(event.type)) {
+      if (isImmediateEvent(event.type)) {
         void flushNow(true);
       }
     },

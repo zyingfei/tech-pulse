@@ -34,6 +34,18 @@ export const mergeConfig = (
     ...runtime.extractionDefaults,
     ...cached?.extractionDefaults,
   },
+  pageShape: {
+    ...runtime.pageShape,
+    ...cached?.pageShape,
+  },
+  grouping: {
+    ...runtime.grouping,
+    ...cached?.grouping,
+  },
+  sanityFilter: {
+    ...runtime.sanityFilter,
+    ...cached?.sanityFilter,
+  },
   userExcludedDomains: cached?.userExcludedDomains ?? runtime.userExcludedDomains,
   features: {
     ...runtime.features,
