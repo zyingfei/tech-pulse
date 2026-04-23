@@ -1,0 +1,89 @@
+{
+  "id": "hn-item-junk-anchors",
+  "title": "HN item page surfaces common English words (Stuff, Cmd, Web) as tech-entity anchors",
+  "category": "failure",
+  "page": {
+    "url": "https://news.ycombinator.com/item?id=47872324",
+    "title": "Show HN: Ntfy — a simple notification service",
+    "domain": "news.ycombinator.com"
+  },
+  "snapshot": {
+    "url": "https://news.ycombinator.com/item?id=47872324",
+    "canonicalUrl": "https://news.ycombinator.com/item?id=47872324",
+    "domain": "news.ycombinator.com",
+    "title": "Show HN: Ntfy — a simple notification service",
+    "visibleText": "Show HN: Ntfy — a simple notification service. Ntfy lets you push arbitrary messages to your phone. It sounds like it could be useful. I tagged a release for the web UI last week. The cmd line client is stable. I wrote some glue code to get this working with Home Assistant. Comments: I use this kind of stuff all the time for home lab alerts. Sounds neat. What about end-to-end encryption? The web client has a dark mode now. Get started with the official Docker image. The stuff under the hood is mostly Go and a tiny SQLite store.",
+    "headings": [
+      { "level": 1, "text": "Show HN: Ntfy — a simple notification service" }
+    ],
+    "links": [
+      { "href": "https://ntfy.sh", "text": "ntfy.sh" },
+      { "href": "https://github.com/binwiederhier/ntfy", "text": "github.com/binwiederhier/ntfy" },
+      { "href": "https://www.home-assistant.io", "text": "Home Assistant" },
+      { "href": "https://sqlite.org", "text": "SQLite" },
+      { "href": "https://go.dev", "text": "Go" },
+      { "href": "https://www.docker.com", "text": "Docker image" }
+    ],
+    "selectedText": null,
+    "contentHash": "hn-item-47872324",
+    "extractionMeta": {
+      "visibleTextLength": 520,
+      "selectedTextLength": 0,
+      "headingsCollected": 1,
+      "linksCollected": 6,
+      "visibleTextTruncated": false,
+      "selectedTextTruncated": false,
+      "headingsTruncated": false,
+      "linksTruncated": false
+    }
+  },
+  "readabilityProbe": {
+    "isProbablyReaderable": true,
+    "articleLength": 500,
+    "articleTextLength": 500,
+    "parseSucceeded": true
+  },
+  "backendResponse": {
+    "headStatus": "complete",
+    "pageEntities": [
+      { "id": "e-stuff", "label": "Stuff", "score": 0.62, "description": "AI", "source": "backend" },
+      { "id": "e-sounds", "label": "Sounds", "score": 0.60, "description": "AI", "source": "backend" },
+      { "id": "e-cmd", "label": "Cmd", "score": 0.58, "description": "web", "source": "backend" },
+      { "id": "e-tagged", "label": "Tagged", "score": 0.57, "description": "AI", "source": "backend" },
+      { "id": "e-ntfy", "label": "Ntfy", "score": 0.56, "description": "AI", "source": "backend" },
+      { "id": "e-web", "label": "Web", "score": 0.54, "description": "AI", "source": "backend" },
+      { "id": "e-get", "label": "Get", "score": 0.52, "description": "web", "source": "backend" },
+      { "id": "e-sqlite", "label": "SQLite", "score": 0.80, "description": "Embedded relational database", "source": "backend" },
+      { "id": "e-docker", "label": "Docker", "score": 0.78, "description": "Container platform", "source": "backend" }
+    ],
+    "alternatives": [],
+    "graphRelations": [
+      { "id": "e-sqlite|e-docker|commonly_mentioned_with", "from": "SQLite", "to": "Docker", "type": "commonly_mentioned_with" }
+    ],
+    "bridgeSuggestions": [],
+    "memoryRecall": [],
+    "searchLinks": [],
+    "recommendations": [
+      { "entityId": "e-sqlite", "canonicalName": "SQLite", "score": 0.80, "reasonCodes": ["high_confidence"] },
+      { "entityId": "e-docker", "canonicalName": "Docker", "score": 0.78, "reasonCodes": ["high_confidence"] }
+    ],
+    "metadata": {
+      "requestId": "hn-item-47872324-req",
+      "generatedAt": "2026-04-23T18:00:00.000Z",
+      "surfaceScope": "browser_sidepanel",
+      "modelFamily": "browser_ranker",
+      "modelVersion": "baseline-linear-browser-v1",
+      "scorerFallback": false
+    }
+  },
+  "judge": {
+    "expectedOutcome": "suppress",
+    "rationale": "Today's sanity filter suppresses this fixture because no entity is corroborated (thin_capture_uncorroborated) — that's the current behavior locking in. The forbiddenAnchors list is the defensive trip-wire: any future change that loosens suppression and lets Stuff/Sounds/Cmd/Tagged/Web/Get surface as anchors will trigger a regression here. Phase 2 will flip expectedOutcome to render + add expectedAnchors [SQLite, Docker] once corroboration-based filtering promotes the real entities.",
+    "focus": [
+      "single-mention body matches of short common words must not promote",
+      "any loosening of sanity-filter thresholds must not let junk anchors leak",
+      "Phase 2 goal: flip to render + expectedAnchors=[SQLite, Docker]"
+    ],
+    "forbiddenAnchors": ["Stuff", "Sounds", "Cmd", "Tagged", "Web", "Get"]
+  }
+}

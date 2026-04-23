@@ -23,6 +23,8 @@ export interface QualityEvalFixture {
     expectedOutcome: QualityTargetOutcome;
     rationale: string;
     focus: string[];
+    expectedAnchors?: string[];
+    forbiddenAnchors?: string[];
   };
 }
 
@@ -58,6 +60,8 @@ export interface QualityJudgePacket {
     expectedOutcome: QualityTargetOutcome;
     rationale: string;
     focus: string[];
+    expectedAnchors?: string[];
+    forbiddenAnchors?: string[];
     page: {
       url: string;
       title: string;
@@ -77,4 +81,11 @@ export interface QualityJudgePacket {
   };
   baseline: QualityEvaluationSummary;
   candidate: QualityEvaluationSummary;
+}
+
+export interface AnchorCheckResult {
+  mode: QualityMode;
+  missingExpected: string[];
+  unexpectedForbidden: string[];
+  passed: boolean;
 }
