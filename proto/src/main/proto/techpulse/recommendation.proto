@@ -100,6 +100,7 @@ message DiscoverTechnologiesResponse {
   // compute rank divergence / Kendall-tau against `recommendations` above.
   repeated Recommendation shadow_recommendations = 11;
   techpulse.common.ResponseMetadata shadow_metadata = 12;
+  string active_model_version = 13;
 }
 
 message RankCandidatesRequest {

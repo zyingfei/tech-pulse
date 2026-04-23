@@ -95,6 +95,37 @@ class JdbcCatalogRepositoryIntegrationTest {
             assertThat(tableExists(jdbcTemplate, "shadow_sampling_policy")).isTrue();
             assertThat(tableExists(jdbcTemplate, "shadow_eval_observation")).isTrue();
             assertThat(tableExists(jdbcTemplate, "model_slot_transition")).isTrue();
+            assertThat(
+                            jdbcTemplate.queryForObject(
+                                    """
+                                    SELECT model_id
+                                      FROM model_registry_entry
+                                     WHERE surface_scope = 'browser_sidepanel'
+                                       AND model_family = 'browser_ranker'
+                                       AND slot = 'active'
+                                    """,
+                                    String.class))
+                    .isEqualTo("baseline-linear-browser-v1");
+            assertThat(
+                            jdbcTemplate.queryForObject(
+                                    """
+                                    SELECT enabled
+                                      FROM shadow_sampling_policy
+                                     WHERE surface_scope = 'browser_sidepanel'
+                                       AND model_family = 'browser_ranker'
+                                    """,
+                                    Boolean.class))
+                    .isFalse();
+            assertThat(
+                            jdbcTemplate.queryForObject(
+                                    """
+                                    SELECT sample_rate
+                                      FROM shadow_sampling_policy
+                                     WHERE surface_scope = 'browser_sidepanel'
+                                       AND model_family = 'browser_ranker'
+                                    """,
+                                    Double.class))
+                    .isEqualTo(0.0d);
 
             jdbcTemplate.update(
                     """
@@ -107,8 +138,8 @@ class JdbcCatalogRepositoryIntegrationTest {
                     "s3://models/active-browser-ranker-v1",
                     "{}",
                     "active",
-                    "browser_sidepanel",
-                    "browser_ranker",
+                    "test_surface",
+                    "test_family",
                     "active");
             jdbcTemplate.update(
                     """
@@ -121,8 +152,8 @@ class JdbcCatalogRepositoryIntegrationTest {
                     "s3://models/shadow-browser-ranker-v1",
                     "{}",
                     "candidate",
-                    "browser_sidepanel",
-                    "browser_ranker",
+                    "test_surface",
+                    "test_family",
                     "shadow");
             jdbcTemplate.update(
                     """
@@ -159,8 +190,8 @@ class JdbcCatalogRepositoryIntegrationTest {
                                             "s3://models/active-browser-ranker-v2",
                                             "{}",
                                             "active",
-                                            "browser_sidepanel",
-                                            "browser_ranker",
+                                            "test_surface",
+                                            "test_family",
                                             "active"))
                     .isInstanceOf(DataAccessException.class);
         }
