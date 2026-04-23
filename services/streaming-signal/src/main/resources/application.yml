@@ -32,3 +32,9 @@ management:
     web:
       exposure:
         include: health,metrics,prometheus
+
+techpulse:
+  streaming:
+    shadow-join:
+      # Default 60s cadence balances backfill freshness against unnecessary DB churn; alpha can tune longer.
+      fixed-delay-ms: 60000
