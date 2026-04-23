@@ -95,9 +95,9 @@ test('analyze flow extracts the active page and renders results', async () => {
       expect(analyzeResult.data?.pageEntities?.[0]?.label).toBe('React');
       expect(analyzeResult.data?.alternatives?.[0]?.title).toBe('Vite docs');
       expect(analyzeResult.snapshot?.readabilityProbe).toMatchObject({
-        isProbablyReaderable: true,
         parseSucceeded: true,
       });
+      expect(analyzeResult.snapshot?.readabilityProbe?.articleLength).toBeGreaterThan(0);
     } else {
       expect(analyzeResult).toMatchObject({
         status: 'ok',

@@ -22,7 +22,7 @@ interface ContextSnapshot {
   frameId?: number | null;
 }
 
-test('tab-hosted sidepanel page is a TAB context and TP_E2E_PING currently times out', async () => {
+test('tab-hosted sidepanel page is a TAB context and TP_E2E_PING resolves', async () => {
   const runtime = await launchExtensionRuntime();
 
   try {
@@ -82,8 +82,12 @@ test('tab-hosted sidepanel page is a TAB context and TP_E2E_PING currently times
       ]),
     );
     expect(pong).toMatchObject({
-      status: 'rejected',
-      error: 'TP_E2E_PING timed out after 3000ms',
+      status: 'resolved',
+      response: {
+        ok: true,
+        type: 'TP_E2E_PONG',
+        nonce,
+      },
     });
   } finally {
     await runtime.close();
