@@ -45,6 +45,9 @@ interface AnalyzeFlowResultBlocked {
 
 export type AnalyzeFlowResult = AnalyzeFlowResultSuccess | AnalyzeFlowResultError | AnalyzeFlowResultBlocked;
 
+const PAGE_ACCESS_MISSING_REASON =
+  'pageAccessMissing: Chrome did not expose the active tab URL. Grant site access and retry.';
+
 const mapHeadStatus = (status: BrowserHeadStatus | 'error'): 'ready' | 'partial' | 'empty' => {
   if (status === 'empty') {
     return 'empty';
@@ -148,7 +151,13 @@ export const createTabAnalysisCoordinator = (params: {
     analyze: async (tabId: number): Promise<AnalyzeFlowResult> => {
       try {
         const tab = await chrome.tabs.get(tabId);
-        const tabUrl = tab.url ?? '';
+        const tabUrl = tab.url?.trim() ?? '';
+        if (!tabUrl) {
+          return {
+            status: 'blocked',
+            reason: PAGE_ACCESS_MISSING_REASON,
+          };
+        }
         const config = await params.configClient.getConfig();
         const accessDecision = evaluatePagePolicy(tabUrl, config.userExcludedDomains);
 

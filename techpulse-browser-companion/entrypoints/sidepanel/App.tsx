@@ -39,6 +39,8 @@ interface SessionContext {
   };
 }
 
+const REQUESTABLE_PAGE_ORIGINS = ['http://*/*', 'https://*/*'];
+const PAGE_ACCESS_MISSING_PREFIX = 'pageAccessMissing:';
 const EMPTY_ANALYSIS_RESPONSE: BrowserAnnotationResponse = {
   headStatus: 'empty',
   pageEntities: [],
@@ -102,6 +104,43 @@ export default function App() {
     requestId,
   });
 
+  const resetAnalysis = useCallback((nextState: 'blocked' | 'error', nextError: string) => {
+    setState(nextState);
+    setAnalysis(EMPTY_ANALYSIS_RESPONSE);
+    setAnalyzedTabId(null);
+    setTabSessionId(null);
+    setPageUrl(null);
+    setRequestId(null);
+    setError(nextError);
+  }, []);
+
+  const applyAnalyzeResponse = useCallback(
+    (response: AnalyzeResult) => {
+      if (response.status === 'ok' && response.data) {
+        const nextRequestId = getAnnotationRequestId(response.data);
+        if (nextRequestId === null && !missingRequestIdWarnedRef.current) {
+          console.warn('annotate response missing metadata.requestId — update gateway');
+          missingRequestIdWarnedRef.current = true;
+        }
+        setState(response.uiStatus ?? 'ready');
+        setAnalysis(response.data);
+        setAnalyzedTabId(response.tabId ?? null);
+        setTabSessionId(response.tabSessionId ?? null);
+        setPageUrl(response.snapshot?.url ?? null);
+        setRequestId(nextRequestId);
+        return;
+      }
+
+      if (response.status === 'blocked') {
+        resetAnalysis('blocked', response.reason ?? 'Blocked');
+        return;
+      }
+
+      resetAnalysis('error', response.reason ?? 'Unknown analysis error');
+    },
+    [resetAnalysis],
+  );
+
   const trackEvent = useCallback(
     async (type: BrowserEventType, payload: Record<string, unknown>, tabId?: number | null) => {
       const context = eventContext(tabId ?? null);
@@ -129,47 +168,32 @@ export default function App() {
       const response = (await sendRuntimeMessageWithTimeout({
         type: 'ANALYZE_ACTIVE_PAGE',
       })) as AnalyzeResult;
-      if (response.status === 'ok' && response.data) {
-        const nextRequestId = getAnnotationRequestId(response.data);
-        if (nextRequestId === null && !missingRequestIdWarnedRef.current) {
-          console.warn('annotate response missing metadata.requestId — update gateway');
-          missingRequestIdWarnedRef.current = true;
-        }
-        setState(response.uiStatus ?? 'ready');
-        setAnalysis(response.data);
-        setAnalyzedTabId(response.tabId ?? null);
-        setTabSessionId(response.tabSessionId ?? null);
-        setPageUrl(response.snapshot?.url ?? null);
-        setRequestId(nextRequestId);
-        return;
-      }
-      if (response.status === 'blocked') {
-        setState('blocked');
-        setAnalysis(EMPTY_ANALYSIS_RESPONSE);
-        setAnalyzedTabId(null);
-        setTabSessionId(null);
-        setPageUrl(null);
-        setRequestId(null);
-        setError(response.reason ?? 'Blocked');
-        return;
-      }
-      setState('error');
-      setAnalysis(EMPTY_ANALYSIS_RESPONSE);
-      setAnalyzedTabId(null);
-      setTabSessionId(null);
-      setPageUrl(null);
-      setRequestId(null);
-      setError(response.reason ?? 'Unknown analysis error');
+      applyAnalyzeResponse(response);
     } catch (error_) {
-      setState('error');
-      setAnalysis(EMPTY_ANALYSIS_RESPONSE);
-      setAnalyzedTabId(null);
-      setTabSessionId(null);
-      setPageUrl(null);
-      setRequestId(null);
-      setError(error_ instanceof Error ? error_.message : 'Analysis request failed');
+      resetAnalysis(
+        'error',
+        error_ instanceof Error ? error_.message : 'Analysis request failed',
+      );
     }
-  }, []);
+  }, [applyAnalyzeResponse, resetAnalysis]);
+
+  const requestPageAccessAndRetry = useCallback(async () => {
+    setState('loading');
+    setError('');
+    try {
+      const granted = await chrome.permissions.request({ origins: REQUESTABLE_PAGE_ORIGINS });
+      if (!granted) {
+        resetAnalysis('blocked', 'Chrome permission request was dismissed.');
+        return;
+      }
+      await analyzeCurrentPage();
+    } catch (error_) {
+      resetAnalysis(
+        'error',
+        error_ instanceof Error ? error_.message : 'Permission request failed',
+      );
+    }
+  }, [analyzeCurrentPage, resetAnalysis]);
 
   const dismissCard = useCallback(
     async (category: CardCategory, id: string) => {
@@ -312,6 +336,8 @@ export default function App() {
   );
 
   const canInteract = isResultState(state);
+  const canRequestPageAccess =
+    state === 'blocked' && error.startsWith(PAGE_ACCESS_MISSING_PREFIX);
 
   return (
     <div className="panel">
@@ -323,6 +349,11 @@ export default function App() {
         {(state === 'idle' || state === 'loading') && (
           <button className="button" disabled={state === 'loading'} onClick={analyzeCurrentPage} type="button">
             Analyze this page
+          </button>
+        )}
+        {canRequestPageAccess && (
+          <button className="button" onClick={requestPageAccessAndRetry} type="button">
+            Grant page access
           </button>
         )}
         {state === 'blocked' || state === 'error' ? <p>{error}</p> : null}
