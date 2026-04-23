@@ -1,0 +1,58 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createTabAnalysisCoordinator } from '../../../src/background/tabAnalysisCoordinator';
+
+describe('tabAnalysisCoordinator', () => {
+  it('returns a permission-specific blocked state when Chrome hides the tab URL', async () => {
+    globalThis.chrome = {
+      tabs: {
+        get: vi.fn(async () => ({ id: 7 })),
+      },
+      scripting: {
+        executeScript: vi.fn(),
+      },
+    } as unknown as typeof globalThis.chrome;
+
+    const coordinator = createTabAnalysisCoordinator({
+      backendClient: {
+        annotatePage: vi.fn(),
+        sendEvents: vi.fn(),
+      },
+      configClient: {
+        getConfig: vi.fn(async () => ({
+          backendBaseUrl: 'http://127.0.0.1:33080',
+          backendHostPatterns: ['http://127.0.0.1:33080/*'],
+          userExcludedDomains: [],
+          extractionDefaults: {
+            visibleTextMaxChars: 40_000,
+            selectedTextMaxChars: 5_000,
+            headingsMaxCount: 50,
+            linksMaxCount: 100,
+          },
+          features: {
+            debug: false,
+          },
+        })),
+        refreshConfig: vi.fn(),
+        getExtractionDefaults: vi.fn(),
+      },
+      sessionManager: {
+        getSessionIdentity: vi.fn(),
+        startTabSession: vi.fn(),
+        getActiveTabSession: vi.fn(),
+      },
+      eventQueue: {
+        enqueueDwell: vi.fn(),
+        enqueueImpression: vi.fn(),
+        enqueueImmediate: vi.fn(),
+        loadPersisted: vi.fn(),
+        flushNow: vi.fn(),
+        startPeriodicFlush: vi.fn(),
+      },
+    });
+
+    await expect(coordinator.analyze(7)).resolves.toEqual({
+      status: 'blocked',
+      reason: 'pageAccessMissing: Chrome did not expose the active tab URL. Grant site access and retry.',
+    });
+  });
+});

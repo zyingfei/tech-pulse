@@ -30,6 +30,7 @@ export default defineConfig({
       'A thin side-panel extension that analyzes the current technical page with TechPulse.',
     permissions: ['activeTab', 'alarms', 'scripting', 'sidePanel', 'storage'],
     host_permissions: parseHostPermissions(),
+    optional_host_permissions: ['http://*/*', 'https://*/*'],
     side_panel: {
       default_path: 'sidepanel.html',
     },

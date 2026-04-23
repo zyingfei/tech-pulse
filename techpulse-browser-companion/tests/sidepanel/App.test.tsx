@@ -46,6 +46,9 @@ const buildChromeMock = () => {
     runtime: {
       sendMessage,
     },
+    permissions: {
+      request: vi.fn(async () => true),
+    },
     storage: {
       local: {
         get: async () => ({ techpulse_debug: false }),
@@ -98,6 +101,60 @@ describe('sidepanel App', () => {
       expect(screen.getByText('Page blocked by policy before extraction.')).toBeInTheDocument();
     });
     expect(screen.queryByText('React')).not.toBeInTheDocument();
+  });
+
+  it('requests page access and retries when Chrome hides the active tab URL', async () => {
+    const runtime = buildChromeMock();
+    let analyzeAttempts = 0;
+    runtime.runtime.sendMessage = vi.fn(async (message: { type: string }) => {
+      if (message.type === 'GET_SESSION_CONTEXT') {
+        return { status: 'ok', identity: { visitorId: 'visitor-1', sessionId: 'session-1' } };
+      }
+      if (message.type === 'ANALYZE_ACTIVE_PAGE') {
+        analyzeAttempts += 1;
+        if (analyzeAttempts === 1) {
+          return {
+            status: 'blocked',
+            reason: 'pageAccessMissing: Chrome did not expose the active tab URL. Grant site access and retry.',
+          };
+        }
+        return {
+          status: 'ok',
+          uiStatus: 'ready',
+          data: {
+            headStatus: 'complete',
+            pageEntities: [{ id: 'e1', label: 'React', score: 0.9, description: 'desc', source: 'backend' }],
+            alternatives: [],
+            graphRelations: [],
+            bridgeSuggestions: [],
+            memoryRecall: [],
+            searchLinks: [],
+          },
+          tabId: 7,
+          tabSessionId: 'tab-session-1',
+          snapshot: { url: 'https://example.com' },
+        };
+      }
+      return { status: 'ok' };
+    }) as typeof runtime.runtime.sendMessage;
+    globalThis.chrome = runtime as unknown as typeof globalThis.chrome;
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Analyze this page/i }));
+
+    const grantButton = await screen.findByRole('button', { name: /Grant page access/i });
+    fireEvent.click(grantButton);
+
+    await waitFor(() => {
+      expect(runtime.permissions.request).toHaveBeenCalledWith({
+        origins: ['http://*/*', 'https://*/*'],
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Analysis complete.')).toBeInTheDocument();
+      expect(screen.getByText('React')).toBeInTheDocument();
+    });
   });
 
   it('opens card actions and preserves the analyzed tab context for tracking', async () => {

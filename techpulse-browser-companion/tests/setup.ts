@@ -49,6 +49,9 @@ export const createChromeMock = () => {
       onMessage: { addListener: vi.fn() },
       onConnect: { addListener: vi.fn() },
     },
+    permissions: {
+      request: vi.fn(async () => true),
+    },
     sidePanel: {
       setPanelBehavior: vi.fn(async () => undefined),
     },
