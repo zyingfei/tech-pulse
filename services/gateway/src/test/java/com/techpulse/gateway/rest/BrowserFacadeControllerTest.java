@@ -437,6 +437,46 @@ class BrowserFacadeControllerTest {
     }
 
     @Test
+    void causalEventsWithoutRequestIdAreAcceptedWhenFlagIsOff() {
+        Map<String, Object> body =
+                Map.of(
+                        "events",
+                                List.of(
+                                        Map.of(
+                                                "eventId",
+                                                        "evt-causal-off",
+                                                "type",
+                                                        "search_link_click",
+                                                "occurredAt",
+                                                        "2026-04-22T19:30:00Z",
+                                                "visitorId",
+                                                        "visitor-1",
+                                                "sessionId",
+                                                        "session-1",
+                                                "tabSessionId",
+                                                        "tab-session-1",
+                                                "tabId",
+                                                        7,
+                                                "pageUrl",
+                                                        "https://example.com/postgres-kafka-react",
+                                                "payload",
+                                                        Map.of(
+                                                                "cardId",
+                                                                        "search:postgres",
+                                                                "source",
+                                                                        "searchLinks"))));
+
+        ResponseEntity<Map> response =
+                restTemplate.postForEntity(uri("/api/browser/events:batch"), body, Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().get("accepted")).isEqualTo(1);
+        assertThat(recordedEvents).hasSize(1);
+        assertThat(recordedEvents.get(0).getEvent().getEventType()).isEqualTo("search_link_click");
+        assertThat(recordedEvents.get(0).getEvent().getRequestId()).isBlank();
+    }
+
+    @Test
     void browserEventsBatchResponseSerializesRejectedEventsAsStructuredObjects()
             throws JsonProcessingException {
         BrowserEventsBatchResponse response =
@@ -683,5 +723,191 @@ class BrowserFacadeControllerTest {
                 .setRelationRef(RelationRef.newBuilder().setKey(relationType).build())
                 .setWeight(weight)
                 .build();
+    }
+}
+
+@SpringBootTest(
+        classes = Application.class,
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {
+            "grpc.server.port=0",
+            "techpulse.browser.events.request-id-required=true"
+        })
+class BrowserFacadeControllerRequestIdRequiredEnabledTest {
+
+    @LocalServerPort private int port;
+
+    @Autowired private TestRestTemplate restTemplate;
+
+    @MockBean private InternalGrpcClients internalGrpcClients;
+
+    private ManagedChannel channel;
+    private Server server;
+    private final List<RecordUserEventRequest> recordedEvents = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() throws Exception {
+        recordedEvents.clear();
+
+        String serverName = InProcessServerBuilder.generateName();
+        server =
+                InProcessServerBuilder.forName(serverName)
+                        .directExecutor()
+                        .addService(
+                                new StreamingSignalServiceGrpc.StreamingSignalServiceImplBase() {
+                                    @Override
+                                    public void recordUserEvent(
+                                            RecordUserEventRequest request,
+                                            StreamObserver<RecordUserEventResponse> responseObserver) {
+                                        recordedEvents.add(request);
+                                        responseObserver.onNext(
+                                                RecordUserEventResponse.newBuilder()
+                                                        .setEventId("evt-" + recordedEvents.size())
+                                                        .setStatus("accepted")
+                                                        .build());
+                                        responseObserver.onCompleted();
+                                    }
+                                })
+                        .build()
+                        .start();
+
+        channel = InProcessChannelBuilder.forName(serverName).directExecutor().build();
+        when(internalGrpcClients.getStreamingSignalServiceStub())
+                .thenReturn(StreamingSignalServiceGrpc.newBlockingStub(channel));
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (channel != null) {
+            channel.shutdownNow();
+        }
+        if (server != null) {
+            server.shutdownNow();
+        }
+    }
+
+    @Test
+    void causalEventWithoutRequestIdIsRejectedWhenFlagIsOn() {
+        ResponseEntity<BrowserEventsBatchResponse> response =
+                restTemplate.postForEntity(
+                        uri("/api/browser/events:batch"),
+                        eventsBatchRequest(
+                                Map.of(
+                                        "eventId",
+                                                "evt-causal-missing-request-id",
+                                        "type",
+                                                "card_click",
+                                        "occurredAt",
+                                                "2026-04-22T19:30:00Z",
+                                        "visitorId",
+                                                "visitor-1",
+                                        "sessionId",
+                                                "session-1",
+                                        "tabSessionId",
+                                                "tab-session-1",
+                                        "tabId",
+                                                7,
+                                        "pageUrl",
+                                                "https://example.com/postgres-kafka-react",
+                                        "payload",
+                                                Map.of(
+                                                        "cardId",
+                                                                "postgres",
+                                                        "source",
+                                                                "pageEntities"))),
+                        BrowserEventsBatchResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().accepted()).isZero();
+        assertThat(response.getBody().rejected())
+                .containsExactly(
+                        new BrowserEventsBatchResponse.RejectedEvent(
+                                "evt-causal-missing-request-id", "requestId_required"));
+        assertThat(recordedEvents).isEmpty();
+    }
+
+    @Test
+    void causalEventWithRequestIdIsAcceptedAndForwardedWhenFlagIsOn() {
+        ResponseEntity<BrowserEventsBatchResponse> response =
+                restTemplate.postForEntity(
+                        uri("/api/browser/events:batch"),
+                        eventsBatchRequest(
+                                Map.of(
+                                        "eventId",
+                                                "evt-causal-with-request-id",
+                                        "type",
+                                                "card_click",
+                                        "occurredAt",
+                                                "2026-04-22T19:30:00Z",
+                                        "visitorId",
+                                                "visitor-1",
+                                        "sessionId",
+                                                "session-1",
+                                        "tabSessionId",
+                                                "tab-session-1",
+                                        "tabId",
+                                                7,
+                                        "pageUrl",
+                                                "https://example.com/postgres-kafka-react",
+                                        "payload",
+                                                Map.of(
+                                                        "cardId",
+                                                                "postgres",
+                                                        "source",
+                                                                "pageEntities"),
+                                        "requestId",
+                                                "req-123")),
+                        BrowserEventsBatchResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().accepted()).isEqualTo(1);
+        assertThat(response.getBody().rejected()).isEmpty();
+        assertThat(recordedEvents).hasSize(1);
+        assertThat(recordedEvents.get(0).getEvent().getRequestId()).isEqualTo("req-123");
+    }
+
+    @Test
+    void nonCausalEventWithoutRequestIdIsAcceptedWhenFlagIsOn() {
+        ResponseEntity<BrowserEventsBatchResponse> response =
+                restTemplate.postForEntity(
+                        uri("/api/browser/events:batch"),
+                        eventsBatchRequest(
+                                Map.of(
+                                        "eventId",
+                                                "evt-non-causal",
+                                        "type",
+                                                "settings_changed",
+                                        "occurredAt",
+                                                "2026-04-22T19:30:00Z",
+                                        "visitorId",
+                                                "visitor-1",
+                                        "sessionId",
+                                                "session-1",
+                                        "tabSessionId",
+                                                "tab-session-1",
+                                        "tabId",
+                                                7,
+                                        "pageUrl",
+                                                "https://example.com/settings",
+                                        "payload",
+                                                Map.of("setting", "compact-cards"))),
+                        BrowserEventsBatchResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().accepted()).isEqualTo(1);
+        assertThat(response.getBody().rejected()).isEmpty();
+        assertThat(recordedEvents).hasSize(1);
+        assertThat(recordedEvents.get(0).getEvent().getRequestId()).isBlank();
+    }
+
+    private URI uri(String path) {
+        return URI.create("http://localhost:" + port + path);
+    }
+
+    private Map<String, Object> eventsBatchRequest(Map<String, Object> event) {
+        return Map.of("events", List.of(event));
     }
 }

@@ -16,5 +16,6 @@ public record BrowserEventsBatchRequest(List<BrowserEventEnvelope> events) {
             String tabSessionId,
             Integer tabId,
             String pageUrl,
-            Map<String, Object> payload) {}
+            Map<String, Object> payload,
+            String requestId) {}
 }

@@ -52,6 +52,8 @@ techpulse:
     search-result-limit: 5
     alias-candidate-limit: 60
     alias-preview-chars: 4000
+    events:
+      request-id-required: false # Flip to true to reject causal browser events missing requestId during rollout step 3.
     extraction-defaults:
       visible-text-max-chars: 40000
       selected-text-max-chars: 5000
