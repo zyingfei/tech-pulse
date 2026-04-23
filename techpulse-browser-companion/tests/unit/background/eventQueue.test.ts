@@ -82,6 +82,7 @@ const createEvent = (overrides: Partial<BrowserEventEnvelope> = {}): BrowserEven
   tabSessionId: 'tab-session-1',
   tabId: 1,
   pageUrl: 'https://example.com',
+  requestId: null,
   payload: { cardId: 'card-1', source: 'pageEntities' },
   ...overrides,
 });

@@ -2,6 +2,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from '../../entrypoints/sidepanel/App';
 
+const createAnnotationData = () => ({
+  headStatus: 'complete' as const,
+  pageEntities: [{ id: 'e1', label: 'React', score: 0.9, description: 'desc', source: 'backend' as const }],
+  alternatives: [],
+  graphRelations: [],
+  bridgeSuggestions: [],
+  memoryRecall: [],
+  searchLinks: [],
+  recommendations: [],
+  metadata: {
+    requestId: 'req-123',
+    generatedAt: '2026-04-22T12:00:00Z',
+    surfaceScope: 'browser_sidepanel' as const,
+    modelFamily: 'browser_ranker' as const,
+    modelVersion: '2026.04.22',
+    scorerFallback: false,
+  },
+});
+
 const buildChromeMock = () => {
   const sendMessage = vi.fn(async (message: { type: string }) => {
     if (message.type === 'GET_SESSION_CONTEXT') {
@@ -11,15 +30,7 @@ const buildChromeMock = () => {
       return {
         status: 'ok',
         uiStatus: 'ready',
-        data: {
-          headStatus: 'complete',
-          pageEntities: [{ id: 'e1', label: 'React', score: 0.9, description: 'desc', source: 'backend' }],
-          alternatives: [],
-          graphRelations: [],
-          bridgeSuggestions: [],
-          memoryRecall: [],
-          searchLinks: [],
-        },
+        data: createAnnotationData(),
         tabId: 7,
         tabSessionId: 'tab-session-1',
         snapshot: { url: 'https://example.com' },
@@ -116,6 +127,7 @@ describe('sidepanel App', () => {
             tabId: 7,
             tabSessionId: 'tab-session-1',
             pageUrl: 'https://example.com',
+            requestId: 'req-123',
             payload: expect.objectContaining({
               cardId: 'e1',
               source: 'pageEntities',
@@ -124,5 +136,55 @@ describe('sidepanel App', () => {
         }),
       );
     });
+  });
+
+  it('warns once and falls back to null requestId when annotate metadata is missing', async () => {
+    const runtime = buildChromeMock();
+    runtime.runtime.sendMessage = vi.fn(async (message: { type: string }) => {
+      if (message.type === 'GET_SESSION_CONTEXT') {
+        return { status: 'ok', identity: { visitorId: 'visitor-1', sessionId: 'session-1' } };
+      }
+      if (message.type === 'ANALYZE_ACTIVE_PAGE') {
+        const data = createAnnotationData() as { metadata?: unknown };
+        delete data.metadata;
+        return {
+          status: 'ok',
+          uiStatus: 'ready',
+          data,
+          tabId: 7,
+          tabSessionId: 'tab-session-1',
+          snapshot: { url: 'https://example.com' },
+        };
+      }
+      if (message.type === 'TRACK_EVENT') {
+        return { status: 'ok' };
+      }
+      return { status: 'error', reason: 'unknown' };
+    }) as typeof runtime.runtime.sendMessage;
+    globalThis.chrome = runtime as unknown as typeof globalThis.chrome;
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Analyze this page/i }));
+
+    const openButton = await screen.findByRole('button', { name: 'Open' });
+    fireEvent.click(openButton);
+
+    await waitFor(() => {
+      expect(runtime.runtime.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'TRACK_EVENT',
+          event: expect.objectContaining({
+            type: 'entity_click',
+            requestId: null,
+          }),
+        }),
+      );
+    });
+
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledWith(
+      'annotate response missing metadata.requestId — update gateway',
+    );
   });
 });

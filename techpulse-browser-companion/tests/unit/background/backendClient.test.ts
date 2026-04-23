@@ -1,0 +1,104 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createBackendClient } from '../../../src/background/backendClient';
+import * as environment from '../../../src/shared/utils/environment';
+import type { BrowserEventEnvelope } from '../../../src/shared/contracts/events';
+
+const configProvider = async () => ({
+  backendBaseUrl: 'https://backend.example',
+  backendHostPatterns: ['https://backend.example/*'],
+  userExcludedDomains: [],
+  extractionDefaults: {
+    visibleTextMaxChars: 40_000,
+    selectedTextMaxChars: 5_000,
+    headingsMaxCount: 50,
+    linksMaxCount: 100,
+  },
+  features: {
+    debug: false,
+  },
+});
+
+const sampleEvent: BrowserEventEnvelope = {
+  eventId: 'evt-1',
+  type: 'entity_click',
+  occurredAt: '2026-04-22T12:00:00Z',
+  visitorId: 'visitor-1',
+  sessionId: 'session-1',
+  tabSessionId: 'tab-session-1',
+  tabId: 7,
+  pageUrl: 'https://example.com',
+  requestId: 'req-123',
+  payload: {
+    cardId: 'card-1',
+    source: 'pageEntities',
+  },
+};
+
+describe('backendClient.sendEvents', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('logs structured rejections in dev builds and accepts the new shape', async () => {
+    vi.spyOn(environment, 'isDevBuild').mockReturnValue(true);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          accepted: 0,
+          rejected: [{ eventId: 'evt-1', reason: 'requestId_required' }],
+        }),
+      })),
+    );
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const client = createBackendClient(configProvider);
+
+    await expect(client.sendEvents([sampleEvent])).resolves.toBeUndefined();
+    expect(warnSpy).toHaveBeenCalledWith('[events:batch] rejected', [
+      { eventId: 'evt-1', reason: 'requestId_required' },
+    ]);
+  });
+
+  it('keeps rejected-event logging quiet outside dev builds', async () => {
+    vi.spyOn(environment, 'isDevBuild').mockReturnValue(false);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          accepted: 0,
+          rejected: [{ eventId: 'evt-1', reason: 'requestId_required' }],
+        }),
+      })),
+    );
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const client = createBackendClient(configProvider);
+
+    await expect(client.sendEvents([sampleEvent])).resolves.toBeUndefined();
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('rejects legacy string rejected payloads as a type error', async () => {
+    vi.spyOn(environment, 'isDevBuild').mockReturnValue(true);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          accepted: 0,
+          rejected: ['opaque-string'],
+        }),
+      })),
+    );
+
+    const client = createBackendClient(configProvider);
+
+    await expect(client.sendEvents([sampleEvent])).rejects.toThrow(
+      'Invalid events:batch response: rejected must be {eventId, reason}[]',
+    );
+  });
+});

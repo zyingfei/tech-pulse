@@ -26,6 +26,7 @@ export interface BrowserEventEnvelopeBase {
   tabId: number | null;
   pageUrl: string | null;
   payload: Record<string, unknown>;
+  requestId: string | null;
 }
 
 export interface PageAnalyzedPayload {
@@ -66,6 +67,16 @@ export type BrowserEventPayloads = {
 export type BrowserEventEnvelope = BrowserEventEnvelopeBase & {
   payload: Partial<BrowserEventPayloads[keyof BrowserEventPayloads]>;
 };
+
+export interface BrowserRejectedEvent {
+  eventId: string;
+  reason: string;
+}
+
+export interface BrowserEventsBatchResponse {
+  accepted: number;
+  rejected: BrowserRejectedEvent[];
+}
 
 export const EVENT_TYPE_KEYS: Record<BrowserEventType, boolean> = {
   page_analyzed: true,
@@ -112,6 +123,24 @@ export const IMMEDIATE_EVENT_TYPES = new Set<BrowserEventType>([
 ]);
 
 export const DWELL_EVENT_TYPES = new Set<BrowserEventType>([
+  'page_dwell_10s',
+  'page_dwell_30s',
+  'page_dwell_60s',
+]);
+
+export const CAUSAL_EVENT_TYPES: ReadonlySet<BrowserEventType> = new Set([
+  'entity_impression',
+  'entity_click',
+  'alternative_impression',
+  'alternative_click',
+  'graph_relation_impression',
+  'graph_relation_click',
+  'bridge_suggestion_impression',
+  'bridge_suggestion_click',
+  'memory_recall_impression',
+  'memory_recall_click',
+  'search_link_click',
+  'dismiss_card',
   'page_dwell_10s',
   'page_dwell_30s',
   'page_dwell_60s',
