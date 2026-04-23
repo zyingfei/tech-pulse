@@ -16,6 +16,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -25,6 +26,7 @@ public class DjlTextEmbeddingService implements TextEmbeddingService {
     private final CatalogEmbeddingProperties properties;
     private final EmbeddingBackend backend;
 
+    @Autowired
     public DjlTextEmbeddingService(CatalogEmbeddingProperties properties) {
         this(properties, createBackend(properties));
     }
