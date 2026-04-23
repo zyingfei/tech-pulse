@@ -28,7 +28,7 @@ export default defineConfig({
     name: 'TechPulse Browser Companion',
     description:
       'A thin side-panel extension that analyzes the current technical page with TechPulse.',
-    permissions: ['activeTab', 'alarms', 'downloads', 'scripting', 'sidePanel', 'storage'],
+    permissions: ['activeTab', 'alarms', 'downloads', 'scripting', 'sidePanel', 'storage', 'tabs'],
     host_permissions: parseHostPermissions(),
     optional_host_permissions: ['http://*/*', 'https://*/*'],
     side_panel: {
