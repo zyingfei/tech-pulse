@@ -67,6 +67,18 @@ variable "admin_session_duration" {
   default     = "1h"
 }
 
+variable "min_macos_version" {
+  description = "Minimum macOS version allowed by the admin Access device posture policy."
+  type        = string
+  default     = "14.0.0"
+}
+
+variable "min_windows_version" {
+  description = "Minimum Windows version allowed by the admin Access device posture policy."
+  type        = string
+  default     = "10.0.22000"
+}
+
 variable "extension_id" {
   description = <<-EOT
     Chrome extension ID hosted at chrome-extension://<id>. CORS allows preflight cookies

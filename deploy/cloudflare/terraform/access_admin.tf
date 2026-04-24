@@ -30,5 +30,14 @@ resource "cloudflare_zero_trust_access_policy" "admin_only" {
     {
       auth_method = { auth_method = "mfa" }
     },
+    {
+      device_posture = { integration_uid = cloudflare_zero_trust_device_posture_rule.firewall_enabled.id }
+    },
+    {
+      device_posture = { integration_uid = cloudflare_zero_trust_device_posture_rule.os_version_mac.id }
+    },
+    {
+      device_posture = { integration_uid = cloudflare_zero_trust_device_posture_rule.os_version_windows.id }
+    },
   ]
 }

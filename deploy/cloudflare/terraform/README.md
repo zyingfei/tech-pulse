@@ -16,7 +16,17 @@ state from one source of truth.
 | `cloudflare_zero_trust_tunnel_cloudflared_config.alpha`     | Remotely-managed ingress (alpha + admin + 404 catch-all).        |
 | `cloudflare_zero_trust_access_application.{alpha,admin}`    | Two self-hosted Access apps. Alpha carries CORS for the extension.|
 | `cloudflare_zero_trust_access_policy.{alpha_testers,admin_only}` | Email allowlists; admin requires MFA.                       |
+| `cloudflare_zero_trust_device_posture_rule.firewall_enabled` | Admin posture check requiring firewall enabled on macOS + Windows. |
+| `cloudflare_zero_trust_device_posture_rule.os_version_{mac,windows}` | Admin posture checks for minimum OS versions.             |
 | `cloudflare_dns_record.{alpha,admin}`                       | Proxied CNAMEs to `<tunnel-id>.cfargotunnel.com`.                |
+
+## Device posture
+
+The admin Access policy requires MFA plus device posture. It checks that
+the local firewall is enabled on macOS and Windows devices, and that the
+device OS version meets the platform minimum. macOS defaults to
+`var.min_macos_version = "14.0.0"` and Windows defaults to
+`var.min_windows_version = "10.0.22000"`.
 
 What it does **not** own: the Cloudflare account, the zone, your IdP
 config, or the cloudflared Deployment in k3s. The deployment still lives
@@ -123,6 +133,5 @@ state-corruption races.
 ## Not yet covered
 
 - SCIM group sync for the email allowlist (`tech-pulse-0aba` checkbox).
-- Device posture rules in policies (`tech-pulse-0aba` checkbox).
 - Multi-environment workspaces (alpha/staging/prod) — module currently
   ships one alpha workspace; add `terraform workspace` if/when needed.
