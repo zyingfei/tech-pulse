@@ -148,7 +148,7 @@ class CorroborationPenaltyTest {
                         "ac_heading",
                         "meili_selection",
                         "ac_selection"),
-                Set.of("meili_body", "ac_body", "token_frequency_alias"),
+                Set.of("meili_body", "ac_body", "token_frequency_alias", "gliner_span"),
                 enabled);
     }
 

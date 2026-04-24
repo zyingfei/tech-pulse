@@ -4,10 +4,13 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.CorroborationProperties;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.DenseRetrievalProperties;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.NerSidecarProperties;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.TopicFitProperties;
+import com.techpulse.gateway.browser.extraction.AliasDictionaryService;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.ExtractionCandidate;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.SignalSource;
+import com.techpulse.gateway.browser.extraction.NerSidecarClient;
 import com.techpulse.gateway.config.RequestContextFactory;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
 import com.techpulse.gateway.rest.dto.BrowserAnnotateRequest;
@@ -47,10 +50,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import io.grpc.StatusRuntimeException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -78,9 +83,40 @@ public class BrowserFacadeService {
     private final CorroborationProperties corroborationProperties;
     private final TopicFitProperties topicFitProperties;
     private final DenseRetrievalProperties denseRetrievalProperties;
+    private final NerSidecarProperties nerSidecarProperties;
     private final TopicFitService topicFitService;
     private final ObjectMapper objectMapper;
     private final Map<String, EntityExtractionStrategy> strategies;
+    private final AliasDictionaryService aliasDictionaryService;
+    private final NerSidecarClient nerSidecarClient;
+
+    @Autowired
+    public BrowserFacadeService(
+            InternalGrpcClients grpcClients,
+            RequestContextFactory contextFactory,
+            BrowserFacadeProperties properties,
+            CorroborationProperties corroborationProperties,
+            TopicFitProperties topicFitProperties,
+            DenseRetrievalProperties denseRetrievalProperties,
+            NerSidecarProperties nerSidecarProperties,
+            TopicFitService topicFitService,
+            ObjectMapper objectMapper,
+            Map<String, EntityExtractionStrategy> strategies,
+            AliasDictionaryService aliasDictionaryService,
+            NerSidecarClient nerSidecarClient) {
+        this.grpcClients = grpcClients;
+        this.contextFactory = contextFactory;
+        this.properties = properties;
+        this.corroborationProperties = corroborationProperties;
+        this.topicFitProperties = topicFitProperties;
+        this.denseRetrievalProperties = denseRetrievalProperties;
+        this.nerSidecarProperties = nerSidecarProperties;
+        this.topicFitService = topicFitService;
+        this.objectMapper = objectMapper;
+        this.strategies = strategies;
+        this.aliasDictionaryService = aliasDictionaryService;
+        this.nerSidecarClient = nerSidecarClient;
+    }
 
     public BrowserFacadeService(
             InternalGrpcClients grpcClients,
@@ -92,15 +128,19 @@ public class BrowserFacadeService {
             TopicFitService topicFitService,
             ObjectMapper objectMapper,
             Map<String, EntityExtractionStrategy> strategies) {
-        this.grpcClients = grpcClients;
-        this.contextFactory = contextFactory;
-        this.properties = properties;
-        this.corroborationProperties = corroborationProperties;
-        this.topicFitProperties = topicFitProperties;
-        this.denseRetrievalProperties = denseRetrievalProperties;
-        this.topicFitService = topicFitService;
-        this.objectMapper = objectMapper;
-        this.strategies = strategies;
+        this(
+                grpcClients,
+                contextFactory,
+                properties,
+                corroborationProperties,
+                topicFitProperties,
+                denseRetrievalProperties,
+                defaultNerSidecarProperties(),
+                topicFitService,
+                objectMapper,
+                strategies,
+                null,
+                (text, labels) -> new NerSidecarClient.SpanResponse(List.of(), false));
     }
 
     public BrowserConfigResponse getConfig() {
@@ -249,25 +289,33 @@ public class BrowserFacadeService {
     private InferenceResult inferEntities(
             BrowserAnnotateRequest.PageSnapshot snapshot, RequestContext context) {
         EntityExtractionStrategy strategy = resolveStrategy();
-        boolean degraded = false;
-        List<ExtractionCandidate> extracted;
-        try {
-            extracted = strategy.extract(snapshot, context);
-        } catch (Exception e) {
-            degraded = true;
-            log.warn("browser annotate strategy '{}' failed: {}", properties.extractionStrategy(), e.getMessage());
-            extracted = List.of();
-        }
+        CompletableFuture<ExtractionRun> extractedFuture =
+                CompletableFuture.supplyAsync(() -> runPrimaryExtraction(strategy, snapshot, context));
+        CompletableFuture<NerSidecarOutcome> nerSidecarFuture =
+                CompletableFuture.supplyAsync(() -> fetchNerSidecarCandidates(snapshot));
+        CompletableFuture.allOf(extractedFuture, nerSidecarFuture).join();
 
-        Map<String, CandidateAggregate> extractedAggregates = aggregateCandidates(extracted);
+        ExtractionRun extractionRun = extractedFuture.join();
+        NerSidecarOutcome nerSidecar = nerSidecarFuture.join();
+        boolean degraded = extractionRun.degraded() || nerSidecar.degraded();
+
+        Map<String, CandidateAggregate> extractedAggregates =
+                aggregateCandidates(extractionRun.candidates());
+        Map<String, CandidateAggregate> extractedWithSidecar =
+                mergeCandidateAggregates(extractedAggregates, nerSidecar.aggregates());
         DenseRetrievalOutcome denseRetrieval =
-                fetchDenseRetrievalCandidates(snapshot, context, extractedAggregates.keySet());
+                fetchDenseRetrievalCandidates(snapshot, context, extractedWithSidecar.keySet());
         degraded = degraded || denseRetrieval.degraded();
 
         Map<String, CandidateAggregate> allAggregates =
-                mergeCandidateAggregates(extractedAggregates, denseRetrieval.aggregates());
-        Map<String, CandidateAggregate> rankingAggregates =
-                denseRetrievalProperties.active() ? allAggregates : extractedAggregates;
+                mergeCandidateAggregates(extractedWithSidecar, denseRetrieval.aggregates());
+        Map<String, CandidateAggregate> rankingAggregates = new LinkedHashMap<>(extractedAggregates);
+        if (nerSidecarProperties.active()) {
+            rankingAggregates = mergeCandidateAggregates(rankingAggregates, nerSidecar.aggregates());
+        }
+        if (denseRetrievalProperties.active()) {
+            rankingAggregates = mergeCandidateAggregates(rankingAggregates, denseRetrieval.aggregates());
+        }
         LinkedHashMap<String, List<SignalSource>> debugProvenanceByEntity =
                 toProvenanceMap(allAggregates);
 
@@ -301,12 +349,13 @@ public class BrowserFacadeService {
         Map<String, Double> topicFitScores =
                 topicFitService.fitScores(snapshot.visibleText(), hydratedEntities.keySet(), context);
 
+        final Map<String, CandidateAggregate> finalRankingAggregates = rankingAggregates;
         List<RankedEntity> ranked =
                 hydratedEntities.entrySet().stream()
                         .map(
                                 entry -> {
                                     CandidateAggregate aggregate =
-                                            rankingAggregates.getOrDefault(
+                                            finalRankingAggregates.getOrDefault(
                                                     entry.getKey(), CandidateAggregate.empty());
                                     double penalizedScore =
                                             applyCorroborationPenalty(
@@ -684,6 +733,70 @@ public class BrowserFacadeService {
         return "";
     }
 
+    private ExtractionRun runPrimaryExtraction(
+            EntityExtractionStrategy strategy,
+            BrowserAnnotateRequest.PageSnapshot snapshot,
+            RequestContext context) {
+        try {
+            return new ExtractionRun(strategy.extract(snapshot, context), false);
+        } catch (Exception e) {
+            log.warn(
+                    "browser annotate strategy '{}' failed: {}",
+                    properties.extractionStrategy(),
+                    e.getMessage());
+            return new ExtractionRun(List.of(), true);
+        }
+    }
+
+    private NerSidecarOutcome fetchNerSidecarCandidates(BrowserAnnotateRequest.PageSnapshot snapshot) {
+        if (aliasDictionaryService == null || nerSidecarProperties.baseUrl().isBlank()) {
+            return NerSidecarOutcome.empty();
+        }
+
+        String pageText = buildNerSidecarText(snapshot);
+        if (pageText.isBlank()) {
+            return NerSidecarOutcome.empty();
+        }
+
+        try {
+            NerSidecarClient.SpanResponse response =
+                    nerSidecarClient.findSpans(pageText, nerSidecarProperties.labels());
+            if (response.degraded()) {
+                log.warn("browser annotate degraded=ner_sidecar reason=sidecar_degraded");
+                return new NerSidecarOutcome(new LinkedHashMap<>(), true);
+            }
+
+            Map<String, String> aliases = aliasDictionaryService.patternToEntityId();
+            List<ExtractionCandidate> candidates = new ArrayList<>();
+            for (NerSidecarClient.SpanHit span : response.spans()) {
+                if (span == null
+                        || span.text() == null
+                        || span.text().isBlank()
+                        || span.score() < nerSidecarProperties.minSpanScore()) {
+                    continue;
+                }
+                String entityId = aliases.get(normalizeAlias(span.text()));
+                if (entityId == null || entityId.isBlank()) {
+                    continue;
+                }
+                candidates.add(
+                        new ExtractionCandidate(
+                                entityId,
+                                span.score(),
+                                List.of(
+                                        SignalSource.withMentions(
+                                                "gliner_span",
+                                                span.score(),
+                                                1,
+                                                1))));
+            }
+            return new NerSidecarOutcome(new LinkedHashMap<>(aggregateCandidates(candidates)), false);
+        } catch (Exception e) {
+            log.warn("browser annotate degraded=ner_sidecar reason={}", e.getMessage());
+            return new NerSidecarOutcome(new LinkedHashMap<>(), true);
+        }
+    }
+
     private DenseRetrievalOutcome fetchDenseRetrievalCandidates(
             BrowserAnnotateRequest.PageSnapshot snapshot,
             RequestContext context,
@@ -758,6 +871,14 @@ public class BrowserFacadeService {
         return truncate(
                 normalizeWhitespace(String.join("\n", parts)),
                 denseRetrievalProperties.pageTextCharBudget());
+    }
+
+    private String buildNerSidecarText(BrowserAnnotateRequest.PageSnapshot snapshot) {
+        String visibleText = normalizeWhitespace(snapshot.visibleText());
+        if (!visibleText.isBlank()) {
+            return truncate(visibleText, nerSidecarProperties.pageTextCharBudget());
+        }
+        return truncate(buildDenseRetrievalText(snapshot), nerSidecarProperties.pageTextCharBudget());
     }
 
     private String extractEntityId(BrowserEventsBatchRequest.BrowserEventEnvelope event) {
@@ -875,6 +996,10 @@ public class BrowserFacadeService {
 
     private String normalizeWhitespace(String value) {
         return safe(value).replaceAll("\\s+", " ").trim();
+    }
+
+    private String normalizeAlias(String value) {
+        return normalizeWhitespace(value).toLowerCase(Locale.ROOT);
     }
 
     private String truncate(String value, int maxChars) {
@@ -1052,6 +1177,22 @@ public class BrowserFacadeService {
         return candidateSources;
     }
 
+    private static NerSidecarProperties defaultNerSidecarProperties() {
+        return new NerSidecarProperties(
+                false,
+                "",
+                500,
+                4000,
+                0.3d,
+                List.of(
+                        "software tool",
+                        "cloud platform",
+                        "container technology",
+                        "programming language",
+                        "database",
+                        "infrastructure tool"));
+    }
+
     private record AdjacencyWithSource(
             String sourceId, String targetId, String relationType, double weight) {}
 
@@ -1068,10 +1209,19 @@ public class BrowserFacadeService {
         }
     }
 
+    private record ExtractionRun(List<ExtractionCandidate> candidates, boolean degraded) {}
+
     private record DenseRetrievalOutcome(
             LinkedHashMap<String, CandidateAggregate> aggregates, boolean degraded) {
         private static DenseRetrievalOutcome empty() {
             return new DenseRetrievalOutcome(new LinkedHashMap<>(), false);
+        }
+    }
+
+    private record NerSidecarOutcome(
+            LinkedHashMap<String, CandidateAggregate> aggregates, boolean degraded) {
+        private static NerSidecarOutcome empty() {
+            return new NerSidecarOutcome(new LinkedHashMap<>(), false);
         }
     }
 

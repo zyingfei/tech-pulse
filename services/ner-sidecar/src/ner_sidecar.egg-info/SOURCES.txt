@@ -1,0 +1,13 @@
+README.md
+pyproject.toml
+src/ner_sidecar/__init__.py
+src/ner_sidecar/config.py
+src/ner_sidecar/main.py
+src/ner_sidecar/schemas.py
+src/ner_sidecar/spans.py
+src/ner_sidecar.egg-info/PKG-INFO
+src/ner_sidecar.egg-info/SOURCES.txt
+src/ner_sidecar.egg-info/dependency_links.txt
+src/ner_sidecar.egg-info/requires.txt
+src/ner_sidecar.egg-info/top_level.txt
+tests/test_spans.py

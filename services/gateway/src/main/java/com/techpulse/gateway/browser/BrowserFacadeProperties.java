@@ -10,6 +10,15 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class BrowserFacadeProperties {
+    private static final List<String> DEFAULT_NER_SIDECAR_LABELS =
+            List.of(
+                    "software tool",
+                    "cloud platform",
+                    "container technology",
+                    "programming language",
+                    "database",
+                    "infrastructure tool");
+
     private final int visibleTextMaxChars;
     private final int selectedTextMaxChars;
     private final int headingsMaxCount;
@@ -220,7 +229,8 @@ public class BrowserFacadeProperties {
             @DefaultValue(
                             "meili_title,ac_title,meili_heading,ac_heading,meili_selection,ac_selection")
                     Set<String> anchorZones,
-            @DefaultValue("meili_body,ac_body,token_frequency_alias") Set<String> bodyOnlyKinds,
+            @DefaultValue("meili_body,ac_body,token_frequency_alias,gliner_span")
+                    Set<String> bodyOnlyKinds,
             @DefaultValue("true") boolean enabled) {
         public CorroborationProperties {
             anchorZones = Set.copyOf(anchorZones == null ? Set.of() : anchorZones);
@@ -244,4 +254,25 @@ public class BrowserFacadeProperties {
             @DefaultValue("25") int topK,
             @DefaultValue("250") int timeoutMs,
             @DefaultValue("4000") int pageTextCharBudget) {}
+
+    @ConfigurationProperties(prefix = "techpulse.browser.ner-sidecar")
+    public record NerSidecarProperties(
+            @DefaultValue("false") boolean active,
+            @DefaultValue("") String baseUrl,
+            @DefaultValue("500") int timeoutMs,
+            @DefaultValue("4000") int pageTextCharBudget,
+            @DefaultValue("0.3") double minSpanScore,
+            @DefaultValue({
+                "software tool",
+                "cloud platform",
+                "container technology",
+                "programming language",
+                "database",
+                "infrastructure tool"
+            })
+                    List<String> labels) {
+        public NerSidecarProperties {
+            labels = List.copyOf(labels == null ? DEFAULT_NER_SIDECAR_LABELS : labels);
+        }
+    }
 }
