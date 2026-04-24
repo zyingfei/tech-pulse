@@ -28,6 +28,7 @@
         "outcome": { "enum": ["render", "block", "partial"] },
         "panelState": { "enum": ["ready", "partial", "empty", "blocked", "error"] },
         "minCardCount": { "type": "integer", "minimum": 0 },
+        "knownRegression": { "$ref": "#/$defs/knownRegression" },
         "forbiddenCards": {
           "type": "array",
           "items": { "type": "string" }
@@ -35,5 +36,17 @@
       }
     },
     "notes": { "type": "string" }
+  },
+  "$defs": {
+    "knownRegression": {
+      "type": "object",
+      "required": ["bdIssue", "note"],
+      "additionalProperties": false,
+      "properties": {
+        "bdIssue": { "type": "string", "minLength": 1 },
+        "note": { "type": "string", "minLength": 1 },
+        "until": { "type": "string", "format": "date" }
+      }
+    }
   }
 }

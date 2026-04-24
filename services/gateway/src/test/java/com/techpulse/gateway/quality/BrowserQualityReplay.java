@@ -72,7 +72,8 @@ class BrowserQualityReplay {
         List<Fixture> fixtures = loadFixtures();
         assertThat(fixtures).as("gateway linking fixtures").isNotEmpty();
 
-        List<Map<String, Object>> regressions = new ArrayList<>();
+        List<Map<String, Object>> blockingRegressions = new ArrayList<>();
+        List<Map<String, Object>> reportRegressions = new ArrayList<>();
         int expectedAnchorHits = 0;
         int expectedAnchorTotal = 0;
         int forbiddenAnchorHits = 0;
@@ -97,8 +98,9 @@ class BrowserQualityReplay {
                         fixture.expectedAnchors().isEmpty()
                                 ? 1.0d
                                 : (double) fixtureExpectedHits / fixture.expectedAnchors().size();
+                List<Map<String, Object>> fixtureRegressions = new ArrayList<>();
                 if (recall < fixture.minExpectedAnchorRecall()) {
-                    regressions.add(
+                    fixtureRegressions.add(
                             regression(
                                     fixture.id(),
                                     "high",
@@ -110,7 +112,7 @@ class BrowserQualityReplay {
                                             + actualAnchors));
                 }
                 if (fixtureForbiddenHits > fixture.maxForbiddenAnchors()) {
-                    regressions.add(
+                    fixtureRegressions.add(
                             regression(
                                     fixture.id(),
                                     "high",
@@ -120,6 +122,16 @@ class BrowserQualityReplay {
                                             + fixture.maxForbiddenAnchors()
                                             + "; actual="
                                             + actualAnchors));
+                }
+                if (fixture.knownRegression() == null) {
+                    blockingRegressions.addAll(fixtureRegressions);
+                    reportRegressions.addAll(fixtureRegressions);
+                } else if (fixtureRegressions.isEmpty()) {
+                    reportRegressions.add(knownRegressionCanBeRemoved(fixture));
+                } else {
+                    for (Map<String, Object> regression : fixtureRegressions) {
+                        reportRegressions.add(knownRegressionWarning(fixture, regression));
+                    }
                 }
             }
         }
@@ -142,10 +154,11 @@ class BrowserQualityReplay {
                 1,
                 COMMAND,
                 metrics,
-                regressions,
+                suiteStatus(blockingRegressions, reportRegressions),
+                reportRegressions,
                 QualityRunReport.reportPath("gateway-linking.json"));
 
-        assertThat(regressions).as("gateway linking replay regressions").isEmpty();
+        assertThat(blockingRegressions).as("gateway linking replay regressions").isEmpty();
     }
 
     @Test
@@ -473,6 +486,55 @@ class BrowserQualityReplay {
                 "message", message);
     }
 
+    private static String suiteStatus(
+            List<Map<String, Object>> blockingRegressions,
+            List<Map<String, Object>> reportRegressions) {
+        if (!blockingRegressions.isEmpty()) {
+            return "fail";
+        }
+        return reportRegressions.isEmpty() ? "pass" : "warn";
+    }
+
+    private static Map<String, Object> knownRegressionWarning(
+            Fixture fixture, Map<String, Object> regression) {
+        KnownRegression knownRegression = fixture.knownRegression();
+        Map<String, Object> warning = new LinkedHashMap<>(regression);
+        warning.put("severity", "info");
+        warning.put("knownRegression", true);
+        warning.put("bdIssue", knownRegression.bdIssue());
+        warning.put(
+                "message",
+                "warn: knownRegression "
+                        + knownRegression.bdIssue()
+                        + " remains active; "
+                        + regression.get("message")
+                        + ". Note: "
+                        + knownRegression.note());
+        if (knownRegression.until() != null) {
+            warning.put("until", knownRegression.until());
+        }
+        return warning;
+    }
+
+    private static Map<String, Object> knownRegressionCanBeRemoved(Fixture fixture) {
+        KnownRegression knownRegression = fixture.knownRegression();
+        Map<String, Object> warning = new LinkedHashMap<>();
+        warning.put("suite", "gateway_linking_replay");
+        warning.put("id", fixture.id());
+        warning.put("severity", "info");
+        warning.put("knownRegression", true);
+        warning.put("bdIssue", knownRegression.bdIssue());
+        warning.put(
+                "message",
+                "warn: knownRegression can be removed; fixture now meets the stricter expectation. "
+                        + "Note: "
+                        + knownRegression.note());
+        if (knownRegression.until() != null) {
+            warning.put("until", knownRegression.until());
+        }
+        return warning;
+    }
+
     private static List<Fixture> loadFixtures() throws IOException {
         Path fixtureRoot =
                 QualityRunReport.repoRoot()
@@ -628,7 +690,8 @@ class BrowserQualityReplay {
             List<String> expectedAnchors,
             List<String> forbiddenAnchors,
             int maxForbiddenAnchors,
-            double minExpectedAnchorRecall) {
+            double minExpectedAnchorRecall,
+            KnownRegression knownRegression) {
         static Fixture from(Map<String, Object> doc) {
             Map<String, Object> input = map(doc.get("input"));
             Map<String, Object> expect = map(doc.get("expect"));
@@ -641,7 +704,21 @@ class BrowserQualityReplay {
                     stringList(expect.get("expectedAnchors")),
                     stringList(expect.get("forbiddenAnchors")),
                     ((Number) expect.getOrDefault("maxForbiddenAnchors", 0)).intValue(),
-                    ((Number) expect.getOrDefault("minExpectedAnchorRecall", 1.0d)).doubleValue());
+                    ((Number) expect.getOrDefault("minExpectedAnchorRecall", 1.0d)).doubleValue(),
+                    KnownRegression.from(expect.get("knownRegression")));
+        }
+    }
+
+    private record KnownRegression(String bdIssue, String note, String until) {
+        static KnownRegression from(Object value) {
+            Map<String, Object> knownRegression = map(value);
+            if (knownRegression.isEmpty()) {
+                return null;
+            }
+            return new KnownRegression(
+                    string(knownRegression, "bdIssue", ""),
+                    string(knownRegression, "note", ""),
+                    string(knownRegression, "until", null));
         }
     }
 

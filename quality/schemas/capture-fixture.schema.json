@@ -79,11 +79,33 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1
+        },
+        "knownRegression": {
+          "$ref": "#/$defs/knownRegression"
         }
       }
     }
   },
   "$defs": {
+    "knownRegression": {
+      "type": "object",
+      "required": ["bdIssue", "note"],
+      "additionalProperties": false,
+      "properties": {
+        "bdIssue": {
+          "type": "string",
+          "minLength": 1
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        },
+        "until": {
+          "type": "string",
+          "format": "date"
+        }
+      }
+    },
     "stringSet": {
       "type": "array",
       "items": {
