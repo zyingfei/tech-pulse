@@ -32,6 +32,7 @@ dependencies {
     testImplementation("io.grpc:grpc-inprocess:${libs.versions.grpc.get()}")
     testImplementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation(libs.micrometer.observation.test)
     testRuntimeOnly("com.h2database:h2")
 }
 

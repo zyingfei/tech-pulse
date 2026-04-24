@@ -30,7 +30,12 @@ spec:
         - name: gateway
           image: techpulse/gateway:test-env
           imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: otel-common-env
           env:
+            - name: OTEL_SERVICE_NAME
+              value: gateway
             - name: CATALOG_SERVICE_HOST
               value: entity-catalog
             - name: TREND_SERVICE_HOST

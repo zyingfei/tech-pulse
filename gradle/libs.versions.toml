@@ -67,6 +67,7 @@ onnxruntime = { module = "com.microsoft.onnxruntime:onnxruntime", version.ref = 
 
 # Observability
 micrometer-registry-prometheus = { module = "io.micrometer:micrometer-registry-prometheus", version.ref = "micrometer" }
+micrometer-observation-test = { module = "io.micrometer:micrometer-observation-test", version.ref = "micrometer" }
 opentelemetry-api = { module = "io.opentelemetry:opentelemetry-api", version.ref = "otel" }
 
 # Kubernetes

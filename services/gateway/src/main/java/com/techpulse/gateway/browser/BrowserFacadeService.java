@@ -35,6 +35,9 @@ import com.techpulse.proto.streaming.RecordUserEventRequest;
 import com.techpulse.proto.streaming.RecordUserEventResponse;
 import com.techpulse.proto.streaming.StreamingSignalServiceGrpc;
 import com.techpulse.proto.streaming.UserEventEnvelope;
+import io.grpc.StatusRuntimeException;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -52,7 +55,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import io.grpc.StatusRuntimeException;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -89,6 +92,7 @@ public class BrowserFacadeService {
     private final Map<String, EntityExtractionStrategy> strategies;
     private final AliasDictionaryService aliasDictionaryService;
     private final NerSidecarClient nerSidecarClient;
+    private final ObservationRegistry observationRegistry;
 
     @Autowired
     public BrowserFacadeService(
@@ -103,7 +107,8 @@ public class BrowserFacadeService {
             ObjectMapper objectMapper,
             Map<String, EntityExtractionStrategy> strategies,
             AliasDictionaryService aliasDictionaryService,
-            NerSidecarClient nerSidecarClient) {
+            NerSidecarClient nerSidecarClient,
+            ObservationRegistry observationRegistry) {
         this.grpcClients = grpcClients;
         this.contextFactory = contextFactory;
         this.properties = properties;
@@ -116,8 +121,13 @@ public class BrowserFacadeService {
         this.strategies = strategies;
         this.aliasDictionaryService = aliasDictionaryService;
         this.nerSidecarClient = nerSidecarClient;
+        this.observationRegistry = observationRegistry;
     }
 
+    // Test-only convenience constructor: delegates to the @Autowired one with
+    // defaults for NER sidecar config / alias dictionary / sidecar client so
+    // unit tests don't have to wire those when they aren't exercising the
+    // sidecar path.
     public BrowserFacadeService(
             InternalGrpcClients grpcClients,
             RequestContextFactory contextFactory,
@@ -127,7 +137,8 @@ public class BrowserFacadeService {
             DenseRetrievalProperties denseRetrievalProperties,
             TopicFitService topicFitService,
             ObjectMapper objectMapper,
-            Map<String, EntityExtractionStrategy> strategies) {
+            Map<String, EntityExtractionStrategy> strategies,
+            ObservationRegistry observationRegistry) {
         this(
                 grpcClients,
                 contextFactory,
@@ -140,7 +151,8 @@ public class BrowserFacadeService {
                 objectMapper,
                 strategies,
                 null,
-                (text, labels) -> new NerSidecarClient.SpanResponse(List.of(), false));
+                (text, labels) -> new NerSidecarClient.SpanResponse(List.of(), false),
+                observationRegistry);
     }
 
     public BrowserConfigResponse getConfig() {
@@ -157,22 +169,96 @@ public class BrowserFacadeService {
     }
 
     public BrowserAnnotationResponse annotatePage(BrowserAnnotateRequest request) {
-        BrowserAnnotateRequest.PageSnapshot snapshot = requireSnapshot(request);
-        validateSnapshot(snapshot);
-        String requestId = UUID.randomUUID().toString();
+        Observation parentObs =
+                Observation.createNotStarted("techpulse.browser.annotate", observationRegistry)
+                        .lowCardinalityKeyValue("tp.surface", "browser_sidepanel");
+        parentObs.start();
+        try (Observation.Scope ignored = parentObs.openScope()) {
+            BrowserAnnotateRequest.PageSnapshot snapshot = requireSnapshot(request);
+            validateSnapshot(snapshot);
+            String requestId = UUID.randomUUID().toString();
 
-        RequestContext context =
-                contextFactory.create().toBuilder()
-                        .setVisitorId(nullToEmpty(request.visitorId()))
-                        .setSessionId(nullToEmpty(request.sessionId()))
-                        .build();
+            RequestContext context =
+                    contextFactory.create().toBuilder()
+                            .setVisitorId(nullToEmpty(request.visitorId()))
+                            .setSessionId(nullToEmpty(request.sessionId()))
+                            .build();
 
-        InferenceResult inference = inferEntities(snapshot, context);
-        Set<String> pageHitEntityIds = Set.copyOf(inference.entitiesById().keySet());
-        RelatedResult related = fetchRelatedData(inference.entitiesById(), context, pageHitEntityIds);
-        RecommendationResult recommendations =
-                fetchRecommendations(snapshot, inference.entitiesById().keySet(), context);
+            InferenceResult inference =
+                    observeStage(
+                            "techpulse.browser.annotate.infer_entities",
+                            obs -> {
+                                InferenceResult r = inferEntities(snapshot, context);
+                                obs.lowCardinalityKeyValue(
+                                        "tp.entity_count", String.valueOf(r.entitiesById().size()));
+                                obs.lowCardinalityKeyValue(
+                                        "tp.degraded", String.valueOf(r.degraded()));
+                                return r;
+                            });
+            Set<String> pageHitEntityIds = Set.copyOf(inference.entitiesById().keySet());
+            RelatedResult related =
+                    observeStage(
+                            "techpulse.browser.annotate.fetch_related",
+                            obs -> {
+                                RelatedResult r =
+                                        fetchRelatedData(
+                                                inference.entitiesById(),
+                                                context,
+                                                pageHitEntityIds);
+                                obs.lowCardinalityKeyValue(
+                                        "tp.degraded", String.valueOf(r.degraded()));
+                                return r;
+                            });
+            RecommendationResult recommendations =
+                    observeStage(
+                            "techpulse.browser.annotate.fetch_recommendations",
+                            obs -> {
+                                String query = buildDiscoveryQuery(snapshot);
+                                obs.lowCardinalityKeyValue(
+                                        "tp.query_present", String.valueOf(!query.isBlank()));
+                                RecommendationResult r =
+                                        fetchRecommendations(
+                                                snapshot,
+                                                inference.entitiesById().keySet(),
+                                                context);
+                                obs.lowCardinalityKeyValue(
+                                        "tp.degraded", String.valueOf(r.degraded()));
+                                return r;
+                            });
 
+            BrowserAnnotationResponse response =
+                    observeStage(
+                            "techpulse.browser.annotate.assemble_response",
+                            obs ->
+                                    assembleResponse(
+                                            snapshot,
+                                            requestId,
+                                            inference,
+                                            pageHitEntityIds,
+                                            related,
+                                            recommendations,
+                                            obs));
+
+            parentObs.lowCardinalityKeyValue("tp.head_status", response.headStatus());
+            parentObs.lowCardinalityKeyValue(
+                    "tp.entity_count", String.valueOf(response.pageEntities().size()));
+            return response;
+        } catch (RuntimeException e) {
+            parentObs.error(e);
+            throw e;
+        } finally {
+            parentObs.stop();
+        }
+    }
+
+    private BrowserAnnotationResponse assembleResponse(
+            BrowserAnnotateRequest.PageSnapshot snapshot,
+            String requestId,
+            InferenceResult inference,
+            Set<String> pageHitEntityIds,
+            RelatedResult related,
+            RecommendationResult recommendations,
+            Observation obs) {
         List<BrowserAnnotationResponse.AnnotationEntity> pageEntities =
                 toPageEntities(inference.entitiesById(), inference.scores());
         List<BrowserAnnotationResponse.AnnotationAlternative> alternatives =
@@ -190,16 +276,21 @@ public class BrowserFacadeService {
                         recommendations.entitiesById());
         List<BrowserAnnotationResponse.Recommendation> recommendationCards =
                 toRecommendations(recommendations);
-        List<BrowserAnnotationResponse.AnnotationSearchLink> searchLinks = buildSearchLinks(pageEntities);
+        List<BrowserAnnotationResponse.AnnotationSearchLink> searchLinks =
+                buildSearchLinks(pageEntities);
 
         String headStatus =
-                determineHeadStatus(snapshot, pageEntities, related.degraded(), recommendations.degraded());
+                determineHeadStatus(
+                        snapshot, pageEntities, related.degraded(), recommendations.degraded());
         String generatedAt =
                 OffsetDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
         Map<String, List<SignalSource>> debugProvenance =
                 properties.debug() ? toDebugProvenance(inference.debugProvenanceByEntity()) : null;
         Map<String, List<String>> candidateSources =
                 properties.debug() ? toCandidateSources(debugProvenance) : null;
+
+        obs.lowCardinalityKeyValue("tp.head_status", headStatus);
+        obs.lowCardinalityKeyValue("tp.entity_count", String.valueOf(pageEntities.size()));
 
         return new BrowserAnnotationResponse(
                 headStatus,
@@ -218,72 +309,104 @@ public class BrowserFacadeService {
                         recommendations.degraded()
                                 ? null
                                 : blankToNull(
-                                        recommendations.recommendationResponse().getActiveModelVersion()),
+                                        recommendations
+                                                .recommendationResponse()
+                                                .getActiveModelVersion()),
                         recommendations.degraded()),
                 properties.debug()
-                        ? new BrowserAnnotationResponse.AnnotationDebug(debugProvenance, candidateSources)
+                        ? new BrowserAnnotationResponse.AnnotationDebug(
+                                debugProvenance, candidateSources)
                         : null);
     }
 
+    private <T> T observeStage(String name, Function<Observation, T> body) {
+        Observation obs = Observation.createNotStarted(name, observationRegistry);
+        obs.start();
+        try (Observation.Scope ignored = obs.openScope()) {
+            return body.apply(obs);
+        } catch (RuntimeException e) {
+            obs.error(e);
+            throw e;
+        } finally {
+            obs.stop();
+        }
+    }
+
     public BrowserEventsBatchResponse ingestEvents(BrowserEventsBatchRequest request) {
-        List<BrowserEventsBatchRequest.BrowserEventEnvelope> events =
-                request == null || request.events() == null ? List.of() : request.events();
-        if (events.size() > properties.eventBatchMaxSize()) {
-            throw new ResponseStatusException(
-                    HttpStatus.PAYLOAD_TOO_LARGE,
-                    "event batch exceeds max of " + properties.eventBatchMaxSize());
+        Observation obs =
+                Observation.createNotStarted("techpulse.browser.events.ingest", observationRegistry)
+                        .lowCardinalityKeyValue("tp.surface", "browser_sidepanel");
+        obs.start();
+        try (Observation.Scope ignored = obs.openScope()) {
+            List<BrowserEventsBatchRequest.BrowserEventEnvelope> events =
+                    request == null || request.events() == null ? List.of() : request.events();
+            obs.lowCardinalityKeyValue("tp.batch_size", String.valueOf(events.size()));
+            if (events.size() > properties.eventBatchMaxSize()) {
+                throw new ResponseStatusException(
+                        HttpStatus.PAYLOAD_TOO_LARGE,
+                        "event batch exceeds max of " + properties.eventBatchMaxSize());
+            }
+
+            StreamingSignalServiceGrpc.StreamingSignalServiceBlockingStub streamingStub =
+                    grpcClients.getStreamingSignalServiceStub();
+            int accepted = 0;
+            List<BrowserEventsBatchResponse.RejectedEvent> rejected = new ArrayList<>();
+            for (BrowserEventsBatchRequest.BrowserEventEnvelope event : events) {
+                if (event == null || event.type() == null || event.type().isBlank()) {
+                    continue;
+                }
+                if (properties.requestIdRequired()
+                        && CAUSAL_EVENT_TYPES.contains(event.type())
+                        && isBlank(event.requestId())) {
+                    rejected.add(
+                            new BrowserEventsBatchResponse.RejectedEvent(
+                                    event.eventId(), "requestId_required"));
+                    continue;
+                }
+
+                UserEventEnvelope.Builder envelope =
+                        UserEventEnvelope.newBuilder()
+                                .setVisitorId(nullToEmpty(event.visitorId()))
+                                .setSessionId(nullToEmpty(event.sessionId()))
+                                .setEventType(event.type())
+                                .setEntityId(extractEntityId(event))
+                                .setOccurredAt(normalizeOccurredAt(event.occurredAt()))
+                                .setSchemaVersion("browser-v1")
+                                .setSource("extension")
+                                .setQuery("")
+                                .setPayloadJson(serializePayload(event));
+                if (!isBlank(event.requestId())) {
+                    envelope.setRequestId(event.requestId());
+                }
+
+                Integer position = extractNumericPosition(event.payload());
+                if (position != null) {
+                    envelope.setPosition(position);
+                }
+
+                RecordUserEventResponse response =
+                        streamingStub.recordUserEvent(
+                                RecordUserEventRequest.newBuilder()
+                                        .setEvent(envelope.build())
+                                        .build());
+                if (!response.getStatus().isBlank()) {
+                    accepted++;
+                } else {
+                    rejected.add(
+                            new BrowserEventsBatchResponse.RejectedEvent(
+                                    event.eventId(), "downstream_rejected"));
+                }
+            }
+
+            obs.lowCardinalityKeyValue("tp.accepted_count", String.valueOf(accepted));
+            obs.lowCardinalityKeyValue("tp.rejected_count", String.valueOf(rejected.size()));
+            return new BrowserEventsBatchResponse(accepted, List.copyOf(rejected));
+        } catch (RuntimeException e) {
+            obs.error(e);
+            throw e;
+        } finally {
+            obs.stop();
         }
-
-        StreamingSignalServiceGrpc.StreamingSignalServiceBlockingStub streamingStub =
-                grpcClients.getStreamingSignalServiceStub();
-        int accepted = 0;
-        List<BrowserEventsBatchResponse.RejectedEvent> rejected = new ArrayList<>();
-        for (BrowserEventsBatchRequest.BrowserEventEnvelope event : events) {
-            if (event == null || event.type() == null || event.type().isBlank()) {
-                continue;
-            }
-            if (properties.requestIdRequired()
-                    && CAUSAL_EVENT_TYPES.contains(event.type())
-                    && isBlank(event.requestId())) {
-                rejected.add(
-                        new BrowserEventsBatchResponse.RejectedEvent(
-                                event.eventId(), "requestId_required"));
-                continue;
-            }
-
-            UserEventEnvelope.Builder envelope =
-                    UserEventEnvelope.newBuilder()
-                            .setVisitorId(nullToEmpty(event.visitorId()))
-                            .setSessionId(nullToEmpty(event.sessionId()))
-                            .setEventType(event.type())
-                            .setEntityId(extractEntityId(event))
-                            .setOccurredAt(normalizeOccurredAt(event.occurredAt()))
-                            .setSchemaVersion("browser-v1")
-                            .setSource("extension")
-                            .setQuery("")
-                            .setPayloadJson(serializePayload(event));
-            if (!isBlank(event.requestId())) {
-                envelope.setRequestId(event.requestId());
-            }
-
-            Integer position = extractNumericPosition(event.payload());
-            if (position != null) {
-                envelope.setPosition(position);
-            }
-
-            RecordUserEventResponse response =
-                    streamingStub.recordUserEvent(
-                            RecordUserEventRequest.newBuilder().setEvent(envelope.build()).build());
-            if (!response.getStatus().isBlank()) {
-                accepted++;
-            } else {
-                rejected.add(
-                        new BrowserEventsBatchResponse.RejectedEvent(
-                                event.eventId(), "downstream_rejected"));
-            }
-        }
-
-        return new BrowserEventsBatchResponse(accepted, List.copyOf(rejected));
     }
 
     private InferenceResult inferEntities(
@@ -347,7 +470,8 @@ public class BrowserFacadeService {
         }
 
         Map<String, Double> topicFitScores =
-                topicFitService.fitScores(snapshot.visibleText(), hydratedEntities.keySet(), context);
+                topicFitService.fitScores(
+                        snapshot.visibleText(), hydratedEntities.keySet(), context);
 
         final Map<String, CandidateAggregate> finalRankingAggregates = rankingAggregates;
         List<RankedEntity> ranked =
@@ -369,7 +493,8 @@ public class BrowserFacadeService {
                                         if (topicFit < topicFitProperties.topicFitThreshold()) {
                                             return null;
                                         }
-                                        double rescued = topicFit * topicFitProperties.rescueCeiling();
+                                        double rescued =
+                                                topicFit * topicFitProperties.rescueCeiling();
                                         penalizedScore = Math.max(penalizedScore, rescued);
                                     }
                                     return new RankedEntity(
@@ -434,7 +559,11 @@ public class BrowserFacadeService {
                     }
                     relatedIds.add(adjacency.getToEntityId());
                     AdjacencyWithSource withSource =
-                            new AdjacencyWithSource(entityId, adjacency.getToEntityId(), relationType, adjacency.getWeight());
+                            new AdjacencyWithSource(
+                                    entityId,
+                                    adjacency.getToEntityId(),
+                                    relationType,
+                                    adjacency.getWeight());
                     if ("alternative_to".equals(relationType)) {
                         alternatives.add(withSource);
                     } else {
@@ -444,7 +573,10 @@ public class BrowserFacadeService {
                 alternativesBySource.put(entityId, alternatives);
             } catch (Exception e) {
                 degraded = true;
-                log.warn("browser annotate graph fallback failed for '{}': {}", entityId, e.getMessage());
+                log.warn(
+                        "browser annotate graph fallback failed for '{}': {}",
+                        entityId,
+                        e.getMessage());
             }
         }
 
@@ -468,11 +600,14 @@ public class BrowserFacadeService {
             }
         }
 
-        return new RelatedResult(alternativesBySource, graphRelations, relatedEntitiesById, degraded);
+        return new RelatedResult(
+                alternativesBySource, graphRelations, relatedEntitiesById, degraded);
     }
 
     private RecommendationResult fetchRecommendations(
-            BrowserAnnotateRequest.PageSnapshot snapshot, Set<String> pageEntityIds, RequestContext context) {
+            BrowserAnnotateRequest.PageSnapshot snapshot,
+            Set<String> pageEntityIds,
+            RequestContext context) {
         String query = buildDiscoveryQuery(snapshot);
         if (pageEntityIds.isEmpty() && query.isBlank()) {
             return new RecommendationResult(null, Map.of(), false);
@@ -522,7 +657,8 @@ public class BrowserFacadeService {
 
     private List<BrowserAnnotationResponse.AnnotationEntity> toPageEntities(
             Map<String, Entity> entitiesById, Map<String, Double> scores) {
-        List<BrowserAnnotationResponse.AnnotationEntity> results = new ArrayList<>(entitiesById.size());
+        List<BrowserAnnotationResponse.AnnotationEntity> results =
+                new ArrayList<>(entitiesById.size());
         for (Map.Entry<String, Entity> entry : entitiesById.entrySet()) {
             Entity entity = entry.getValue();
             results.add(
@@ -588,7 +724,11 @@ public class BrowserFacadeService {
             String reasonCode = coOccurs ? "co_occurrence" : "graph_only";
             results.add(
                     new BrowserAnnotationResponse.AnnotationRelation(
-                            relation.sourceId() + "|" + relation.targetId() + "|" + relation.relationType(),
+                            relation.sourceId()
+                                    + "|"
+                                    + relation.targetId()
+                                    + "|"
+                                    + relation.relationType(),
                             pageEntityLabels.getOrDefault(relation.sourceId(), relation.sourceId()),
                             displayName(related),
                             relation.relationType(),
@@ -596,7 +736,8 @@ public class BrowserFacadeService {
                             rerankedScore));
         }
         results.sort(
-                Comparator.comparingDouble(BrowserAnnotationResponse.AnnotationRelation::rerankedScore)
+                Comparator.comparingDouble(
+                                BrowserAnnotationResponse.AnnotationRelation::rerankedScore)
                         .reversed());
         return results;
     }
@@ -632,7 +773,8 @@ public class BrowserFacadeService {
 
     private List<BrowserAnnotationResponse.Recommendation> toRecommendations(
             RecommendationResult recommendationResult) {
-        if (recommendationResult.degraded() || recommendationResult.recommendationResponse() == null) {
+        if (recommendationResult.degraded()
+                || recommendationResult.recommendationResponse() == null) {
             return List.of();
         }
 
@@ -645,7 +787,9 @@ public class BrowserFacadeService {
             results.add(
                     new BrowserAnnotationResponse.Recommendation(
                             recommendation.getEntityId(),
-                            entity != null ? entity.getCanonicalName() : recommendation.getEntityId(),
+                            entity != null
+                                    ? entity.getCanonicalName()
+                                    : recommendation.getEntityId(),
                             recommendation.getScore(),
                             recommendation.getReasonRefsList().stream()
                                     .map(reason -> reason.getKey())
@@ -660,9 +804,8 @@ public class BrowserFacadeService {
             return List.of();
         }
         List<BrowserAnnotationResponse.AnnotationSearchLink> results = new ArrayList<>();
-        for (BrowserAnnotationResponse.AnnotationEntity entity : pageEntities.stream()
-                .limit(properties.searchLinkLimit())
-                .toList()) {
+        for (BrowserAnnotationResponse.AnnotationEntity entity :
+                pageEntities.stream().limit(properties.searchLinkLimit()).toList()) {
             results.add(
                     new BrowserAnnotationResponse.AnnotationSearchLink(
                             "search:" + entity.id(),
@@ -697,8 +840,7 @@ public class BrowserFacadeService {
             List<BrowserAnnotationResponse.AnnotationEntity> pageEntities,
             boolean relatedDegraded,
             boolean recommendationDegraded) {
-        boolean hasRenderableData =
-                !pageEntities.isEmpty();
+        boolean hasRenderableData = !pageEntities.isEmpty();
         boolean hasSourceText =
                 !safe(snapshot.visibleText()).isBlank()
                         || !safe(snapshot.title()).isBlank()
@@ -810,13 +952,17 @@ public class BrowserFacadeService {
             FindEntitiesByTextResponse response =
                     grpcClients
                             .getCatalogServiceStub()
-                            .withDeadlineAfter(denseRetrievalProperties.timeoutMs(), TimeUnit.MILLISECONDS)
+                            .withDeadlineAfter(
+                                    denseRetrievalProperties.timeoutMs(), TimeUnit.MILLISECONDS)
                             .findEntitiesByText(
                                     FindEntitiesByTextRequest.newBuilder()
                                             .setContext(context)
                                             .setText(pageText)
                                             .setTopK(denseRetrievalProperties.topK())
-                                            .setMinSimilarity((float) denseRetrievalProperties.minSimilarity())
+                                            .setMinSimilarity(
+                                                    (float)
+                                                            denseRetrievalProperties
+                                                                    .minSimilarity())
                                             .build());
             if (response.getDegraded()) {
                 log.warn(
@@ -838,12 +984,10 @@ public class BrowserFacadeService {
                                 match.getSimilarity(),
                                 List.of(
                                         SignalSource.withMentions(
-                                                "dense_text",
-                                                match.getSimilarity(),
-                                                1,
-                                                1))));
+                                                "dense_text", match.getSimilarity(), 1, 1))));
             }
-            return new DenseRetrievalOutcome(new LinkedHashMap<>(aggregateCandidates(candidates)), false);
+            return new DenseRetrievalOutcome(
+                    new LinkedHashMap<>(aggregateCandidates(candidates)), false);
         } catch (StatusRuntimeException e) {
             log.warn("browser annotate degraded=dense_text reason={}", e.getStatus());
             return new DenseRetrievalOutcome(new LinkedHashMap<>(), true);
@@ -1072,7 +1216,8 @@ public class BrowserFacadeService {
             penalty *= config.singleMentionBodyPenalty();
         }
 
-        double quality = Math.max(config.qualityScoreFloor(), Math.min(1.0d, entity.getQualityScore()));
+        double quality =
+                Math.max(config.qualityScoreFloor(), Math.min(1.0d, entity.getQualityScore()));
         penalty *= quality;
 
         double zoneTerm = 1.0d - Math.exp(-config.zoneDiversityWeight() * distinctAnchorZones);
@@ -1107,10 +1252,13 @@ public class BrowserFacadeService {
         throw new IllegalStateException("missing extraction strategy bean: " + DEFAULT_STRATEGY);
     }
 
-    private Map<String, CandidateAggregate> aggregateCandidates(List<ExtractionCandidate> candidates) {
+    private Map<String, CandidateAggregate> aggregateCandidates(
+            List<ExtractionCandidate> candidates) {
         Map<String, CandidateAggregate> aggregates = new LinkedHashMap<>();
         for (ExtractionCandidate candidate : candidates) {
-            if (candidate == null || candidate.entityId() == null || candidate.entityId().isBlank()) {
+            if (candidate == null
+                    || candidate.entityId() == null
+                    || candidate.entityId().isBlank()) {
                 continue;
             }
             aggregates.compute(
@@ -1128,7 +1276,8 @@ public class BrowserFacadeService {
                         if (candidate.provenance() != null) {
                             combined.addAll(candidate.provenance());
                         }
-                        return new CandidateAggregate(existing.score() + candidate.score(), combined);
+                        return new CandidateAggregate(
+                                existing.score() + candidate.score(), combined);
                     });
         }
         return aggregates;
@@ -1143,9 +1292,11 @@ public class BrowserFacadeService {
                                 entityId,
                                 aggregate,
                                 (left, right) -> {
-                                    List<SignalSource> combined = new ArrayList<>(left.provenance());
+                                    List<SignalSource> combined =
+                                            new ArrayList<>(left.provenance());
                                     combined.addAll(right.provenance());
-                                    return new CandidateAggregate(left.score() + right.score(), combined);
+                                    return new CandidateAggregate(
+                                            left.score() + right.score(), combined);
                                 }));
         return merged;
     }
@@ -1153,7 +1304,9 @@ public class BrowserFacadeService {
     private LinkedHashMap<String, List<SignalSource>> toProvenanceMap(
             Map<String, CandidateAggregate> aggregates) {
         LinkedHashMap<String, List<SignalSource>> provenance = new LinkedHashMap<>();
-        aggregates.forEach((entityId, aggregate) -> provenance.put(entityId, List.copyOf(aggregate.provenance())));
+        aggregates.forEach(
+                (entityId, aggregate) ->
+                        provenance.put(entityId, List.copyOf(aggregate.provenance())));
         return provenance;
     }
 

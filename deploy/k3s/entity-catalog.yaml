@@ -31,7 +31,12 @@ spec:
         - name: entity-catalog
           image: techpulse/entity-catalog:test-env
           imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: otel-common-env
           env:
+            - name: OTEL_SERVICE_NAME
+              value: entity-catalog
             - name: POSTGRES_HOST
               value: postgres
             - name: POSTGRES_DB
