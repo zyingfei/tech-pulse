@@ -97,15 +97,23 @@ suites:
     artifacts:
       - index-gates.json
 
-  # Placeholder — implemented by workstream D.
   browser_capture_replay:
     owner: browser-companion
     tier: 1
-    command: cd techpulse-browser-companion && npm run quality:replay
+    command: cd techpulse-browser-companion && npm run quality:replay:browser
     fixtureGlob: quality/fixtures/browser-capture/**/*.json
     tags: [capture, linking]
     artifacts:
       - browser-capture-replay.json
+
+  browser_capture_refresh:
+    owner: browser-companion
+    tier: 1
+    command: cd techpulse-browser-companion && npm run quality:capture -- --suite golden
+    fixtureGlob: quality/fixtures/browser-capture/**/*.json
+    tags: [capture]
+    artifacts:
+      - browser-capture.json
 
   # Placeholder — implemented by workstream E.
   gateway_linking_replay:
@@ -160,12 +168,12 @@ suites:
   alpha_browser_e2e:
     owner: browser-companion
     tier: 4
-    command: cd techpulse-browser-companion && npm run quality:alpha:e2e
+    command: cd techpulse-browser-companion && npm run quality:e2e
     fixtureGlob: quality/fixtures/ui-e2e/**/*.json
     tags: [alpha, ui, e2e]
     artifacts:
-      - alpha-browser-e2e.json
-      - alpha-browser-e2e.mp4
+      - browser-e2e.json
+      - "*.png"
 
   # --- Tier 5: alpha canary / shadow --------------------------------
 

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { BrowserAnnotationResponse } from '../shared/contracts/annotate';
 import {
   DEFAULT_BROWSER_CONFIG,
@@ -15,6 +16,15 @@ import { evaluateCaptureDiagnostics } from '../content/captureDiagnostics';
 import { classifyPageShape, type PageShapeResult } from '../content/pageShape';
 import { buildOverviewSections, flattenGroupedCards, groupAnalysisCards } from '../sidepanel/state/cardGrouping';
 import { applySanityFilter } from '../sidepanel/state/sanityFilter';
+import {
+  type BrowserCaptureFixture,
+  type Regression,
+  createRunId,
+  findRepoRoot,
+  readFixtureFiles,
+  toQualityEvalFixture,
+  writeQualityRun,
+} from './fixtureHarness';
 
 const VISIBLE_CARD_LIMIT = 8;
 
@@ -457,3 +467,151 @@ export const buildQualityJudgePacket = (
   baseline: evaluateQualityFixture(fixture, 'baseline', config),
   candidate: evaluateQualityFixture(fixture, 'candidate', config),
 });
+
+const normalizeTitle = (value: string): string => value.trim().toLowerCase();
+
+const runBrowserReplay = (): number => {
+  const repoRoot = findRepoRoot();
+  const runIdArg = process.argv.find((arg) => arg.startsWith('--run-id='));
+  const runId = runIdArg?.slice('--run-id='.length) || createRunId('browser-replay');
+  const fixtureDir = path.join(repoRoot, 'quality', 'fixtures', 'browser-capture');
+  const fixtureFilter = process.argv.find((arg) => arg.startsWith('--fixture='))?.slice('--fixture='.length);
+  const files = readFixtureFiles<BrowserCaptureFixture>(fixtureDir)
+    .filter(({ fixture }) => !fixtureFilter || fixture.id.includes(fixtureFilter));
+
+  if (files.length === 0) {
+    console.error(fixtureFilter ? `No browser capture fixtures matched ${fixtureFilter}` : 'No browser capture fixtures found');
+    return 1;
+  }
+
+  const caseResults = files.map(({ fixture }) => {
+    const evalFixture = toQualityEvalFixture(fixture);
+    const packet = buildQualityJudgePacket(evalFixture);
+    const summary = packet.candidate;
+    const visibleTitles = new Set(summary.visibleCards.map((card) => normalizeTitle(card.title)));
+    const expectedAnchors = fixture.expect.expectedAnchors ?? [];
+    const forbiddenAnchors = fixture.expect.forbiddenAnchors ?? [];
+    const expectedHits = expectedAnchors.filter((anchor) => visibleTitles.has(normalizeTitle(anchor))).length;
+    const expectedRecall =
+      expectedAnchors.length > 0 ? expectedHits / expectedAnchors.length : 1;
+    const forbiddenHits = forbiddenAnchors.filter((anchor) => visibleTitles.has(normalizeTitle(anchor)));
+    const regressions: Regression[] = [];
+    const expectedState =
+      fixture.expect.outcome === 'block'
+        ? 'blocked'
+        : fixture.expect.outcome === 'partial'
+          ? 'partial'
+          : 'rendered';
+    const rendered = summary.state !== 'blocked' && summary.state !== 'empty';
+
+    if (fixture.expect.outcome === 'block' && summary.state !== 'blocked') {
+      regressions.push({
+        suite: 'browser-capture-replay',
+        id: `${fixture.id}:outcome`,
+        severity: 'high',
+        message: `${fixture.id} expected blocked but replay state was ${summary.state}`,
+      });
+    }
+    if (fixture.expect.outcome === 'render' && !rendered) {
+      regressions.push({
+        suite: 'browser-capture-replay',
+        id: `${fixture.id}:outcome`,
+        severity: 'high',
+        message: `${fixture.id} expected rendered output but replay state was ${summary.state}`,
+      });
+    }
+    if (fixture.expect.outcome === 'partial' && summary.state !== 'partial') {
+      regressions.push({
+        suite: 'browser-capture-replay',
+        id: `${fixture.id}:outcome`,
+        severity: 'medium',
+        message: `${fixture.id} expected partial output but replay state was ${summary.state}`,
+      });
+    }
+
+    const minRecall = fixture.expect.minExpectedAnchorRecall ?? 1;
+    if (expectedRecall < minRecall) {
+      regressions.push({
+        suite: 'browser-capture-replay',
+        id: `${fixture.id}:expected-anchor-recall`,
+        severity: 'high',
+        message: `${fixture.id} expected anchor recall ${expectedRecall.toFixed(2)} was below ${minRecall}`,
+      });
+    }
+
+    const maxForbidden = fixture.expect.maxForbiddenAnchors ?? 0;
+    if (forbiddenHits.length > maxForbidden) {
+      regressions.push({
+        suite: 'browser-capture-replay',
+        id: `${fixture.id}:forbidden-anchors`,
+        severity: 'high',
+        message: `${fixture.id} rendered forbidden anchors: ${forbiddenHits.join(', ')}`,
+      });
+    }
+
+    if (fixture.expect.captureKind) {
+      const actualKind =
+        fixture.expect.captureKind === 'article_like' ||
+        fixture.expect.captureKind === 'list_like_coherent' ||
+        fixture.expect.captureKind === 'multi_topic_index'
+          ? summary.pageShape
+          : summary.captureKind;
+      if (actualKind !== fixture.expect.captureKind) {
+        regressions.push({
+          suite: 'browser-capture-replay',
+          id: `${fixture.id}:capture-kind`,
+          severity: 'medium',
+          message: `${fixture.id} expected capture kind ${fixture.expect.captureKind} but saw ${actualKind}`,
+        });
+      }
+    }
+
+    return {
+      id: fixture.id,
+      status: regressions.length > 0 ? 'fail' as const : 'pass' as const,
+      metrics: {
+        expectedState,
+        actualState: summary.state,
+        expectedAnchorRecall: Number(expectedRecall.toFixed(4)),
+        forbiddenAnchorCount: forbiddenHits.length,
+        visibleCardCount: summary.visibleCards.length,
+        pageShape: summary.pageShape,
+        captureKind: summary.captureKind,
+      },
+      regressions,
+    };
+  });
+
+  const passCount = caseResults.filter((result) => result.status === 'pass').length;
+  const report = writeQualityRun({
+    repoRoot,
+    runId,
+    suiteName: 'browser-capture-replay',
+    owner: 'browser-companion',
+    tier: 1,
+    command: 'cd techpulse-browser-companion && npm run quality:replay:browser',
+    metrics: {
+      passedCases: passCount,
+      expectedRenderCases: files.filter(({ fixture }) => fixture.expect.outcome === 'render').length,
+      expectedBlockCases: files.filter(({ fixture }) => fixture.expect.outcome === 'block').length,
+      expectedPartialCases: files.filter(({ fixture }) => fixture.expect.outcome === 'partial').length,
+    },
+    caseResults,
+  });
+
+  console.log(JSON.stringify({
+    runId,
+    reportPath: report.reportPath,
+    status: report.failed ? 'fail' : 'pass',
+    cases: caseResults,
+  }, null, 2));
+
+  return report.failed ? 1 : 0;
+};
+
+if (
+  process.env.TECHPULSE_QUALITY_CLI === 'browser-replay' ||
+  process.argv.some((arg) => arg.endsWith('src/quality/replay.ts') || arg.endsWith('replay.ts'))
+) {
+  process.exit(runBrowserReplay());
+}
