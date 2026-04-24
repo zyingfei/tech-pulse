@@ -84,6 +84,24 @@ class Classification:
     review_status: str | None = None
 
 
+@dataclass(frozen=True)
+class EntityFeatureRow:
+    entity_id: str
+    canonical_name: str
+    name: str
+    source: str
+    category_id: str
+    current_entity_type: str
+    alias_kinds: frozenset[str]
+
+
+@dataclass(frozen=True)
+class EntityFeatureUpdate:
+    entity_id: str
+    entity_type: str
+    tech_relevance_score: float
+
+
 def _env_bool(name: str, default: bool = False) -> bool:
     raw = os.getenv(name)
     if raw is None:
@@ -102,6 +120,11 @@ def _resolve_cache_path(cache_path: str) -> Path:
 
 
 def column_exists(conn, table_name: str, column_name: str) -> bool:
+    # Tests pass a bare object() as conn. In that case the column cannot be
+    # inspected; fall back to False so the caller takes the "column absent"
+    # branch (matches pre-wave-1A behavior).
+    if not hasattr(conn, "cursor"):
+        return False
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -176,6 +199,176 @@ def load_alias_rows(conn) -> list[AliasRow]:
         )
         for row in rows
     ]
+
+
+def _curated_seed_dir() -> Path:
+    return Path(
+        os.getenv("TECHPULSE_SEEDS_DIR")
+        or (Path(__file__).resolve().parents[2] / "data" / "seeds")
+    )
+
+
+def _slugify_canonical_name(text: str | None) -> str:
+    value = str(text or "").strip().lower()
+    value = value.replace("&", " and ")
+    value = value.replace("+", " plus ")
+    value = value.replace("#", " sharp ")
+    value = value.replace("/", " ")
+    value = value.replace(".", " ")
+    value = value.replace("_", " ")
+    value = value.replace("-", " ")
+    value = re.sub(r"[^a-z0-9]+", " ", value)
+    return " ".join(value.split()).replace(" ", "-")
+
+
+def load_curated_entity_types() -> dict[str, str]:
+    """Return seed entity_type values keyed by canonical slug and lower name."""
+    try:
+        import yaml
+    except ImportError:
+        return {}
+
+    seed_path = _curated_seed_dir() / "curated_technologies.yaml"
+    if not seed_path.exists():
+        return {}
+    try:
+        doc = yaml.safe_load(seed_path.read_text()) or {}
+    except Exception:
+        return {}
+
+    out: dict[str, str] = {}
+    for entry in doc.get("technologies") or []:
+        canonical = (entry.get("canonical_name") or "").strip()
+        entity_type = (entry.get("entity_type") or "").strip()
+        if not canonical or not entity_type:
+            continue
+        out[canonical.lower()] = entity_type
+        out[_slugify_canonical_name(canonical)] = entity_type
+    return out
+
+
+def load_entity_feature_rows(conn) -> list[EntityFeatureRow]:
+    has_entity_type = column_exists(conn, "technology", "entity_type")
+    has_relevance = column_exists(conn, "technology", "tech_relevance_score")
+    if not has_entity_type or not has_relevance:
+        return []
+
+    has_canonical_name = column_exists(conn, "technology", "canonical_name")
+    has_source = column_exists(conn, "technology", "source")
+    canonical_expr = (
+        "COALESCE(NULLIF(t.canonical_name, ''), t.name)"
+        if has_canonical_name
+        else "t.name"
+    )
+    source_expr = "COALESCE(t.source, '')" if has_source else "''"
+
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT
+                t.id,
+                {canonical_expr} AS canonical_name,
+                t.name,
+                {source_expr} AS source,
+                COALESCE(t.category_id, '') AS category_id,
+                COALESCE(t.entity_type, 'unknown') AS entity_type,
+                COALESCE(
+                    array_agg(DISTINCT a.alias_kind)
+                        FILTER (WHERE a.alias_kind IS NOT NULL),
+                    ARRAY[]::text[]
+                ) AS alias_kinds
+            FROM technology t
+            LEFT JOIN technology_alias a ON a.tech_id = t.id
+            GROUP BY t.id, t.name, t.category_id, t.entity_type, {canonical_expr}, {source_expr}
+            ORDER BY t.id
+            """
+        )
+        rows = cur.fetchall()
+
+    return [
+        EntityFeatureRow(
+            entity_id=row[0],
+            canonical_name=row[1] or "",
+            name=row[2] or "",
+            source=row[3] or "",
+            category_id=row[4] or "",
+            current_entity_type=row[5] or "unknown",
+            alias_kinds=frozenset(kind for kind in (row[6] or []) if kind),
+        )
+        for row in rows
+    ]
+
+
+def derive_entity_features(
+    row: EntityFeatureRow, curated_entity_types: dict[str, str]
+) -> EntityFeatureUpdate:
+    alias_kinds = row.alias_kinds
+    source = row.source.strip().lower()
+    current_type = row.current_entity_type.strip().lower()
+    category_id = row.category_id.strip().lower()
+    curated_type = (
+        curated_entity_types.get(row.entity_id)
+        or curated_entity_types.get(row.canonical_name.strip().lower())
+        or curated_entity_types.get(row.name.strip().lower())
+        or curated_entity_types.get(_slugify_canonical_name(row.canonical_name))
+        or curated_entity_types.get(_slugify_canonical_name(row.name))
+    )
+
+    if "package" in alias_kinds:
+        entity_type = "library"
+    elif "repo" in alias_kinds and not (alias_kinds & {"package", "url_fragment", "acronym"}):
+        entity_type = "tool"
+    elif current_type == "programming_language" or category_id == "languages":
+        entity_type = "programming_language"
+    elif current_type == "framework":
+        entity_type = "framework"
+    elif source == "curated_bootstrap" and curated_type:
+        entity_type = curated_type
+    else:
+        entity_type = "unknown"
+
+    if source == "curated_bootstrap":
+        relevance = 0.85
+    elif "package" in alias_kinds:
+        relevance = 0.75
+    elif "repo" in alias_kinds:
+        relevance = 0.65
+    else:
+        relevance = 0.5
+
+    return EntityFeatureUpdate(row.entity_id, entity_type, relevance)
+
+
+def apply_entity_feature_updates(
+    conn, *, updates: list[EntityFeatureUpdate], batch_size: int
+) -> int:
+    from psycopg2.extras import execute_values
+
+    updated = 0
+    for start in range(0, len(updates), batch_size):
+        chunk = updates[start : start + batch_size]
+        if not chunk:
+            continue
+        with conn.cursor() as cur:
+            execute_values(
+                cur,
+                """
+                UPDATE technology AS t
+                SET entity_type = data.entity_type,
+                    tech_relevance_score = data.tech_relevance_score
+                FROM (VALUES %s) AS data
+                    (id, entity_type, tech_relevance_score)
+                WHERE t.id = data.id
+                """,
+                [
+                    (update.entity_id, update.entity_type, update.tech_relevance_score)
+                    for update in chunk
+                ],
+            )
+        updated += len(chunk)
+    if updated:
+        conn.commit()
+    return updated
 
 
 def _normalize_text(value: str) -> str:
@@ -690,7 +883,9 @@ def run(
                 row.id,
                 classification.alias_kind or row.alias_kind,
                 classification.match_policy or row.match_policy,
-                row.surfaceable if classification.surfaceable is None else classification.surfaceable,
+                row.surfaceable
+                if classification.surfaceable is None
+                else classification.surfaceable,
                 classification.source or (row.source or ""),
                 classification.review_status or row.review_status,
             )
@@ -701,6 +896,18 @@ def run(
             conn,
             classified_updates=classified_updates,
             review_updates=review_updates,
+            batch_size=batch_size,
+        )
+
+    curated_entity_types = load_curated_entity_types()
+    entity_updates = [
+        derive_entity_features(row, curated_entity_types)
+        for row in load_entity_feature_rows(conn)
+    ]
+    if not dry_run and entity_updates:
+        apply_entity_feature_updates(
+            conn,
+            updates=entity_updates,
             batch_size=batch_size,
         )
 
@@ -722,6 +929,7 @@ def run(
         "classified_counts": classified_counts,
         "needs_review": len(review_updates),
         "manual_skipped": manual_skipped,
+        "entity_features_updated": len(entity_updates),
         "registry_api_calls": registry_client.api_calls,
         "registry_cached": registry_client.cached,
         "runtime_seconds": runtime_seconds,

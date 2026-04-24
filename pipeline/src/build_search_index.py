@@ -38,6 +38,8 @@ import meilisearch.errors
 import psycopg2
 from psycopg2.extras import RealDictCursor
 
+from classifier.constants import NO_ENTITY_ID, UNKNOWN_TECH_ENTITY_ID
+
 DEFAULT_DB_URL = os.getenv(
     "DATABASE_URL", "postgresql://techpulse:techpulse@localhost:5432/techpulse"
 )
@@ -45,11 +47,19 @@ DEFAULT_MEILI_URL = os.getenv("MEILI_URL", "http://localhost:7700")
 DEFAULT_MEILI_KEY = os.getenv("MEILI_MASTER_KEY", "")
 INDEX_NAME = "technologies"
 BATCH_SIZE = 1000
+SENTINEL_ENTITY_IDS = (NO_ENTITY_ID, UNKNOWN_TECH_ENTITY_ID)
 
 
 def postgres_entity_count(conn) -> int:
     with conn.cursor() as cur:
-        cur.execute("SELECT COUNT(*) FROM technology")
+        cur.execute(
+            """
+            SELECT COUNT(*)
+            FROM technology
+            WHERE id <> ALL(%s)
+            """,
+            (list(SENTINEL_ENTITY_IDS),),
+        )
         return cur.fetchone()[0]
 
 
@@ -76,9 +86,11 @@ def load_entities(conn) -> list[dict]:
                 COALESCE(string_agg(ta.alias, ' '), '') AS aliases
             FROM technology t
             LEFT JOIN technology_alias ta ON ta.tech_id = t.id
+            WHERE t.id <> ALL(%s)
             GROUP BY t.id, t.name, t.description, t.quality_score, t.category_id
             ORDER BY t.quality_score DESC NULLS LAST
-            """
+            """,
+            (list(SENTINEL_ENTITY_IDS),),
         )
         return [dict(row) for row in cur.fetchall()]
 
