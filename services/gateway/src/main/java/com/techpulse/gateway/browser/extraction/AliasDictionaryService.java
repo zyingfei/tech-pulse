@@ -131,9 +131,35 @@ public class AliasDictionaryService {
         Map<String, String> titleHeadingPatterns = new LinkedHashMap<>();
         for (SearchHit hit : catalogStub.searchEntities(allEntitiesRequest()).getResultsList()) {
             Entity entity = hit.getEntity();
-            addPattern(patterns, bodyPatterns, titleHeadingPatterns, entity.getCanonicalName(), entity.getId());
-            addPattern(patterns, bodyPatterns, titleHeadingPatterns, entity.getName(), entity.getId());
-            addPattern(patterns, bodyPatterns, titleHeadingPatterns, entity.getId(), entity.getId());
+            // Canonical name, deprecated name, and id are routed through the
+            // same alias-governance lookup as user-facing aliases. A short or
+            // ambiguous canonical like "Make" / "WEB" / "Text" must honor its
+            // match_policy / surfaceable / ambiguity_score metadata from the
+            // catalog enrichment pipeline — previously these bypassed governance.
+            addAliasPattern(
+                    patterns,
+                    bodyPatterns,
+                    titleHeadingPatterns,
+                    entity.getCanonicalName(),
+                    entity.getId(),
+                    enrichmentByAlias.get(
+                            new AliasKey(entity.getId(), normalize(entity.getCanonicalName()))));
+            addAliasPattern(
+                    patterns,
+                    bodyPatterns,
+                    titleHeadingPatterns,
+                    entity.getName(),
+                    entity.getId(),
+                    enrichmentByAlias.get(
+                            new AliasKey(entity.getId(), normalize(entity.getName()))));
+            addAliasPattern(
+                    patterns,
+                    bodyPatterns,
+                    titleHeadingPatterns,
+                    entity.getId(),
+                    entity.getId(),
+                    enrichmentByAlias.get(
+                            new AliasKey(entity.getId(), normalize(entity.getId()))));
             for (String alias : entity.getAliasesList()) {
                 addAliasPattern(
                         patterns,
@@ -157,21 +183,6 @@ public class AliasDictionaryService {
                 .setLimit(Integer.MAX_VALUE)
                 .setContext(RequestContext.getDefaultInstance())
                 .build();
-    }
-
-    private void addPattern(
-            Map<String, String> patterns,
-            Map<String, String> bodyPatterns,
-            Map<String, String> titleHeadingPatterns,
-            String value,
-            String entityId) {
-        String normalized = normalize(value);
-        if (normalized.length() < properties.acMinTermChars()) {
-            return;
-        }
-        patterns.putIfAbsent(normalized, entityId);
-        bodyPatterns.putIfAbsent(normalized, entityId);
-        titleHeadingPatterns.putIfAbsent(normalized, entityId);
     }
 
     private void addAliasPattern(

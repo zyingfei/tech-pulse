@@ -76,6 +76,84 @@ class AliasDictionaryServiceTest {
     }
 
     @Test
+    void canonicalNameHonorsTitleHeadingOnlyGovernance() throws Exception {
+        // "Make" as a build-tool entity with its canonical name also marked
+        // title_heading_only in the enrichment. Previously the canonical name
+        // was routed through an unconditional path and landed in bodyTrie —
+        // which is why real alpha probes on rust-lang.org surfaced Make 0.341
+        // as a page entity.
+        Entity make = entity("make", "Make");
+        Entity react = entity("react", "React");
+        try (GrpcFixture grpcFixture =
+                new GrpcFixture(
+                        List.of(make, react),
+                        List.of(
+                                alias("make", "make", "title_heading_only", true),
+                                alias("react", "react", "body_allowed", true)))) {
+            AliasDictionaryService service =
+                    new AliasDictionaryService(grpcFixture.grpcClients(), properties(true));
+            try {
+                service.scheduledRefresh();
+
+                assertThat(keywords(service.bodyTrie(), "make react"))
+                        .containsExactlyInAnyOrder("react");
+                assertThat(keywords(service.titleHeadingTrie(), "make react"))
+                        .containsExactlyInAnyOrder("make", "react");
+            } finally {
+                service.shutdown();
+            }
+        }
+    }
+
+    @Test
+    void canonicalNameDropsFromAllTriesWhenNotSurfaceable() throws Exception {
+        // An entity whose only alias row is marked surfaceable=false should
+        // not appear in either trie — not even the title/heading one.
+        Entity junk = entity("with", "With");
+        try (GrpcFixture grpcFixture =
+                new GrpcFixture(
+                        List.of(junk),
+                        List.of(alias("with", "with", "body_allowed", false)))) {
+            AliasDictionaryService service =
+                    new AliasDictionaryService(grpcFixture.grpcClients(), properties(true));
+            try {
+                service.scheduledRefresh();
+
+                assertThat(keywords(service.bodyTrie(), "with"))
+                        .as("body trie must not contain non-surfaceable canonical name")
+                        .doesNotContain("with");
+                assertThat(keywords(service.titleHeadingTrie(), "with"))
+                        .as("title/heading trie must not contain non-surfaceable canonical name")
+                        .doesNotContain("with");
+            } finally {
+                service.shutdown();
+            }
+        }
+    }
+
+    @Test
+    void canonicalNameWithoutEnrichmentStaysPermissive() throws Exception {
+        // A newly-added catalog entity without any enrichment row should
+        // still populate both tries — the fix must not silently demote
+        // entities whose enrichment hasn't run yet.
+        Entity fresh = entity("langchain", "LangChain");
+        try (GrpcFixture grpcFixture = new GrpcFixture(List.of(fresh), List.of())) {
+            AliasDictionaryService service =
+                    new AliasDictionaryService(grpcFixture.grpcClients(), properties(true));
+            try {
+                service.scheduledRefresh();
+
+                assertThat(keywords(service.bodyTrie(), "langchain"))
+                        .containsExactlyInAnyOrder("langchain");
+                assertThat(keywords(service.titleHeadingTrie(), "langchain"))
+                        .containsExactlyInAnyOrder("langchain");
+            } finally {
+                service.shutdown();
+            }
+        }
+    }
+
+    @Test
     void disabledGovernanceFallsBackToSinglePermissiveTrie() throws Exception {
         Entity cloud = entity("aws_cloud_services", "AWS Cloud Services", "cloud");
         try (GrpcFixture grpcFixture =
