@@ -1,0 +1,31 @@
+{
+  "id": "ui-e2e-index-blocked",
+  "kind": "ui_e2e",
+  "url": "https://news.ycombinator.com/news",
+  "labels": ["ui", "e2e", "index", "blocked"],
+  "input": {
+    "scenario": "alpha_browser_index_blocked",
+    "page": {
+      "title": "Hacker News",
+      "captureKind": "multi_topic_index",
+      "blockedReason": "page_shape_index",
+      "requestId": "quality-fixture-ui-index-blocked"
+    }
+  },
+  "expect": {
+    "outcome": "block",
+    "panelState": "blocked",
+    "expectedAnchors": [],
+    "forbiddenAnchors": ["New", "Past", "Comments", "Jobs"],
+    "maxForbiddenAnchors": 0,
+    "minExpectedAnchorRecall": 1.0,
+    "cardCount": {
+      "max": 0
+    },
+    "groupedTabVisible": false,
+    "debugReportDownloadable": true,
+    "requestIdPresent": true,
+    "blockedReason": "page_shape_index"
+  },
+  "notes": "UI golden for explicit index-page blocking rather than rendering weak multi-topic results."
+}

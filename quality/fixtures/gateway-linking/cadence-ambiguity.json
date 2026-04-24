@@ -1,0 +1,48 @@
+{
+  "id": "gateway-linking-cadence-ambiguity",
+  "kind": "gateway_linking",
+  "url": "https://cadenceworkflow.io/docs/",
+  "labels": ["gateway", "ambiguity", "bridge-filter", "workflow"],
+  "input": {
+    "page": {
+      "title": "Cadence Workflow Service documentation",
+      "bodySample": "Cadence is a fault-oblivious stateful programming model for long-running workflows originally developed at Uber.",
+      "candidateMentions": ["Cadence", "workflow", "Uber"]
+    },
+    "migratedFixtures": {
+      "bridgeFilter": [
+        {
+          "id": "cadence_lang_wrong_entity",
+          "expected": "drop",
+          "reason": "Cadence programming language is the wrong bridge for a workflow-service page.",
+          "entity": {
+            "id": "cadence-programming-language",
+            "canonical_name": "Cadence",
+            "entity_type": "programming_language",
+            "tech_relevance_score": 0.65,
+            "quality_score": 0.4
+          },
+          "aliases": [
+            {
+              "text": "cadence",
+              "kind": "common_word",
+              "match_policy": "title_heading_only",
+              "surfaceable": true,
+              "ambiguity_score": 0.3
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "expect": {
+    "outcome": "render",
+    "expectedAnchors": ["Cadence Workflow"],
+    "forbiddenAnchors": ["Cadence programming language"],
+    "maxForbiddenAnchors": 0,
+    "minExpectedAnchorRecall": 1.0,
+    "unsupportedBridgeCount": 0,
+    "bridgeSuggestionCount": 0
+  },
+  "notes": "Migrates representative bridge ambiguity fixture from #129 and preserves the wrong-entity Cadence regression."
+}

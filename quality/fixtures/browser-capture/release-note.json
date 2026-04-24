@@ -1,0 +1,32 @@
+{
+  "id": "browser-capture-release-note",
+  "kind": "browser_capture",
+  "url": "https://github.com/nodejs/node/releases/tag/v22.0.0",
+  "labels": ["release-note", "github", "code-heavy", "changelog"],
+  "input": {
+    "snapshotPath": "inline",
+    "snapshot": {
+      "title": "Node.js v22.0.0 release notes",
+      "domain": "github.com",
+      "visibleTextSample": "Node.js 22 ships updates to V8, npm, the test runner, WebSocket client support, and performance work in streams.",
+      "headingTexts": ["Node.js v22.0.0", "Notable Changes", "Commits"],
+      "linkTexts": ["V8", "npm", "test runner", "WebSocket", "streams"]
+    },
+    "readabilityProbe": {
+      "isProbablyReaderable": true,
+      "parseSucceeded": true,
+      "articleLength": 5200
+    }
+  },
+  "expect": {
+    "outcome": "render",
+    "expectedAnchors": ["Node.js", "V8", "npm"],
+    "forbiddenAnchors": ["Commits", "Assets", "Compare"],
+    "maxForbiddenAnchors": 0,
+    "minExpectedAnchorRecall": 0.67,
+    "captureKind": "article_like",
+    "articleExpectedTermsPresent": ["Node.js", "V8", "npm"],
+    "chromeNoiseTermsPresent": []
+  },
+  "notes": "Release-note capture should keep technical topics while suppressing GitHub release chrome."
+}

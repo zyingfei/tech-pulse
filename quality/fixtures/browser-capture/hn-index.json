@@ -1,0 +1,31 @@
+{
+  "id": "browser-capture-hn-index",
+  "kind": "browser_capture",
+  "url": "https://news.ycombinator.com/news",
+  "labels": ["hacker-news", "index", "multi-topic", "link-dense"],
+  "input": {
+    "snapshotPath": "inline",
+    "snapshot": {
+      "title": "Hacker News",
+      "domain": "news.ycombinator.com",
+      "visibleTextSample": "Multiple unrelated story links, ranks, points, users, and comment counts appear in a dense listing.",
+      "headingTexts": [],
+      "linkTexts": ["new", "past", "comments", "ask", "show", "jobs", "submit"]
+    },
+    "readabilityProbe": {
+      "isProbablyReaderable": false,
+      "parseSucceeded": false,
+      "articleLength": null
+    }
+  },
+  "expect": {
+    "outcome": "block",
+    "expectedAnchors": [],
+    "forbiddenAnchors": ["New", "Past", "Comments", "Jobs"],
+    "maxForbiddenAnchors": 0,
+    "minExpectedAnchorRecall": 1.0,
+    "captureKind": "multi_topic_index",
+    "chromeNoiseTermsPresent": ["new", "past", "comments", "submit"]
+  },
+  "notes": "Golden negative for multi-topic index blocking in browser capture."
+}

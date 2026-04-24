@@ -1,0 +1,32 @@
+{
+  "id": "browser-capture-api-reference",
+  "kind": "browser_capture",
+  "url": "https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API",
+  "labels": ["docs", "api-reference", "web-platform", "sidebar-heavy"],
+  "input": {
+    "snapshotPath": "inline",
+    "snapshot": {
+      "title": "Fetch API - Web APIs | MDN",
+      "domain": "developer.mozilla.org",
+      "visibleTextSample": "The Fetch API provides an interface for fetching resources, including across the network. It is a more powerful and flexible replacement for XMLHttpRequest.",
+      "headingTexts": ["Fetch API", "Concepts and usage", "Interfaces", "Examples"],
+      "linkTexts": ["Request", "Response", "Headers", "ServiceWorkerGlobalScope"]
+    },
+    "readabilityProbe": {
+      "isProbablyReaderable": true,
+      "parseSucceeded": true,
+      "articleLength": 3600
+    }
+  },
+  "expect": {
+    "outcome": "render",
+    "expectedAnchors": ["Fetch API", "XMLHttpRequest", "Service Worker"],
+    "forbiddenAnchors": ["Request", "Response", "Headers"],
+    "maxForbiddenAnchors": 0,
+    "minExpectedAnchorRecall": 0.67,
+    "captureKind": "article_like",
+    "articleExpectedTermsPresent": ["Fetch API", "resources", "XMLHttpRequest"],
+    "chromeNoiseTermsPresent": []
+  },
+  "notes": "API reference case that should preserve the central API topic without promoting every interface link."
+}
