@@ -30,7 +30,7 @@ ruby -rjson -rtime -e '
     end
 
     kind = doc["kind"]
-    unless %w[browser_capture gateway_linking].include?(kind)
+    unless %w[browser_capture gateway_linking ui_e2e].include?(kind)
       errors << {"path" => path, "message" => "unsupported fixture kind #{kind.inspect}"}
       next
     end

@@ -2,12 +2,24 @@
   "id": "gateway-linking-common-word-aliases",
   "kind": "gateway_linking",
   "url": "https://example.com/qualityops/common-word-aliases",
-  "labels": ["gateway", "common-word", "alias-policy", "negative"],
+  "labels": [
+    "gateway",
+    "common-word",
+    "alias-policy",
+    "negative"
+  ],
   "input": {
     "page": {
       "title": "Kubernetes bridges and Tailscale networking notes",
       "bodySample": "With long-running services, make sure the tagged release does not turn ordinary body words into entity anchors.",
-      "candidateMentions": ["With", "Make", "Long", "Tagged", "Kubernetes", "Tailscale"]
+      "candidateMentions": [
+        "With",
+        "Make",
+        "Long",
+        "Tagged",
+        "Kubernetes",
+        "Tailscale"
+      ]
     },
     "migratedFixtures": {
       "bridgeFilter": [
@@ -135,12 +147,23 @@
           }
         }
       ]
-    }
+    },
+    "snapshotPath": "inline"
   },
   "expect": {
     "outcome": "render",
-    "expectedAnchors": ["Kubernetes", "Tailscale"],
-    "forbiddenAnchors": ["With", "Make", "Long", "Stuff", "Get", "C"],
+    "expectedAnchors": [
+      "Kubernetes",
+      "Tailscale"
+    ],
+    "forbiddenAnchors": [
+      "With",
+      "Make",
+      "Long",
+      "Stuff",
+      "Get",
+      "C"
+    ],
     "maxForbiddenAnchors": 0,
     "minExpectedAnchorRecall": 1.0,
     "unknownTechSpanCount": 0,

@@ -2,12 +2,22 @@
   "id": "gateway-linking-pytorch-readme",
   "kind": "gateway_linking",
   "url": "https://github.com/pytorch/pytorch/blob/main/README.md",
-  "labels": ["gateway", "github", "readme", "repo-proof"],
+  "labels": [
+    "gateway",
+    "github",
+    "readme",
+    "repo-proof"
+  ],
   "input": {
     "page": {
       "title": "PyTorch README",
       "bodySample": "PyTorch is a Python package that provides tensor computation with GPU acceleration and deep neural networks.",
-      "candidateMentions": ["PyTorch", "Python", "CUDA", "GPU"]
+      "candidateMentions": [
+        "PyTorch",
+        "Python",
+        "CUDA",
+        "GPU"
+      ]
     },
     "migratedFixtures": {
       "bridgeFilter": [
@@ -52,16 +62,26 @@
           }
         }
       ]
-    }
+    },
+    "snapshotPath": "inline"
   },
   "expect": {
     "outcome": "render",
-    "expectedAnchors": ["PyTorch", "Python", "CUDA"],
-    "forbiddenAnchors": ["Torch", "Package"],
+    "expectedAnchors": [
+      "PyTorch",
+      "Python",
+      "CUDA"
+    ],
+    "forbiddenAnchors": [
+      "Torch",
+      "Package"
+    ],
     "maxForbiddenAnchors": 0,
     "minExpectedAnchorRecall": 0.67,
     "expectedCandidateSources": {
-      "PyTorch": ["repo"]
+      "PyTorch": [
+        "repo"
+      ]
     },
     "topEntityScore": {
       "min": 0.8

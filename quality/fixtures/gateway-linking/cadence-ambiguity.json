@@ -2,12 +2,21 @@
   "id": "gateway-linking-cadence-ambiguity",
   "kind": "gateway_linking",
   "url": "https://cadenceworkflow.io/docs/",
-  "labels": ["gateway", "ambiguity", "bridge-filter", "workflow"],
+  "labels": [
+    "gateway",
+    "ambiguity",
+    "bridge-filter",
+    "workflow"
+  ],
   "input": {
     "page": {
       "title": "Cadence Workflow Service documentation",
       "bodySample": "Cadence is a fault-oblivious stateful programming model for long-running workflows originally developed at Uber.",
-      "candidateMentions": ["Cadence", "workflow", "Uber"]
+      "candidateMentions": [
+        "Cadence",
+        "workflow",
+        "Uber"
+      ]
     },
     "migratedFixtures": {
       "bridgeFilter": [
@@ -33,12 +42,17 @@
           ]
         }
       ]
-    }
+    },
+    "snapshotPath": "inline"
   },
   "expect": {
     "outcome": "render",
-    "expectedAnchors": ["Cadence Workflow"],
-    "forbiddenAnchors": ["Cadence programming language"],
+    "expectedAnchors": [
+      "Cadence Workflow"
+    ],
+    "forbiddenAnchors": [
+      "Cadence programming language"
+    ],
     "maxForbiddenAnchors": 0,
     "minExpectedAnchorRecall": 1.0,
     "unsupportedBridgeCount": 0,

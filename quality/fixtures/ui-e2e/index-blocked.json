@@ -2,7 +2,12 @@
   "id": "ui-e2e-index-blocked",
   "kind": "ui_e2e",
   "url": "https://news.ycombinator.com/news",
-  "labels": ["ui", "e2e", "index", "blocked"],
+  "labels": [
+    "ui",
+    "e2e",
+    "index",
+    "blocked"
+  ],
   "input": {
     "scenario": "alpha_browser_index_blocked",
     "page": {
@@ -10,13 +15,19 @@
       "captureKind": "multi_topic_index",
       "blockedReason": "page_shape_index",
       "requestId": "quality-fixture-ui-index-blocked"
-    }
+    },
+    "snapshotPath": "inline"
   },
   "expect": {
     "outcome": "block",
     "panelState": "blocked",
     "expectedAnchors": [],
-    "forbiddenAnchors": ["New", "Past", "Comments", "Jobs"],
+    "forbiddenAnchors": [
+      "New",
+      "Past",
+      "Comments",
+      "Jobs"
+    ],
     "maxForbiddenAnchors": 0,
     "minExpectedAnchorRecall": 1.0,
     "cardCount": {
