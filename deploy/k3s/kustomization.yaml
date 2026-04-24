@@ -9,6 +9,7 @@ resources:
   - postgres.yaml
   - redis.yaml
   - redpanda.yaml
+  - meilisearch.yaml
   - pipeline-pvc.yaml
   # Application services
   - entity-catalog.yaml
