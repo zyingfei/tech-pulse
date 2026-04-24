@@ -32,7 +32,7 @@ function fetchViaVpcService(request, gateway) {
   const target = new URL(request.url);
 
   target.protocol = "http:";
-  target.hostname = "gateway";
+  target.hostname = "gateway.techpulse.svc.cluster.local";
   target.port = "8080";
 
   return gateway.fetch(

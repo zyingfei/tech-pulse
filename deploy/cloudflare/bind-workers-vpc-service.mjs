@@ -9,7 +9,8 @@ const accountId = requiredEnv("CLOUDFLARE_ACCOUNT_ID");
 const apiToken = requiredEnv("CLOUDFLARE_API_TOKEN");
 const tunnelName = process.env.TUNNEL_NAME || "techpulse-alpha";
 const serviceName = process.env.GATEWAY_VPC_SERVICE_NAME || "techpulse-alpha-gateway";
-const serviceHostname = process.env.GATEWAY_VPC_HOSTNAME || "gateway";
+const serviceHostname =
+  process.env.GATEWAY_VPC_HOSTNAME || "gateway.techpulse.svc.cluster.local";
 const serviceHttpPort = Number(process.env.GATEWAY_VPC_HTTP_PORT || "8080");
 const workerScripts = (
   process.env.WORKER_SCRIPT_NAMES ||

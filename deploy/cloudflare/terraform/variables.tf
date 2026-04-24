@@ -77,7 +77,7 @@ variable "gateway_vpc_service_name" {
 variable "gateway_vpc_hostname" {
   description = "Hostname cloudflared resolves inside the alpha network for the Workers VPC gateway service."
   type        = string
-  default     = "gateway"
+  default     = "gateway.techpulse.svc.cluster.local"
 }
 
 variable "gateway_vpc_http_port" {
