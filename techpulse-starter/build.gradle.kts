@@ -39,6 +39,15 @@ dependencies {
     // Observability
     api(libs.micrometer.registry.prometheus)
     api(libs.opentelemetry.api)
+    // Bridges Spring Boot's Micrometer ObservationRegistry to OTel spans.
+    // Without this, Observation.createNotStarted(...) runs but emits no
+    // spans — the auto-instrumented HTTP/DB/gRPC spans still work (those
+    // are patched in by the javaagent), but manual business spans like
+    // `techpulse.browser.annotate.infer_entities` never reach Tempo. The
+    // javaagent supplies the OTel SDK at runtime; this bridge just wires
+    // the Spring-managed ObservationRegistry to it. Version is BOM-managed
+    // by Spring Boot Dependencies.
+    api("io.micrometer:micrometer-tracing-bridge-otel")
 
     // Testing
     testImplementation(libs.spring.boot.starter.test)
