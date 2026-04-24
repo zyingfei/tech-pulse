@@ -127,6 +127,75 @@ class BridgeSurfaceFilterTest {
     }
 
     @Test
+    void entityWithoutAnyPositiveSignal_isDropped() {
+        // An entity whose ONLY alias is a non-excluded canonical (e.g.,
+        // "Make" the build tool without registry/repo/acronym proof, with
+        // entity_type='unknown' and default tech_relevance_score=0.0) has
+        // no positive tech signal, so it should not be surfaced as a
+        // bridge even though its alias survives stage-1. This is the
+        // live regression that leaked "Make" / "Long" / "COM" onto the
+        // Tailscale bridges even after the wordfreq common-word tag.
+        BrowserFacadeService service = service(defaultProps());
+        Entity noSignal = Entity.newBuilder()
+                .setId("make")
+                .setCanonicalName("Make")
+                .setEntityType("unknown")
+                .setTechRelevanceScore(0.0f)
+                .setQualityScore(0.5f)
+                .build();
+        AliasEnrichment onlyCanonicalNonCommon = AliasEnrichment.newBuilder()
+                .setEntityId("make")
+                .setAliasText("make")
+                .setMatchPolicy("body_allowed")
+                .setAliasKind("canonical")
+                .setSurfaceable(true)
+                .setAmbiguityScore(0.1f)
+                .build();
+        assertThat(service.isBridgeSurfaceable(noSignal, List.of(onlyCanonicalNonCommon)))
+                .isFalse();
+    }
+
+    @Test
+    void entityWithHighTechRelevance_survivesPositiveGate() {
+        BrowserFacadeService service = service(defaultProps());
+        Entity curated = Entity.newBuilder()
+                .setId("databricks")
+                .setCanonicalName("Databricks")
+                .setEntityType("company")
+                .setTechRelevanceScore(0.85f)
+                .build();
+        AliasEnrichment canonical = AliasEnrichment.newBuilder()
+                .setEntityId("databricks")
+                .setAliasText("databricks")
+                .setMatchPolicy("body_allowed")
+                .setAliasKind("canonical")
+                .setSurfaceable(true)
+                .setAmbiguityScore(0.0f)
+                .build();
+        assertThat(service.isBridgeSurfaceable(curated, List.of(canonical))).isTrue();
+    }
+
+    @Test
+    void entityWithPackageAliasKind_survivesPositiveGate() {
+        // No entity_type, no tech_relevance_score — a package alias alone
+        // is a strong-enough positive signal.
+        BrowserFacadeService service = service(defaultProps());
+        Entity entity = Entity.newBuilder()
+                .setId("react")
+                .setCanonicalName("React")
+                .build();
+        AliasEnrichment pkg = AliasEnrichment.newBuilder()
+                .setEntityId("react")
+                .setAliasText("react")
+                .setMatchPolicy("body_allowed")
+                .setAliasKind("package")
+                .setSurfaceable(true)
+                .setAmbiguityScore(0.0f)
+                .build();
+        assertThat(service.isBridgeSurfaceable(entity, List.of(pkg))).isTrue();
+    }
+
+    @Test
     void highAmbiguityIsDroppedEvenWhenBodyAllowed() {
         BrowserFacadeService service = service(defaultProps());
         Entity ambiguous = Entity.newBuilder()

@@ -909,15 +909,28 @@ public class BrowserFacadeService {
         return results;
     }
 
+    private static final Set<String> BRIDGE_POSITIVE_ALIAS_KINDS =
+            Set.of("package", "repo", "acronym", "url_fragment");
+    private static final Set<String> BRIDGE_POSITIVE_ENTITY_TYPES =
+            Set.of(
+                    "programming_language",
+                    "framework",
+                    "library",
+                    "database",
+                    "company",
+                    "service",
+                    "tool");
+    private static final float BRIDGE_TECH_RELEVANCE_MIN = 0.6f;
+
     boolean isBridgeSurfaceable(Entity entity, List<AliasEnrichment> enrichment) {
         if (!bridgeSurfaceProperties.enabled()) {
             return true;
         }
-        // Primary: if the catalog has classified any of this entity's aliases,
-        // require at least one that's body-allowed + surfaceable + not of an
-        // excluded kind, with ambiguity within bounds. This is the path that
-        // drops canonical-name-only entities like "With" / "Make" / "COM" once
-        // the offline enrichment pipeline has tagged them as common_word.
+        // Stage 1 (negative gate): drop entities whose enrichment is
+        // dominated by excluded kinds (common_word / generated) or
+        // never-surface policy with high ambiguity. This still uses the
+        // "any principled alias rescues" logic — necessary for entities
+        // whose only alias is the canonical name.
         if (enrichment != null && !enrichment.isEmpty()) {
             boolean hasPrincipledSurfaceableAlias =
                     enrichment.stream()
@@ -937,9 +950,36 @@ public class BrowserFacadeService {
                 return false;
             }
         }
-        // Secondary: quality_score floor. Default 0.0 == no filter; operators
-        // can dial this up via /actuator/refresh when enrichment hasn't run yet
-        // to conservatively drop near-zero-quality catalog entries.
+
+        // Stage 2 (positive signal gate — ADR-0005 follow-up): even with
+        // a non-excluded alias, require the entity to exhibit AT LEAST ONE
+        // positive tech signal. Prevents "Make" (canonical alias,
+        // entity_type='unknown', default tech_relevance_score) from
+        // leaking into bridges. Any single signal suffices:
+        //   - tech_relevance_score ≥ BRIDGE_TECH_RELEVANCE_MIN
+        //   - at least one alias with alias_kind ∈ BRIDGE_POSITIVE_ALIAS_KINDS
+        //   - entity_type ∈ BRIDGE_POSITIVE_ENTITY_TYPES
+        // If enrichment is ENTIRELY ABSENT for the entity, the gate is
+        // skipped — that path defers to stage-1's "no exclusion" default
+        // so newly-loaded rows aren't dropped before enrichment runs.
+        if (enrichment != null && !enrichment.isEmpty()) {
+            boolean techRelevant =
+                    entity.getTechRelevanceScore() >= BRIDGE_TECH_RELEVANCE_MIN;
+            boolean hasPositiveAliasKind =
+                    enrichment.stream()
+                            .anyMatch(
+                                    e ->
+                                            BRIDGE_POSITIVE_ALIAS_KINDS.contains(
+                                                    e.getAliasKind()));
+            boolean positiveEntityType =
+                    BRIDGE_POSITIVE_ENTITY_TYPES.contains(entity.getEntityType());
+            if (!(techRelevant || hasPositiveAliasKind || positiveEntityType)) {
+                return false;
+            }
+        }
+
+        // Stage 3 (quality_score floor, opt-in): admin knob for extra
+        // conservatism when enrichment hasn't run everywhere.
         if (bridgeSurfaceProperties.qualityScoreFloor() > 0.0f
                 && entity.getQualityScore() < bridgeSurfaceProperties.qualityScoreFloor()) {
             return false;
