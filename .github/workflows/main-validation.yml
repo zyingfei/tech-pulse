@@ -1,9 +1,8 @@
 name: Main Validation
 
 on:
-  push:
-    branches:
-      - main
+  # Temporarily disable automatic main validation while GitHub-hosted runner quota recovers.
+  workflow_dispatch:
 
 permissions:
   contents: read
