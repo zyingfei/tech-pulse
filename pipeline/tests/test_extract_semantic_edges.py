@@ -398,12 +398,13 @@ class TestPrefectEnrichStage:
         monkeypatch.setenv("PIPELINE_FORCE", "1")
         steps, _ = pp.build_pipeline_plan()
         enrich_steps = [s for s in steps if s.stage == "enrich"]
-        # enrich stage: Extract Semantic Edges + Cleanup Phantom Entities
-        # (dry-run) + Cleanup Phantom Entities (confirm). The cleanup
-        # script's safety gate requires a dry-run CSV before --confirm,
-        # so we split it into two pipeline steps.
-        assert len(enrich_steps) == 3
+        # enrich stage: Enrich Alias Metadata + Extract Semantic Edges +
+        # Cleanup Phantom Entities (dry-run) + Cleanup Phantom Entities
+        # (confirm). The cleanup script's safety gate requires a dry-run
+        # CSV before --confirm, so we split it into two pipeline steps.
+        assert len(enrich_steps) == 4
         step_names = {s.name for s in enrich_steps}
+        assert "Enrich Alias Metadata" in step_names
         assert "Extract Semantic Edges" in step_names
         assert "Cleanup Phantom Entities (dry-run)" in step_names
         assert "Cleanup Phantom Entities (confirm)" in step_names

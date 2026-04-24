@@ -622,12 +622,18 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
     # Runs AFTER load (so the technology + technology_embedding tables are
     # populated) and BEFORE features (so graph-feature computation sees the
     # new edges). Direct DB upsert — no intermediate parquet.
+    # --reclassify-auto tells enrich_alias_metadata to re-derive rows it
+    # previously authored itself (source in AUTO_SOURCES) every run. This
+    # keeps the catalog in sync with classify_alias whenever the rules
+    # evolve. Manually-curated rows (source outside AUTO_SOURCES) are never
+    # touched, so hand-edits stay durable.
     _maybe_add(
         PipelineStep(
             name="Enrich Alias Metadata",
             script="pipeline/src/enrich_alias_metadata.py",
             stage="enrich",
             env_overrides={"DATABASE_URL": db_url},
+            cli_args=("--reclassify-auto",),
         )
     )
 
