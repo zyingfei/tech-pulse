@@ -1,9 +1,8 @@
 name: PR Validation
 
 on:
-  pull_request:
-    branches:
-      - main
+  # Temporarily disable automatic PR validation while GitHub-hosted runner quota recovers.
+  workflow_dispatch:
 
 permissions:
   contents: read
