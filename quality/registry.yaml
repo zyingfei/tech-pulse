@@ -97,15 +97,23 @@ suites:
     artifacts:
       - index-gates.json
 
-  # Placeholder — implemented by workstream D.
   browser_capture_replay:
     owner: browser-companion
     tier: 1
-    command: cd techpulse-browser-companion && npm run quality:replay
+    command: cd techpulse-browser-companion && npm run quality:replay:browser
     fixtureGlob: quality/fixtures/browser-capture/**/*.json
     tags: [capture, linking]
     artifacts:
       - browser-capture-replay.json
+
+  browser_capture_refresh:
+    owner: browser-companion
+    tier: 1
+    command: cd techpulse-browser-companion && npm run quality:capture -- --suite golden
+    fixtureGlob: quality/fixtures/browser-capture/**/*.json
+    tags: [capture]
+    artifacts:
+      - browser-capture.json
 
   gateway_linking_replay:
     owner: gateway
@@ -179,17 +187,19 @@ suites:
   alpha_browser_e2e:
     owner: browser-companion
     tier: 4
-    command: cd techpulse-browser-companion && npm run quality:alpha:e2e
+    command: cd techpulse-browser-companion && npm run quality:e2e
     fixtureGlob: quality/fixtures/ui-e2e/**/*.json
     tags: [alpha, ui, e2e]
     artifacts:
-      - alpha-browser-e2e.json
+      - browser-e2e.json
+      - "*.png"
 
   # Pre-existing companion replay suite surfaced by the registry
   # audit. 7 JSON fixtures already live at
   # techpulse-browser-companion/fixtures/quality/ (distinct from
   # workstream C's 13 fixtures under quality/fixtures/). Workstream D
-  # consolidates both corpora; this entry is a bridge until then.
+  # consolidates both corpora in bd tech-pulse-…; this entry is a
+  # bridge until then.
   browser_e2e_acceptance:
     owner: browser-companion
     tier: 4
@@ -198,7 +208,6 @@ suites:
     tags: [alpha, ui, e2e, capture]
     artifacts:
       - browser-e2e-acceptance.json
-      - alpha-browser-e2e.mp4
 
   # --- Tier 5: alpha canary / shadow --------------------------------
 
