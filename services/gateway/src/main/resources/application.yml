@@ -118,8 +118,40 @@ techpulse:
     features:
       debug: false
 
+  security:
+    # Default is disabled — permits all traffic. `alpha` profile flips this to
+    # cloudflare-access; `local` profile leaves it disabled so local dev stays
+    # ergonomic. The starter's fail-fast guards against accidentally running
+    # alpha profile with dev-header bypass. See docs/security/alpha-access.md.
+    external-auth:
+      mode: disabled
+
 management:
   endpoints:
     web:
       exposure:
         include: health,metrics,prometheus
+
+---
+spring:
+  config:
+    activate:
+      on-profile: alpha
+techpulse:
+  security:
+    external-auth:
+      mode: cloudflare-access
+      team-domain: ${CLOUDFLARE_TEAM_DOMAIN}
+      audience: ${CLOUDFLARE_ACCESS_AUD}
+      required: true
+      allow-dev-header: false
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+techpulse:
+  security:
+    external-auth:
+      mode: disabled
