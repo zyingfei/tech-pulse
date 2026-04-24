@@ -77,30 +77,10 @@ class JdbcCatalogRepositoryIntegrationTest {
                     new JdbcCatalogRepository(
                             new NamedParameterJdbcTemplate(createDataSource(postgres)));
 
-            jdbcTemplate.update(
-                    """
-                    INSERT INTO technology_embedding (tech_id, embedding, version, updated_at)
-                    VALUES (?, CAST(? AS vector), ?, now())
-                    ON CONFLICT (tech_id) DO UPDATE
-                    SET embedding = EXCLUDED.embedding,
-                        version = EXCLUDED.version,
-                        updated_at = EXCLUDED.updated_at
-                    """,
-                    "docker",
-                    vectorLiteral(0),
-                    "all-MiniLM-L6-v2");
-            jdbcTemplate.update(
-                    """
-                    INSERT INTO technology_embedding (tech_id, embedding, version, updated_at)
-                    VALUES (?, CAST(? AS vector), ?, now())
-                    ON CONFLICT (tech_id) DO UPDATE
-                    SET embedding = EXCLUDED.embedding,
-                        version = EXCLUDED.version,
-                        updated_at = EXCLUDED.updated_at
-                    """,
-                    "java",
-                    vectorLiteral(1),
-                    "all-MiniLM-L6-v2");
+            seedTechnology(jdbcTemplate, "docker", "Docker");
+            seedTechnology(jdbcTemplate, "java", "Java");
+            seedEmbedding(jdbcTemplate, "docker", vectorLiteral(0));
+            seedEmbedding(jdbcTemplate, "java", vectorLiteral(1));
 
             List<EntitySimilarity> matches =
                     repository.nearestEntities(unitVector(0), 5, 0.35f);
@@ -123,24 +103,40 @@ class JdbcCatalogRepositoryIntegrationTest {
                     new JdbcCatalogRepository(
                             new NamedParameterJdbcTemplate(createDataSource(postgres)));
 
-            jdbcTemplate.update(
-                    """
-                    INSERT INTO technology_embedding (tech_id, embedding, version, updated_at)
-                    VALUES (?, CAST(? AS vector), ?, now())
-                    ON CONFLICT (tech_id) DO UPDATE
-                    SET embedding = EXCLUDED.embedding,
-                        version = EXCLUDED.version,
-                        updated_at = EXCLUDED.updated_at
-                    """,
-                    "docker",
-                    vectorLiteral(0),
-                    "all-MiniLM-L6-v2");
+            seedTechnology(jdbcTemplate, "docker", "Docker");
+            seedEmbedding(jdbcTemplate, "docker", vectorLiteral(0));
 
             List<EntitySimilarity> matches =
                     repository.nearestEntities(unitVector(1), 5, 0.95f);
 
             assertThat(matches).isEmpty();
         }
+    }
+
+    private static void seedTechnology(JdbcTemplate jdbcTemplate, String id, String name) {
+        jdbcTemplate.update(
+                """
+                INSERT INTO technology (id, name)
+                VALUES (?, ?)
+                ON CONFLICT (id) DO NOTHING
+                """,
+                id,
+                name);
+    }
+
+    private static void seedEmbedding(JdbcTemplate jdbcTemplate, String techId, String vectorLiteral) {
+        jdbcTemplate.update(
+                """
+                INSERT INTO technology_embedding (tech_id, embedding, version, updated_at)
+                VALUES (?, CAST(? AS vector), ?, now())
+                ON CONFLICT (tech_id) DO UPDATE
+                SET embedding = EXCLUDED.embedding,
+                    version = EXCLUDED.version,
+                    updated_at = EXCLUDED.updated_at
+                """,
+                techId,
+                vectorLiteral,
+                "all-MiniLM-L6-v2");
     }
 
     @Test
