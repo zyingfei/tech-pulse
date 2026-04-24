@@ -1,32 +1,23 @@
-# cloudflared tunnel runner. One replica, outbound-only connections to
-# Cloudflare edge. Tunnel credentials are sourced from the k8s Secret created
-# out-of-band by the operator (see deploy/cloudflare/README.md step 1); the
-# actual ingress rules live in the ConfigMap generated from tunnel.yml.
+# cloudflared tunnel runner. One replica, outbound-only connections to the
+# Cloudflare edge. Uses a remotely-managed tunnel (config_src=cloudflare in
+# the Cloudflare Terraform module): all ingress rules live in the Cloudflare
+# dashboard/TF state, and the daemon consumes a single TUNNEL_TOKEN — there
+# is no local tunnel.yml or credentials JSON.
 #
-# This manifest is the SHAPE of the deployment. It will not start successfully
-# until the operator has:
-#   1. run `cloudflared tunnel create techpulse-alpha` and imported the
-#      credentials JSON as the `cloudflared-creds` Secret;
-#   2. copied deploy/cloudflare/tunnel.example.yml to tunnel.yml, filled in
-#      the real tunnel-uuid and domain, and regenerated the
-#      `cloudflared-config` ConfigMap below with those values.
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: cloudflared-config
-data:
-  # PLACEHOLDER — operator regenerates this from deploy/cloudflare/tunnel.yml
-  # before `kubectl apply`. Keeping the ConfigMap present (not empty) avoids
-  # the cloudflared container crash-looping on `--config` before the real
-  # config is dropped in.
-  tunnel.yml: |
-    # Replace with contents of deploy/cloudflare/tunnel.yml once generated.
-    # The placeholder below makes cloudflared exit cleanly with a clear
-    # "configure me" message rather than crash-looping on ENOENT.
-    tunnel: tunnel-not-configured
-    ingress:
-      - service: http_status:503
+# This manifest is the SHAPE of the deployment. It will crashloop until the
+# operator has:
+#   1. applied the alpha Cloudflare Terraform module (creates the tunnel and
+#      emits `tunnel_token` as a sensitive output);
+#   2. created the `cloudflared-token` Secret in namespace techpulse, e.g.
+#        TOKEN=$(terraform -chdir=deploy/cloudflare/terraform \
+#          output -raw tunnel_token)
+#        kubectl -n techpulse create secret generic cloudflared-token \
+#          --from-literal=token="$TOKEN"
+#      (pipe directly — do not echo or log the token).
+#
+# The TF-managed tunnel UUID is stable across TF applies, so rotating the
+# token is a Cloudflare-side operation; kubectl reissue follows the command
+# above.
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -48,9 +39,15 @@ spec:
           args:
             - tunnel
             - --no-autoupdate
-            - --config
-            - /etc/cloudflared/config/tunnel.yml
             - run
+          env:
+            # cloudflared 2024.12.2+ auto-consumes TUNNEL_TOKEN for
+            # remotely-managed tunnels; no --token flag needed.
+            - name: TUNNEL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cloudflared-token
+                  key: token
           resources:
             requests:
               cpu: 50m
@@ -58,13 +55,6 @@ spec:
             limits:
               cpu: 200m
               memory: 256Mi
-          volumeMounts:
-            - name: config
-              mountPath: /etc/cloudflared/config
-              readOnly: true
-            - name: creds
-              mountPath: /etc/cloudflared/creds
-              readOnly: true
           livenessProbe:
             httpGet:
               path: /ready
@@ -77,13 +67,3 @@ spec:
               port: 2000
             initialDelaySeconds: 5
             periodSeconds: 10
-      volumes:
-        - name: config
-          configMap:
-            name: cloudflared-config
-        - name: creds
-          secret:
-            # Created out-of-band: `kubectl create secret generic cloudflared-creds
-            # --from-file=credentials.json=~/.cloudflared/<tunnel-uuid>.json`
-            secretName: cloudflared-creds
-            optional: false
