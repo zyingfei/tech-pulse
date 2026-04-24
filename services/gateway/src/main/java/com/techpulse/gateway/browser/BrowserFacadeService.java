@@ -139,6 +139,12 @@ public class BrowserFacadeService {
                 determineHeadStatus(snapshot, pageEntities, related.degraded(), recommendations.degraded());
         String generatedAt =
                 OffsetDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+        Map<String, List<SignalSource>> debugProvenance =
+                properties.debug()
+                        ? toDebugProvenance(pageEntities, inference.provenanceByEntity())
+                        : null;
+        Map<String, List<String>> candidateSources =
+                properties.debug() ? toCandidateSources(pageEntities, inference.provenanceByEntity()) : null;
 
         return new BrowserAnnotationResponse(
                 headStatus,
@@ -161,7 +167,7 @@ public class BrowserFacadeService {
                         recommendations.degraded()),
                 properties.debug()
                         ? new BrowserAnnotationResponse.AnnotationDebug(
-                                toDebugProvenance(pageEntities, inference.provenanceByEntity()))
+                                debugProvenance, candidateSources)
                         : null);
     }
 
@@ -891,6 +897,22 @@ public class BrowserFacadeService {
             debug.put(entity.id(), provenanceByEntity.getOrDefault(entity.id(), List.of()));
         }
         return debug;
+    }
+
+    private Map<String, List<String>> toCandidateSources(
+            List<BrowserAnnotationResponse.AnnotationEntity> pageEntities,
+            Map<String, List<SignalSource>> provenanceByEntity) {
+        Map<String, List<String>> candidateSources = new LinkedHashMap<>();
+        for (BrowserAnnotationResponse.AnnotationEntity entity : pageEntities) {
+            List<String> kinds =
+                    provenanceByEntity.getOrDefault(entity.id(), List.of()).stream()
+                            .map(SignalSource::kind)
+                            .filter(kind -> kind != null && !kind.isBlank())
+                            .distinct()
+                            .toList();
+            candidateSources.put(entity.id(), kinds);
+        }
+        return candidateSources;
     }
 
     private record AdjacencyWithSource(

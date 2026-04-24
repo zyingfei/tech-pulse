@@ -47,6 +47,49 @@ describe('fixture contracts', () => {
     expect(validate.errors).toBeNull();
   });
 
+  it('accepts optional debug candidate source metadata', () => {
+    const validate = loadFixtureSchema(
+      path.join(process.cwd(), 'src', 'shared', 'contracts', 'schemas', 'browserAnnotation.schema.json'),
+    );
+
+    const valid = validate({
+      headStatus: 'partial',
+      pageEntities: [],
+      alternatives: [],
+      graphRelations: [],
+      bridgeSuggestions: [],
+      memoryRecall: [],
+      searchLinks: [],
+      recommendations: [],
+      metadata: {
+        requestId: 'req-123',
+        generatedAt: '2026-04-22T12:00:00Z',
+        surfaceScope: 'browser_sidepanel',
+        modelFamily: 'browser_ranker',
+        modelVersion: null,
+        scorerFallback: false,
+      },
+      debug: {
+        candidateProvenance: {
+          'entity-1': [
+            {
+              kind: 'meili_title',
+              score: 1,
+              mentionCount: 1,
+              distinctSentenceCount: 1,
+            },
+          ],
+        },
+        candidateSources: {
+          'entity-1': ['meili_title'],
+        },
+      },
+    });
+
+    expect(valid).toBe(true);
+    expect(validate.errors).toBeNull();
+  });
+
   it('validates the offline quality fixture corpus', () => {
     const schemaPath = path.join(
       process.cwd(),

@@ -51,6 +51,14 @@
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
           "description": "Entity titles that MUST NOT appear in the candidate's visible cards. A match triggers a regression verdict. Data-driven — no stopword list in code."
+        },
+        "expectedCandidateSources": {
+          "type": "object",
+          "description": "Map from entity anchor title (case-insensitive) to an array of channel kinds that must appear in debug.candidateSources[entity]. Lets fixtures assert WHERE a surfaced entity came from, not just THAT it surfaced.",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
         }
       }
     }

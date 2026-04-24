@@ -95,4 +95,24 @@ describe('groupAnalysisCards', () => {
     expect(grouped.anchors[0]?.anchorEntity.sourceItem).toBe(analysis.pageEntities[0]);
     expect(grouped.moreToExplore.entities[0]?.sourceItem).toBe(analysis.pageEntities[2]);
   });
+
+  it('derives candidate sources from debug provenance when the summarized field is absent', () => {
+    const analysis = createAnalysis();
+    analysis.debug = {
+      candidateProvenance: {
+        'entity-1': [
+          { kind: 'meili_title', score: 1, mentionCount: 1, distinctSentenceCount: 1 },
+        ],
+        'entity-2': [
+          { kind: 'ac_heading', score: 1, mentionCount: 1, distinctSentenceCount: 1 },
+          { kind: 'ac_heading', score: 0.8, mentionCount: 1, distinctSentenceCount: 1 },
+        ],
+      },
+    };
+
+    const grouped = groupAnalysisCards(analysis);
+
+    expect(grouped.anchors[0]?.anchorEntity.candidateSources).toEqual(['meili_title']);
+    expect(grouped.anchors[1]?.anchorEntity.candidateSources).toEqual(['ac_heading']);
+  });
 });

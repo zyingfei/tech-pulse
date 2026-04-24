@@ -10,6 +10,14 @@ public interface EntityExtractionStrategy {
 
     record ExtractionCandidate(String entityId, double score, List<SignalSource> provenance) {}
 
+    // Known kinds today:
+    // meili_title, meili_heading, meili_selection, meili_body, meili_url, meili_link,
+    // ac_title, ac_heading, ac_selection, ac_body,
+    // token_frequency_alias,
+    // gliner_span, // Phase-3 of roadmap, PR 3
+    // dense_text, // Phase-5 of roadmap, PR 5
+    // url_parser // future
+    // Keep this as a String for forward compatibility with new candidate channels.
     record SignalSource(String kind, double score, int mentionCount, int distinctSentenceCount) {
         public SignalSource(String kind, double score) {
             this(kind, score, 1, 1);
