@@ -5,6 +5,14 @@ import type { PageShape } from '../../content/pageShape';
 
 export type SanityFilterDecision = SanityFilterDiagnostics;
 
+interface SanityFilterOptions {
+  enabled: boolean;
+  shape: PageShape | null;
+  capture: CaptureDiagnostics | null;
+}
+
+const COHERENT_ARTICLE_MIN_TOP_ENTITY_SCORE = 0.3;
+
 const getTopEntityScore = (response: BrowserAnnotationResponse): number =>
   response.pageEntities.reduce((maxScore, entity) => Math.max(maxScore, entity.score), 0);
 
@@ -40,14 +48,28 @@ const buildCorroboration = (response: BrowserAnnotationResponse) => {
   };
 };
 
+const getBaseMinTopEntityScore = (
+  config: SanityFilterConfig,
+  options: SanityFilterOptions,
+): number =>
+  options.capture?.kind === 'coherent_article' && options.shape === 'article_like'
+    ? COHERENT_ARTICLE_MIN_TOP_ENTITY_SCORE
+    : config.minTopEntityScore;
+
+const getCapturePenalty = (options: SanityFilterOptions): number => {
+  if (options.capture?.kind === 'broad_hub') {
+    return 0.25;
+  }
+  if (options.capture?.kind === 'thin_capture' && options.shape === 'list_like_coherent') {
+    return 0.2;
+  }
+  return 0;
+};
+
 export const applySanityFilter = (
   response: BrowserAnnotationResponse,
   config: SanityFilterConfig,
-  options: {
-    enabled: boolean;
-    shape: PageShape | null;
-    capture: CaptureDiagnostics | null;
-  },
+  options: SanityFilterOptions,
 ): SanityFilterDecision => {
   const topEntityScore = getTopEntityScore(response);
   const resultDiversity = getResultDiversity(response);
@@ -55,10 +77,11 @@ export const applySanityFilter = (
   const topEntity = [...response.pageEntities].sort((left, right) => right.score - left.score)[0];
   const topEntityCorroborated = topEntity ? supportingEntityIds.has(topEntity.id) : false;
   const corroboratedEntityCount = supportingEntityIds.size;
-  const capturePenalty =
-    options.capture?.kind === 'broad_hub' ? 0.25 : options.capture?.kind === 'thin_capture' ? 0.2 : 0;
+  const capturePenalty = getCapturePenalty(options);
   const appliedMinTopEntityScore =
-    config.minTopEntityScore + (options.shape === 'list_like_coherent' ? 0.15 : 0) + capturePenalty;
+    getBaseMinTopEntityScore(config, options) +
+    (options.shape === 'list_like_coherent' ? 0.15 : 0) +
+    capturePenalty;
 
   if (!config.enabled || !options.enabled) {
     return {
