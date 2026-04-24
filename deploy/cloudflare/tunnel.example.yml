@@ -1,0 +1,32 @@
+# cloudflared tunnel configuration — example / template.
+# Copy to tunnel.yml, substitute <tunnel-uuid> and <domain>, then mount into
+# the cloudflared Deployment defined in deploy/k3s/cloudflared.yaml.
+#
+# Validate before applying:
+#   cloudflared tunnel ingress validate --config tunnel.yml
+#   cloudflared tunnel ingress rule    --config tunnel.yml \
+#     https://alpha.techpulse.<domain>/api/browser/annotate-page
+
+tunnel: <tunnel-uuid>
+credentials-file: /etc/cloudflared/creds/credentials.json
+
+originRequest:
+  connectTimeout: 10s
+  noTLSVerify: false
+  # keep keepalive so cloudflared pod doesn't rebuild connections on every
+  # request; tune if the homelab shows pooling issues.
+  keepAliveConnections: 10
+  keepAliveTimeout: 90s
+
+# Ingress is evaluated top-to-bottom; first match wins. Cloudflare requires a
+# catch-all as the last rule — anything that doesn't match gets 404.
+ingress:
+  - hostname: alpha.techpulse.<domain>
+    service: http://gateway:8080
+
+  - hostname: admin-alpha.techpulse.<domain>
+    service: http://gateway:8080
+    # Stricter Access policy on this hostname is configured at the Access app
+    # level, not here. See access-policies.example.md.
+
+  - service: http_status:404

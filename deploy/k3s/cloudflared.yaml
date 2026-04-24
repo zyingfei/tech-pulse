@@ -1,0 +1,89 @@
+# cloudflared tunnel runner. One replica, outbound-only connections to
+# Cloudflare edge. Tunnel credentials are sourced from the k8s Secret created
+# out-of-band by the operator (see deploy/cloudflare/README.md step 1); the
+# actual ingress rules live in the ConfigMap generated from tunnel.yml.
+#
+# This manifest is the SHAPE of the deployment. It will not start successfully
+# until the operator has:
+#   1. run `cloudflared tunnel create techpulse-alpha` and imported the
+#      credentials JSON as the `cloudflared-creds` Secret;
+#   2. copied deploy/cloudflare/tunnel.example.yml to tunnel.yml, filled in
+#      the real tunnel-uuid and domain, and regenerated the
+#      `cloudflared-config` ConfigMap below with those values.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cloudflared-config
+data:
+  # PLACEHOLDER — operator regenerates this from deploy/cloudflare/tunnel.yml
+  # before `kubectl apply`. Keeping the ConfigMap present (not empty) avoids
+  # the cloudflared container crash-looping on `--config` before the real
+  # config is dropped in.
+  tunnel.yml: |
+    # Replace with contents of deploy/cloudflare/tunnel.yml once generated.
+    # The placeholder below makes cloudflared exit cleanly with a clear
+    # "configure me" message rather than crash-looping on ENOENT.
+    tunnel: tunnel-not-configured
+    ingress:
+      - service: http_status:503
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflared
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: cloudflared
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: cloudflared
+    spec:
+      containers:
+        - name: cloudflared
+          image: cloudflare/cloudflared:2024.12.2
+          args:
+            - tunnel
+            - --no-autoupdate
+            - --config
+            - /etc/cloudflared/config/tunnel.yml
+            - run
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/cloudflared/config
+              readOnly: true
+            - name: creds
+              mountPath: /etc/cloudflared/creds
+              readOnly: true
+          livenessProbe:
+            httpGet:
+              path: /ready
+              port: 2000
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 2000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+      volumes:
+        - name: config
+          configMap:
+            name: cloudflared-config
+        - name: creds
+          secret:
+            # Created out-of-band: `kubectl create secret generic cloudflared-creds
+            # --from-file=credentials.json=~/.cloudflared/<tunnel-uuid>.json`
+            secretName: cloudflared-creds
+            optional: false
