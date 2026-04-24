@@ -68,7 +68,7 @@ fi
 mkdir -p "$run_dir"
 output="$run_dir/alpha-api-replay.json"
 
-ruby -rjson -rnet/http -ruri -rdigest -rsecurerandom -rtime -e '
+ruby -rjson -ruri -rdigest -rsecurerandom -rtime -rtempfile -ropen3 -e '
   root, run_id, base_url, fixture_glob, output = ARGV
 
   def deep_fetch_trace(value)
@@ -178,20 +178,49 @@ ruby -rjson -rnet/http -ruri -rdigest -rsecurerandom -rtime -e '
       "tabSessionId" => fixture_id
     }
 
+    # Use curl instead of Ruby Net::HTTP. The latter hangs with
+    # "execution expired" on HTTPS POSTs to the Workers proxy in some
+    # environments (TLS handshake / keep-alive quirk), even though
+    # curl returns 200 in ~1s against the same endpoint. curl is
+    # battle-tested for Cloudflare edge + cheap to shell out.
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    http = Net::HTTP.new(endpoint.host, endpoint.port)
-    http.use_ssl = endpoint.scheme == "https"
-    http.open_timeout = Integer(ENV.fetch("QUALITY_ALPHA_OPEN_TIMEOUT", "10"))
-    http.read_timeout = Integer(ENV.fetch("QUALITY_ALPHA_READ_TIMEOUT", "30"))
-    request = Net::HTTP::Post.new(endpoint)
-    request["Content-Type"] = "application/json"
-    request["Accept"] = "application/json"
-    request["traceparent"] = traceparent
-    response = http.request(request, JSON.generate(request_body))
-    latency_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000.0).round(1)
+    open_timeout = Integer(ENV.fetch("QUALITY_ALPHA_OPEN_TIMEOUT", "10"))
+    read_timeout = Integer(ENV.fetch("QUALITY_ALPHA_READ_TIMEOUT", "30"))
+    body_json = JSON.generate(request_body)
+    header_tmp = Tempfile.new("alpha-replay-hdr")
+    body_tmp = Tempfile.new("alpha-replay-body")
+    begin
+      curl_args = [
+        "curl", "-sS",
+        "--connect-timeout", open_timeout.to_s,
+        "--max-time", (open_timeout + read_timeout).to_s,
+        "-X", "POST",
+        "-H", "Content-Type: application/json",
+        "-H", "Accept: application/json",
+        "-H", "traceparent: #{traceparent}",
+        "-D", header_tmp.path,
+        "-o", body_tmp.path,
+        "-w", "%{http_code}",
+        "--data-binary", "@-",
+        endpoint.to_s
+      ]
+      status_code_str, _stderr, curl_status = Open3.capture3(*curl_args, stdin_data: body_json)
+      latency_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000.0).round(1)
+      unless curl_status.success?
+        raise "curl exit #{curl_status.exitstatus}: #{_stderr.strip}"
+      end
+      http_code = status_code_str.strip.to_i
+      response_body_raw = File.read(body_tmp.path)
+      response_headers_raw = File.read(header_tmp.path)
+    ensure
+      header_tmp.close!
+      body_tmp.close!
+    end
 
-    body = JSON.parse(response.body) rescue {"_raw" => response.body.to_s[0, 500]}
-    echoed_trace = response["traceparent"].to_s[/[0-9a-f]{32}/] || response["x-trace-id"] || deep_fetch_trace(body) || trace_id
+    body = JSON.parse(response_body_raw) rescue {"_raw" => response_body_raw.to_s[0, 500]}
+    header_traceparent = response_headers_raw[/(?i)^traceparent:\s*(\S+)/, 1]
+    header_x_trace = response_headers_raw[/(?i)^x-trace-id:\s*(\S+)/, 1]
+    echoed_trace = (header_traceparent && header_traceparent[/[0-9a-f]{32}/]) || header_x_trace || deep_fetch_trace(body) || trace_id
     labels = response_labels(body)
     expect = fixture["expect"] || {}
     expected = Array(expect["expectedAnchors"])
@@ -203,7 +232,7 @@ ruby -rjson -rnet/http -ruri -rdigest -rsecurerandom -rtime -e '
     max_forbidden = expect.fetch("maxForbiddenAnchors", 0).to_i
 
     failures = []
-    failures << "HTTP #{response.code}" unless response.is_a?(Net::HTTPSuccess)
+    failures << "HTTP #{http_code}" unless http_code.between?(200, 299)
     failures << "expected anchor recall #{recall.round(2)} < #{min_recall}" if recall < min_recall
     failures << "forbidden anchors present: #{forbidden_hits.join(", ")}" if forbidden_hits.length > max_forbidden
     failures << "headStatus=#{body["headStatus"]}" if body["headStatus"].to_s == "error"
@@ -212,7 +241,7 @@ ruby -rjson -rnet/http -ruri -rdigest -rsecurerandom -rtime -e '
       "fixture" => fixture_id,
       "path" => path.sub("#{root}/", ""),
       "status" => failures.empty? ? "pass" : "fail",
-      "httpStatus" => response.code.to_i,
+      "httpStatus" => http_code,
       "latencyMs" => latency_ms,
       "traceId" => echoed_trace,
       "traceparent" => traceparent,
@@ -234,18 +263,28 @@ ruby -rjson -rnet/http -ruri -rdigest -rsecurerandom -rtime -e '
       }
     end
   rescue StandardError => e
+    # Preserve whatever diagnostics were captured before the raise.
+    # (http_code, latency_ms, header_traceparent may be nil if we
+    # blew up before the curl call completed.)
+    recorded_http = defined?(http_code) ? http_code : nil
+    recorded_latency = defined?(latency_ms) ? latency_ms : nil
+    recorded_trace = (defined?(echoed_trace) && echoed_trace) || trace_id
     regressions << {
       "suite" => "alpha_api_replay",
       "id" => fixture_id || path,
       "severity" => "high",
       "message" => e.message,
-      "traceId" => trace_id
+      "httpStatus" => recorded_http,
+      "latencyMs" => recorded_latency,
+      "traceId" => recorded_trace
     }
     results << {
       "fixture" => fixture_id || File.basename(path),
       "path" => path.sub("#{root}/", ""),
       "status" => "fail",
-      "traceId" => trace_id,
+      "httpStatus" => recorded_http,
+      "latencyMs" => recorded_latency,
+      "traceId" => recorded_trace,
       "failures" => [e.message]
     }
   end
