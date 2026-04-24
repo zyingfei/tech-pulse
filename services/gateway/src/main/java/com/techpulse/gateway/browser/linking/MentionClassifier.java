@@ -52,10 +52,16 @@ public class MentionClassifier {
   private static final int SURROUNDING_TECH_CAP = 3;
 
   private final LinkingProperties properties;
+  private final double topicFitWeight;
 
   @Autowired
   public MentionClassifier(LinkingProperties properties) {
+    this(properties, W_TOPIC_FIT);
+  }
+
+  MentionClassifier(LinkingProperties properties, double topicFitWeight) {
     this.properties = properties;
+    this.topicFitWeight = topicFitWeight;
   }
 
   public MentionClassifier() {
@@ -120,7 +126,7 @@ public class MentionClassifier {
       reasons.add("surrounding_tech");
     }
     if (features.topicFit() != null) {
-      score += W_TOPIC_FIT * clamp(features.topicFit());
+      score += topicFitWeight * clamp(features.topicFit());
       reasons.add("topic_fit");
     } else {
       reasons.add("topic_fit_absent");
