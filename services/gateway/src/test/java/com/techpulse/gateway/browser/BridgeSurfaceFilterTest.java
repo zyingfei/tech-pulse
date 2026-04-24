@@ -15,9 +15,12 @@ import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy;
 import com.techpulse.gateway.browser.extraction.NerSidecarClient;
 import com.techpulse.gateway.config.RequestContextFactory;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
+import com.techpulse.gateway.rest.dto.BrowserAnnotationResponse;
 import com.techpulse.proto.catalog.AliasEnrichment;
 import com.techpulse.proto.catalog.Entity;
 import com.techpulse.proto.common.RequestContext;
+import com.techpulse.proto.recommendation.DiscoverTechnologiesResponse;
+import com.techpulse.proto.recommendation.Recommendation;
 import io.micrometer.observation.ObservationRegistry;
 import java.util.List;
 import java.util.Map;
@@ -158,6 +161,90 @@ class BridgeSurfaceFilterTest {
                 .build();
 
         assertThat(service.isBridgeSurfaceable(tinyJunk, List.of())).isFalse();
+    }
+
+    @Test
+    void toRecommendationsDropsCommonWordEntityAlongsideBridgeFilter() {
+        // The Recommendation card path is a separate response field from
+        // bridgeSuggestions but shares the same upstream recommendation
+        // service. This test verifies both fields converge on the same
+        // governance decision — junk tagged common_word must not leak to
+        // either surface even when the other passes.
+        BrowserFacadeService service = service(defaultProps());
+
+        Entity make = Entity.newBuilder()
+                .setId("make")
+                .setCanonicalName("Make")
+                .setQualityScore(0.6f)
+                .build();
+        Entity react = Entity.newBuilder()
+                .setId("react")
+                .setCanonicalName("React")
+                .setQualityScore(0.9f)
+                .build();
+
+        DiscoverTechnologiesResponse upstream = DiscoverTechnologiesResponse.newBuilder()
+                .addRecommendations(
+                        Recommendation.newBuilder().setEntityId("make").setScore(0.9f).build())
+                .addRecommendations(
+                        Recommendation.newBuilder().setEntityId("react").setScore(0.8f).build())
+                .build();
+
+        AliasDictionaryService dictionary = mock(AliasDictionaryService.class);
+        when(dictionary.aliasEnrichmentByEntityId())
+                .thenReturn(Map.of(
+                        "make",
+                        List.of(AliasEnrichment.newBuilder()
+                                .setEntityId("make")
+                                .setAliasText("make")
+                                .setMatchPolicy("body_allowed")
+                                .setAliasKind("common_word")
+                                .setSurfaceable(true)
+                                .setAmbiguityScore(0.0f)
+                                .build()),
+                        "react",
+                        List.of(AliasEnrichment.newBuilder()
+                                .setEntityId("react")
+                                .setAliasText("react")
+                                .setMatchPolicy("body_allowed")
+                                .setAliasKind("package")
+                                .setSurfaceable(true)
+                                .setAmbiguityScore(0.0f)
+                                .build())));
+        BrowserFacadeService filteringService = serviceWithDictionary(defaultProps(), dictionary);
+
+        BrowserFacadeService.RecommendationResult result =
+                new BrowserFacadeService.RecommendationResult(
+                        upstream, Map.of("make", make, "react", react), false);
+
+        List<BrowserAnnotationResponse.Recommendation> recommendations =
+                filteringService.toRecommendations(result);
+
+        assertThat(recommendations)
+                .extracting(BrowserAnnotationResponse.Recommendation::entityId)
+                .containsExactly("react")
+                .doesNotContain("make");
+    }
+
+    private static BrowserFacadeService serviceWithDictionary(
+            BridgeSurfaceProperties bridgeProps, AliasDictionaryService dictionary) {
+        RequestContextFactory factory = mock(RequestContextFactory.class);
+        when(factory.create()).thenReturn(RequestContext.getDefaultInstance());
+        return new BrowserFacadeService(
+                mock(InternalGrpcClients.class),
+                factory,
+                minimalProperties(),
+                corroboration(),
+                topicFit(),
+                denseRetrieval(),
+                ner(),
+                bridgeProps,
+                mock(TopicFitService.class),
+                new ObjectMapper(),
+                Map.<String, EntityExtractionStrategy>of(),
+                dictionary,
+                (text, labels) -> new NerSidecarClient.SpanResponse(List.of(), false),
+                ObservationRegistry.NOOP);
     }
 
     @Test

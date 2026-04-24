@@ -830,19 +830,32 @@ public class BrowserFacadeService {
         return true;
     }
 
-    private List<BrowserAnnotationResponse.Recommendation> toRecommendations(
+    List<BrowserAnnotationResponse.Recommendation> toRecommendations(
             RecommendationResult recommendationResult) {
         if (recommendationResult.degraded()
                 || recommendationResult.recommendationResponse() == null) {
             return List.of();
         }
 
+        Map<String, List<AliasEnrichment>> enrichmentByEntityId =
+                aliasDictionaryService == null
+                        ? Map.of()
+                        : aliasDictionaryService.aliasEnrichmentByEntityId();
+
         List<BrowserAnnotationResponse.Recommendation> results = new ArrayList<>();
+        int droppedByGovernance = 0;
         for (Recommendation recommendation :
                 recommendationResult.recommendationResponse().getRecommendationsList().stream()
                         .limit(10)
                         .toList()) {
             Entity entity = recommendationResult.entitiesById().get(recommendation.getEntityId());
+            if (entity != null
+                    && !isBridgeSurfaceable(
+                            entity,
+                            enrichmentByEntityId.getOrDefault(entity.getId(), List.of()))) {
+                droppedByGovernance++;
+                continue;
+            }
             results.add(
                     new BrowserAnnotationResponse.Recommendation(
                             recommendation.getEntityId(),
@@ -853,6 +866,11 @@ public class BrowserFacadeService {
                             recommendation.getReasonRefsList().stream()
                                     .map(reason -> reason.getKey())
                                     .toList()));
+        }
+        if (droppedByGovernance > 0) {
+            log.debug(
+                    "browser recommendation governance filter dropped {} entries",
+                    droppedByGovernance);
         }
         return results;
     }
@@ -1455,7 +1473,7 @@ public class BrowserFacadeService {
             Map<String, Entity> relatedEntitiesById,
             boolean degraded) {}
 
-    private record RecommendationResult(
+    record RecommendationResult(
             DiscoverTechnologiesResponse recommendationResponse,
             Map<String, Entity> entitiesById,
             boolean degraded) {}
