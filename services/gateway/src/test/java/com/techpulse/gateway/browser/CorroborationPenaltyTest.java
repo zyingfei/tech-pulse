@@ -13,6 +13,7 @@ import com.techpulse.gateway.config.RequestContextFactory;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
 import com.techpulse.proto.catalog.Entity;
 import com.techpulse.proto.common.RequestContext;
+import io.micrometer.observation.ObservationRegistry;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -21,10 +22,9 @@ import org.junit.jupiter.api.Test;
 /**
  * Pure-function tests for the corroboration penalty.
  *
- * <p>Note: the "penalty runs before pageEntityLimit truncation" ordering is covered
- * end-to-end by {@link BrowserFacadeServiceTest} (which uses real in-process gRPC
- * fixtures) — we don't duplicate that here because final gRPC stub classes can't
- * be Mockito-mocked.
+ * <p>Note: the "penalty runs before pageEntityLimit truncation" ordering is covered end-to-end by
+ * {@link BrowserFacadeServiceTest} (which uses real in-process gRPC fixtures) — we don't duplicate
+ * that here because final gRPC stub classes can't be Mockito-mocked.
  */
 class CorroborationPenaltyTest {
 
@@ -102,7 +102,8 @@ class CorroborationPenaltyTest {
                 new DenseRetrievalProperties(false, 0.35d, 25, 250, 4000),
                 mock(TopicFitService.class),
                 new ObjectMapper(),
-                Map.of());
+                Map.of(),
+                ObservationRegistry.NOOP);
     }
 
     private static BrowserFacadeProperties properties(String strategy, int pageEntityLimit) {
@@ -162,7 +163,8 @@ class CorroborationPenaltyTest {
 
     private static RequestContextFactory requestContextFactory() {
         RequestContextFactory factory = mock(RequestContextFactory.class);
-        when(factory.create()).thenReturn(RequestContext.newBuilder().setRequestId("req-1").build());
+        when(factory.create())
+                .thenReturn(RequestContext.newBuilder().setRequestId("req-1").build());
         return factory;
     }
 }

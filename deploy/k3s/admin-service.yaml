@@ -66,7 +66,12 @@ spec:
         - name: admin-service
           image: techpulse/admin-service:test-env
           imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: otel-common-env
           env:
+            - name: OTEL_SERVICE_NAME
+              value: admin-service
             - name: SPRING_DATASOURCE_URL
               value: jdbc:postgresql://postgres:5432/techpulse
             - name: SPRING_DATASOURCE_USERNAME

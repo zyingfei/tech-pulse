@@ -34,7 +34,12 @@ spec:
         - name: trend-signal
           image: techpulse/trend-signal:test-env
           imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: otel-common-env
           env:
+            - name: OTEL_SERVICE_NAME
+              value: trend-signal
             - name: POSTGRES_HOST
               value: postgres
             - name: POSTGRES_DB
@@ -88,7 +93,12 @@ spec:
         - name: recommendation
           image: techpulse/recommendation:test-env
           imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: otel-common-env
           env:
+            - name: OTEL_SERVICE_NAME
+              value: recommendation
             - name: POSTGRES_HOST
               value: postgres
             - name: POSTGRES_DB
@@ -160,7 +170,12 @@ spec:
         - name: graph-adjacency
           image: techpulse/graph-adjacency:test-env
           imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: otel-common-env
           env:
+            - name: OTEL_SERVICE_NAME
+              value: graph-adjacency
             - name: POSTGRES_HOST
               value: postgres
             - name: POSTGRES_DB
@@ -214,7 +229,12 @@ spec:
         - name: insight
           image: techpulse/insight:test-env
           imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: otel-common-env
           env:
+            - name: OTEL_SERVICE_NAME
+              value: insight
             - name: POSTGRES_HOST
               value: postgres
             - name: POSTGRES_DB
@@ -274,7 +294,12 @@ spec:
         - name: streaming-signal
           image: techpulse/streaming-signal:test-env
           imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: otel-common-env
           env:
+            - name: OTEL_SERVICE_NAME
+              value: streaming-signal
             - name: REDIS_HOST
               value: redis
             - name: REDIS_PORT

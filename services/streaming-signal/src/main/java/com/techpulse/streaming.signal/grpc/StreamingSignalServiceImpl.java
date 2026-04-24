@@ -15,6 +15,8 @@ import com.techpulse.proto.streaming.StreamingSignalServiceGrpc;
 import com.techpulse.proto.streaming.UserEventEnvelope;
 import com.techpulse.streaming.signal.kafka.UserEventPublisher;
 import io.grpc.stub.StreamObserver;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import net.devh.boot.grpc.server.service.GrpcService;
 
 @GrpcService
@@ -22,9 +24,12 @@ public class StreamingSignalServiceImpl
         extends StreamingSignalServiceGrpc.StreamingSignalServiceImplBase {
 
     private final UserEventPublisher publisher;
+    private final ObservationRegistry observationRegistry;
 
-    public StreamingSignalServiceImpl(UserEventPublisher publisher) {
+    public StreamingSignalServiceImpl(
+            UserEventPublisher publisher, ObservationRegistry observationRegistry) {
         this.publisher = publisher;
+        this.observationRegistry = observationRegistry;
     }
 
     @Override
@@ -78,12 +83,35 @@ public class StreamingSignalServiceImpl
             RecordUserEventRequest request,
             StreamObserver<RecordUserEventResponse> responseObserver) {
         UserEventEnvelope envelope = request.getEvent();
-        String eventId = publisher.publish(envelope);
-        responseObserver.onNext(
-                RecordUserEventResponse.newBuilder()
-                        .setEventId(eventId)
-                        .setStatus("accepted")
-                        .build());
-        responseObserver.onCompleted();
+        Observation obs =
+                Observation.createNotStarted(
+                                "techpulse.streaming.record_user_event", observationRegistry)
+                        .lowCardinalityKeyValue(
+                                "tp.event_type", safeLowCard(envelope.getEventType()))
+                        .lowCardinalityKeyValue("tp.surface", safeLowCard(envelope.getSource()));
+        obs.start();
+        try (Observation.Scope ignored = obs.openScope()) {
+            String eventId = publisher.publish(envelope);
+            responseObserver.onNext(
+                    RecordUserEventResponse.newBuilder()
+                            .setEventId(eventId)
+                            .setStatus("accepted")
+                            .build());
+            responseObserver.onCompleted();
+        } catch (RuntimeException e) {
+            obs.error(e);
+            throw e;
+        } finally {
+            obs.stop();
+        }
+    }
+
+    // Keep span / spanmetrics cardinality bounded even if upstream sends
+    // junk event_type / source strings.
+    private static String safeLowCard(String s) {
+        if (s == null || s.isBlank()) {
+            return "unknown";
+        }
+        return s.length() > 32 ? s.substring(0, 32) : s;
     }
 }

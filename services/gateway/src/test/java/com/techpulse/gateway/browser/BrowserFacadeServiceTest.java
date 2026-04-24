@@ -56,6 +56,7 @@ import io.grpc.Status;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.StreamObserver;
+import io.micrometer.observation.ObservationRegistry;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -78,7 +79,8 @@ class BrowserFacadeServiceTest {
                 grpcFixture(
                         Map.of(postgres.getId(), postgres),
                         request -> {
-                            SearchEntitiesResponse.Builder response = SearchEntitiesResponse.newBuilder();
+                            SearchEntitiesResponse.Builder response =
+                                    SearchEntitiesResponse.newBuilder();
                             if (request.getQuery().toLowerCase().contains("postgres")) {
                                 response.addResults(searchHit(postgres, 1.0f, 0.8f));
                             }
@@ -99,7 +101,8 @@ class BrowserFacadeServiceTest {
                             denseRetrievalProperties(false),
                             topicFitService(grpcClients, true),
                             new ObjectMapper(),
-                            Map.of("token_frequency", strategy));
+                            Map.of("token_frequency", strategy),
+                            ObservationRegistry.NOOP);
 
             BrowserAnnotationResponse response =
                     service.annotatePage(request(titleSnapshot("PostgreSQL guide")));
@@ -129,7 +132,12 @@ class BrowserFacadeServiceTest {
 
             AliasDictionaryService dictionary = mock(AliasDictionaryService.class);
             Trie trie =
-                    Trie.builder().ignoreCase().onlyWholeWords().ignoreOverlaps().addKeyword("cloud").build();
+                    Trie.builder()
+                            .ignoreCase()
+                            .onlyWholeWords()
+                            .ignoreOverlaps()
+                            .addKeyword("cloud")
+                            .build();
             when(dictionary.bodyTrie()).thenReturn(trie);
             when(dictionary.titleHeadingTrie()).thenReturn(trie);
             when(dictionary.patternToEntityId()).thenReturn(Map.of("cloud", "aws_cloud_services"));
@@ -152,7 +160,8 @@ class BrowserFacadeServiceTest {
                                     strategy,
                                     "token_frequency",
                                     new TokenFrequencyExtractionStrategy(
-                                            grpcClients, properties("token_frequency", false))));
+                                            grpcClients, properties("token_frequency", false))),
+                            ObservationRegistry.NOOP);
 
             BrowserAnnotationResponse response =
                     service.annotatePage(
@@ -197,7 +206,12 @@ class BrowserFacadeServiceTest {
 
             AliasDictionaryService dictionary = mock(AliasDictionaryService.class);
             Trie trie =
-                    Trie.builder().ignoreCase().onlyWholeWords().ignoreOverlaps().addKeyword("cloud").build();
+                    Trie.builder()
+                            .ignoreCase()
+                            .onlyWholeWords()
+                            .ignoreOverlaps()
+                            .addKeyword("cloud")
+                            .build();
             when(dictionary.bodyTrie()).thenReturn(trie);
             when(dictionary.titleHeadingTrie()).thenReturn(trie);
             when(dictionary.patternToEntityId()).thenReturn(Map.of("cloud", "aws_cloud_services"));
@@ -218,7 +232,8 @@ class BrowserFacadeServiceTest {
                                     new MeiliAcExtractionStrategy(properties, dictionary, client),
                                     "token_frequency",
                                     new TokenFrequencyExtractionStrategy(
-                                            grpcClients, properties("token_frequency", false))));
+                                            grpcClients, properties("token_frequency", false))),
+                            ObservationRegistry.NOOP);
 
             BrowserAnnotationResponse response =
                     service.annotatePage(request(titleSnapshot("Cloud migration")));
@@ -241,7 +256,8 @@ class BrowserFacadeServiceTest {
                                 kafka.getId(), kafka,
                                 zookeeper.getId(), zookeeper),
                         request -> {
-                            SearchEntitiesResponse.Builder response = SearchEntitiesResponse.newBuilder();
+                            SearchEntitiesResponse.Builder response =
+                                    SearchEntitiesResponse.newBuilder();
                             String query = request.getQuery().toLowerCase();
                             if (query.contains("postgres")) {
                                 response.addResults(searchHit(postgres, 1.0f, 0.8f));
@@ -275,7 +291,8 @@ class BrowserFacadeServiceTest {
                             denseRetrievalProperties(false),
                             topicFitService(grpcClients, true),
                             new ObjectMapper(),
-                            Map.of("token_frequency", strategy));
+                            Map.of("token_frequency", strategy),
+                            ObservationRegistry.NOOP);
 
             BrowserAnnotationResponse response =
                     service.annotatePage(request(titleSnapshot("PostgreSQL Kafka guide")));
@@ -287,8 +304,10 @@ class BrowserFacadeServiceTest {
             assertThat(response.graphRelations())
                     .extracting(BrowserAnnotationResponse.AnnotationRelation::reasonCode)
                     .containsExactly("co_occurrence", "graph_only");
-            assertThat(response.graphRelations().get(0).rerankedScore()).isCloseTo(0.6d, within(0.0001d));
-            assertThat(response.graphRelations().get(1).rerankedScore()).isCloseTo(0.55d, within(0.0001d));
+            assertThat(response.graphRelations().get(0).rerankedScore())
+                    .isCloseTo(0.6d, within(0.0001d));
+            assertThat(response.graphRelations().get(1).rerankedScore())
+                    .isCloseTo(0.55d, within(0.0001d));
         }
     }
 
@@ -311,7 +330,8 @@ class BrowserFacadeServiceTest {
 
             AliasDictionaryService dictionary = mock(AliasDictionaryService.class);
             when(dictionary.bodyTrie())
-                    .thenReturn(Trie.builder().ignoreCase().onlyWholeWords().ignoreOverlaps().build());
+                    .thenReturn(
+                            Trie.builder().ignoreCase().onlyWholeWords().ignoreOverlaps().build());
             when(dictionary.titleHeadingTrie())
                     .thenReturn(
                             Trie.builder()
@@ -338,7 +358,8 @@ class BrowserFacadeServiceTest {
                                     new MeiliAcExtractionStrategy(properties, dictionary, client),
                                     "token_frequency",
                                     new TokenFrequencyExtractionStrategy(
-                                            grpcClients, properties("token_frequency"))));
+                                            grpcClients, properties("token_frequency"))),
+                            ObservationRegistry.NOOP);
 
             BrowserAnnotationResponse response =
                     service.annotatePage(
@@ -369,7 +390,10 @@ class BrowserFacadeServiceTest {
                         request -> ResolveAliasResponse.newBuilder().setFound(false).build(),
                         request -> GetRelatedTechnologiesResponse.getDefaultInstance(),
                         request -> BatchGetEmbeddingsResponse.getDefaultInstance(),
-                        request -> EmbedTextResponse.newBuilder().addAllEmbedding(unitEmbedding()).build(),
+                        request ->
+                                EmbedTextResponse.newBuilder()
+                                        .addAllEmbedding(unitEmbedding())
+                                        .build(),
                         request ->
                                 FindEntitiesByTextResponse.newBuilder()
                                         .addMatches(
@@ -390,7 +414,8 @@ class BrowserFacadeServiceTest {
                             denseRetrievalProperties(false),
                             topicFitService(grpcClients, true),
                             new ObjectMapper(),
-                            Map.of("custom", (snapshot, context) -> List.of()));
+                            Map.of("custom", (snapshot, context) -> List.of()),
+                            ObservationRegistry.NOOP);
 
             BrowserAnnotationResponse response =
                     service.annotatePage(request(titleSnapshot("MicroVM and hypervisor notes")));
@@ -443,7 +468,8 @@ class BrowserFacadeServiceTest {
                             denseRetrievalProperties(true),
                             topicFitService(grpcClients, true),
                             new ObjectMapper(),
-                            Map.of("custom", (snapshot, context) -> List.of()));
+                            Map.of("custom", (snapshot, context) -> List.of()),
+                            ObservationRegistry.NOOP);
 
             BrowserAnnotationResponse response =
                     service.annotatePage(request(titleSnapshot("QEMU virtualization notes")));
@@ -479,7 +505,8 @@ class BrowserFacadeServiceTest {
                             denseRetrievalProperties(true),
                             topicFitService(grpcClients, true),
                             new ObjectMapper(),
-                            Map.of("custom", titleStrategy("postgres", 0.8d)));
+                            Map.of("custom", titleStrategy("postgres", 0.8d)),
+                            ObservationRegistry.NOOP);
 
             BrowserAnnotationResponse response =
                     service.annotatePage(request(titleSnapshot("PostgreSQL guide")));
@@ -522,7 +549,8 @@ class BrowserFacadeServiceTest {
                             denseRetrievalProperties(true),
                             topicFitService(grpcClients, true),
                             new ObjectMapper(),
-                            Map.of("custom", titleStrategy("postgres", 0.8d)));
+                            Map.of("custom", titleStrategy("postgres", 0.8d)),
+                            ObservationRegistry.NOOP);
 
             BrowserAnnotationResponse response =
                     service.annotatePage(request(titleSnapshot("PostgreSQL guide")));
@@ -571,7 +599,8 @@ class BrowserFacadeServiceTest {
                                                             0.82d,
                                                             0,
                                                             10)),
-                                            false));
+                                            false),
+                                            ObservationRegistry.NOOP);
 
             BrowserAnnotationResponse response =
                     service.annotatePage(request(titleSnapshot("Kubernetes notes")));
@@ -616,7 +645,8 @@ class BrowserFacadeServiceTest {
                                                             0.82d,
                                                             0,
                                                             10)),
-                                            false));
+                                            false),
+                                            ObservationRegistry.NOOP);
 
             BrowserAnnotationResponse response =
                     service.annotatePage(request(titleSnapshot("Kubernetes notes")));
@@ -655,7 +685,8 @@ class BrowserFacadeServiceTest {
                             dictionary,
                             (text, labels) -> {
                                 throw new IllegalStateException("timeout");
-                            });
+                            },
+                            ObservationRegistry.NOOP);
 
             BrowserAnnotationResponse response =
                     service.annotatePage(request(titleSnapshot("PostgreSQL guide")));
@@ -706,7 +737,8 @@ class BrowserFacadeServiceTest {
                             new ObjectMapper(),
                             Map.of(
                                     "meili_ac",
-                                    new MeiliAcExtractionStrategy(properties, dictionary, client)));
+                                    new MeiliAcExtractionStrategy(properties, dictionary, client)),
+                            ObservationRegistry.NOOP);
 
             BrowserAnnotationResponse response =
                     service.annotatePage(request(titleSnapshot("Kubernetes guide")));
@@ -714,13 +746,158 @@ class BrowserFacadeServiceTest {
             assertThat(response.debug()).isNotNull();
             assertThat(response.debug().candidateProvenance()).containsKey("kubernetes");
             assertThat(response.debug().candidateSources()).containsKey("kubernetes");
-            assertThat(response.debug().candidateSources().get("kubernetes")).contains("meili_title");
+            assertThat(response.debug().candidateSources().get("kubernetes"))
+                    .contains("meili_title");
+        }
+    }
+
+    @Test
+    void annotatePage_emitsObservationTree_withSafeLowCardinalityAttributes() throws Exception {
+        Entity postgres = entity("postgres", "PostgreSQL", "Relational database");
+        try (GrpcFixture grpcFixture =
+                grpcFixture(
+                        Map.of(postgres.getId(), postgres),
+                        request -> {
+                            SearchEntitiesResponse.Builder response =
+                                    SearchEntitiesResponse.newBuilder();
+                            if (request.getQuery().toLowerCase().contains("postgres")) {
+                                response.addResults(searchHit(postgres, 1.0f, 0.8f));
+                            }
+                            return response.setTotalCount(response.getResultsCount()).build();
+                        },
+                        request -> ResolveAliasResponse.newBuilder().setFound(false).build())) {
+            InternalGrpcClients grpcClients = grpcFixture.grpcClients();
+            BrowserFacadeProperties properties = properties("token_frequency", false);
+            io.micrometer.observation.tck.TestObservationRegistry registry =
+                    io.micrometer.observation.tck.TestObservationRegistry.create();
+            BrowserFacadeService service =
+                    new BrowserFacadeService(
+                            grpcClients,
+                            requestContextFactory(),
+                            properties,
+                            corroborationProperties(),
+                            topicFitProperties(true),
+                            denseRetrievalProperties(false),
+                            topicFitService(grpcClients, true),
+                            new ObjectMapper(),
+                            Map.of(
+                                    "token_frequency",
+                                    new TokenFrequencyExtractionStrategy(grpcClients, properties)),
+                            registry);
+
+            service.annotatePage(request(titleSnapshot("PostgreSQL guide")));
+
+            io.micrometer.observation.tck.TestObservationRegistryAssert.assertThat(registry)
+                    .hasObservationWithNameEqualTo("techpulse.browser.annotate")
+                    .that()
+                    .hasLowCardinalityKeyValue("tp.surface", "browser_sidepanel")
+                    .hasLowCardinalityKeyValue("tp.head_status", "complete")
+                    .hasBeenStopped();
+            io.micrometer.observation.tck.TestObservationRegistryAssert.assertThat(registry)
+                    .hasObservationWithNameEqualTo("techpulse.browser.annotate.infer_entities");
+            io.micrometer.observation.tck.TestObservationRegistryAssert.assertThat(registry)
+                    .hasObservationWithNameEqualTo("techpulse.browser.annotate.fetch_related");
+            io.micrometer.observation.tck.TestObservationRegistryAssert.assertThat(registry)
+                    .hasObservationWithNameEqualTo(
+                            "techpulse.browser.annotate.fetch_recommendations");
+            io.micrometer.observation.tck.TestObservationRegistryAssert.assertThat(registry)
+                    .hasObservationWithNameEqualTo("techpulse.browser.annotate.assemble_response");
+        }
+    }
+
+    @Test
+    void ingestEvents_emitsObservation_withBatchAndAcceptedCounts() throws Exception {
+        // The gRPC BlockingStub is final, so route through a real in-process
+        // server instead of trying to mock the stub.
+        String serverName = InProcessServerBuilder.generateName();
+        Server server =
+                InProcessServerBuilder.forName(serverName)
+                        .directExecutor()
+                        .addService(
+                                new com.techpulse.proto.streaming.StreamingSignalServiceGrpc
+                                        .StreamingSignalServiceImplBase() {
+                                    @Override
+                                    public void recordUserEvent(
+                                            com.techpulse.proto.streaming.RecordUserEventRequest
+                                                    req,
+                                            StreamObserver<
+                                                            com.techpulse.proto.streaming
+                                                                    .RecordUserEventResponse>
+                                                    obs) {
+                                        obs.onNext(
+                                                com.techpulse.proto.streaming
+                                                        .RecordUserEventResponse.newBuilder()
+                                                        .setEventId("evt-1")
+                                                        .setStatus("accepted")
+                                                        .build());
+                                        obs.onCompleted();
+                                    }
+                                })
+                        .build()
+                        .start();
+        ManagedChannel channel =
+                InProcessChannelBuilder.forName(serverName).directExecutor().build();
+        try {
+            InternalGrpcClients grpcClients = mock(InternalGrpcClients.class);
+            when(grpcClients.getStreamingSignalServiceStub())
+                    .thenReturn(
+                            com.techpulse.proto.streaming.StreamingSignalServiceGrpc
+                                    .newBlockingStub(channel));
+
+            io.micrometer.observation.tck.TestObservationRegistry registry =
+                    io.micrometer.observation.tck.TestObservationRegistry.create();
+            BrowserFacadeProperties properties = properties("token_frequency", false);
+            BrowserFacadeService service =
+                    new BrowserFacadeService(
+                            grpcClients,
+                            requestContextFactory(),
+                            properties,
+                            corroborationProperties(),
+                            topicFitProperties(true),
+                            denseRetrievalProperties(false),
+                            topicFitService(grpcClients, true),
+                            new ObjectMapper(),
+                            Map.of(
+                                    "token_frequency",
+                                    new TokenFrequencyExtractionStrategy(grpcClients, properties)),
+                            registry);
+
+            com.techpulse.gateway.rest.dto.BrowserEventsBatchRequest batch =
+                    new com.techpulse.gateway.rest.dto.BrowserEventsBatchRequest(
+                            List.of(
+                                    new com.techpulse.gateway.rest.dto.BrowserEventsBatchRequest
+                                            .BrowserEventEnvelope(
+                                            "evt-1",
+                                            "card_impression",
+                                            "2026-04-22T00:00:00Z",
+                                            "visitor-1",
+                                            "session-1",
+                                            "tab-s-1",
+                                            1,
+                                            "https://example.com",
+                                            Map.of("cardId", "search:postgres"),
+                                            "req-1")));
+
+            service.ingestEvents(batch);
+
+            io.micrometer.observation.tck.TestObservationRegistryAssert.assertThat(registry)
+                    .hasObservationWithNameEqualTo("techpulse.browser.events.ingest")
+                    .that()
+                    .hasLowCardinalityKeyValue("tp.surface", "browser_sidepanel")
+                    .hasLowCardinalityKeyValue("tp.batch_size", "1")
+                    .hasLowCardinalityKeyValue("tp.accepted_count", "1")
+                    .hasLowCardinalityKeyValue("tp.rejected_count", "0")
+                    .hasBeenStopped();
+        } finally {
+            channel.shutdownNow();
+            server.shutdownNow();
         }
     }
 
     private static RequestContextFactory requestContextFactory() {
         RequestContextFactory factory = mock(RequestContextFactory.class);
-        when(factory.create()).thenReturn(RequestContext.newBuilder().setRequestId("req-1").build());
+        when(factory.create())
+                .thenReturn(RequestContext.newBuilder().setRequestId("req-1").build());
         return factory;
     }
 
@@ -773,8 +950,7 @@ class BrowserFacadeServiceTest {
         return properties(strategy, true, false);
     }
 
-    private static BrowserFacadeProperties propertiesWithDebug(
-            String strategy, boolean debug) {
+    private static BrowserFacadeProperties propertiesWithDebug(String strategy, boolean debug) {
         return properties(strategy, true, debug);
     }
 
@@ -922,7 +1098,8 @@ class BrowserFacadeServiceTest {
             Function<GetRelatedTechnologiesRequest, GetRelatedTechnologiesResponse> graphHandler,
             Function<BatchGetEmbeddingsRequest, BatchGetEmbeddingsResponse> embeddingsHandler,
             Function<EmbedTextRequest, EmbedTextResponse> embedTextHandler,
-            Function<FindEntitiesByTextRequest, FindEntitiesByTextResponse> findEntitiesByTextHandler)
+            Function<FindEntitiesByTextRequest, FindEntitiesByTextResponse>
+                    findEntitiesByTextHandler)
             throws Exception {
         return new GrpcFixture(
                 entitiesById,
@@ -951,10 +1128,12 @@ class BrowserFacadeServiceTest {
                 Map<String, Entity> entitiesById,
                 Function<SearchEntitiesRequest, SearchEntitiesResponse> searchHandler,
                 Function<ResolveAliasRequest, ResolveAliasResponse> resolveAliasHandler,
-                Function<GetRelatedTechnologiesRequest, GetRelatedTechnologiesResponse> graphHandler,
+                Function<GetRelatedTechnologiesRequest, GetRelatedTechnologiesResponse>
+                        graphHandler,
                 Function<BatchGetEmbeddingsRequest, BatchGetEmbeddingsResponse> embeddingsHandler,
                 Function<EmbedTextRequest, EmbedTextResponse> embedTextHandler,
-                Function<FindEntitiesByTextRequest, FindEntitiesByTextResponse> findEntitiesByTextHandler)
+                Function<FindEntitiesByTextRequest, FindEntitiesByTextResponse>
+                        findEntitiesByTextHandler)
                 throws Exception {
             String serverName = InProcessServerBuilder.generateName();
             server =
@@ -965,7 +1144,8 @@ class BrowserFacadeServiceTest {
                                         @Override
                                         public void searchEntities(
                                                 SearchEntitiesRequest request,
-                                                StreamObserver<SearchEntitiesResponse> responseObserver) {
+                                                StreamObserver<SearchEntitiesResponse>
+                                                        responseObserver) {
                                             responseObserver.onNext(searchHandler.apply(request));
                                             responseObserver.onCompleted();
                                         }
@@ -973,40 +1153,50 @@ class BrowserFacadeServiceTest {
                                         @Override
                                         public void resolveAlias(
                                                 ResolveAliasRequest request,
-                                                StreamObserver<ResolveAliasResponse> responseObserver) {
-                                            responseObserver.onNext(resolveAliasHandler.apply(request));
+                                                StreamObserver<ResolveAliasResponse>
+                                                        responseObserver) {
+                                            responseObserver.onNext(
+                                                    resolveAliasHandler.apply(request));
                                             responseObserver.onCompleted();
                                         }
 
                                         @Override
                                         public void batchGetEntities(
                                                 BatchGetEntitiesRequest request,
-                                                StreamObserver<BatchEntityResponse> responseObserver) {
-                                            responseObserver.onNext(batchEntities(request, entitiesById));
+                                                StreamObserver<BatchEntityResponse>
+                                                        responseObserver) {
+                                            responseObserver.onNext(
+                                                    batchEntities(request, entitiesById));
                                             responseObserver.onCompleted();
                                         }
 
                                         @Override
                                         public void batchGetEmbeddings(
                                                 BatchGetEmbeddingsRequest request,
-                                                StreamObserver<BatchGetEmbeddingsResponse> responseObserver) {
-                                            responseObserver.onNext(embeddingsHandler.apply(request));
+                                                StreamObserver<BatchGetEmbeddingsResponse>
+                                                        responseObserver) {
+                                            responseObserver.onNext(
+                                                    embeddingsHandler.apply(request));
                                             responseObserver.onCompleted();
                                         }
 
                                         @Override
                                         public void embedText(
                                                 EmbedTextRequest request,
-                                                StreamObserver<EmbedTextResponse> responseObserver) {
-                                            responseObserver.onNext(embedTextHandler.apply(request));
+                                                StreamObserver<EmbedTextResponse>
+                                                        responseObserver) {
+                                            responseObserver.onNext(
+                                                    embedTextHandler.apply(request));
                                             responseObserver.onCompleted();
                                         }
 
                                         @Override
                                         public void findEntitiesByText(
                                                 FindEntitiesByTextRequest request,
-                                                StreamObserver<FindEntitiesByTextResponse> responseObserver) {
-                                            responseObserver.onNext(findEntitiesByTextHandler.apply(request));
+                                                StreamObserver<FindEntitiesByTextResponse>
+                                                        responseObserver) {
+                                            responseObserver.onNext(
+                                                    findEntitiesByTextHandler.apply(request));
                                             responseObserver.onCompleted();
                                         }
                                     })
@@ -1015,7 +1205,8 @@ class BrowserFacadeServiceTest {
                                         @Override
                                         public void getRelatedTechnologies(
                                                 GetRelatedTechnologiesRequest request,
-                                                StreamObserver<GetRelatedTechnologiesResponse> responseObserver) {
+                                                StreamObserver<GetRelatedTechnologiesResponse>
+                                                        responseObserver) {
                                             responseObserver.onNext(graphHandler.apply(request));
                                             responseObserver.onCompleted();
                                         }
@@ -1024,10 +1215,14 @@ class BrowserFacadeServiceTest {
                                     new RecommendationServiceGrpc.RecommendationServiceImplBase() {
                                         @Override
                                         public void discoverTechnologies(
-                                                com.techpulse.proto.recommendation.DiscoverTechnologiesRequest request,
-                                                StreamObserver<DiscoverTechnologiesResponse> responseObserver) {
+                                                com.techpulse.proto.recommendation
+                                                                .DiscoverTechnologiesRequest
+                                                        request,
+                                                StreamObserver<DiscoverTechnologiesResponse>
+                                                        responseObserver) {
                                             responseObserver.onNext(
-                                                    DiscoverTechnologiesResponse.getDefaultInstance());
+                                                    DiscoverTechnologiesResponse
+                                                            .getDefaultInstance());
                                             responseObserver.onCompleted();
                                         }
                                     })
@@ -1038,7 +1233,8 @@ class BrowserFacadeServiceTest {
             grpcClients = mock(InternalGrpcClients.class);
             when(grpcClients.getCatalogServiceStub())
                     .thenReturn(CatalogServiceGrpc.newBlockingStub(channel));
-            when(grpcClients.getGraphServiceStub()).thenReturn(GraphServiceGrpc.newBlockingStub(channel));
+            when(grpcClients.getGraphServiceStub())
+                    .thenReturn(GraphServiceGrpc.newBlockingStub(channel));
             when(grpcClients.getRecommendationServiceStub())
                     .thenReturn(RecommendationServiceGrpc.newBlockingStub(channel));
         }

@@ -65,6 +65,13 @@ RUN apt-get update \
 
 WORKDIR /app
 
+# OpenTelemetry Java agent — wired in via JAVA_TOOL_OPTIONS on each k3s
+# deployment. Baking it into the image (rather than an initContainer) keeps
+# the manifest identical for every service. Pinned to avoid surprise drift.
+ARG OTEL_JAVAAGENT_VERSION=2.10.0
+RUN curl -fsSL -o /app/opentelemetry-javaagent.jar \
+    "https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v${OTEL_JAVAAGENT_VERSION}/opentelemetry-javaagent.jar"
+
 COPY --from=build /workspace/${SERVICE_DIR}/build/libs/ /tmp/libs/
 RUN set -eux; \
     JAR_FILE="$(find /tmp/libs -maxdepth 1 -name '*.jar' ! -name '*plain.jar' -print -quit)"; \
