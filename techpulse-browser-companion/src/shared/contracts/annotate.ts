@@ -98,6 +98,18 @@ export interface BrowserAnnotationRecommendation {
   reasonCodes: string[];
 }
 
+export interface SignalSource {
+  kind: string;
+  score: number;
+  mentionCount: number;
+  distinctSentenceCount: number;
+}
+
+export interface AnnotationDebug {
+  candidateProvenance?: Record<string, SignalSource[]>;
+  candidateSources?: Record<string, string[]>;
+}
+
 export interface BrowserAnnotationResponse {
   headStatus: BrowserHeadStatus | 'error';
   pageEntities: AnnotationEntity[];
@@ -108,4 +120,5 @@ export interface BrowserAnnotationResponse {
   searchLinks: AnnotationSearchLink[];
   recommendations: BrowserAnnotationRecommendation[];
   metadata: BrowserAnnotationMetadata;
+  debug?: AnnotationDebug;
 }

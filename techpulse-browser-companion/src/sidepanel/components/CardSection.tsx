@@ -8,6 +8,7 @@ export interface CardItem {
   summary?: string;
   reason?: string;
   reasonCodes?: string[];
+  candidateSources?: string[];
   actionUrl?: string;
 }
 
@@ -33,16 +34,18 @@ export const CardSection = ({
     <div className="cardGrid">
       {items.map((item) => {
         const reasonCodes = Array.isArray(item.reasonCodes) ? item.reasonCodes : [];
-        const hasReasonCodes = reasonCodes.length > 0;
+        const candidateSources = Array.isArray(item.candidateSources) ? item.candidateSources : [];
+        const tooltipEntries = reasonCodes.length > 0 ? reasonCodes : candidateSources;
+        const hasTooltip = tooltipEntries.length > 0;
         const tooltipId = `card-provenance-${item.id}`;
-        const tooltipText = hasReasonCodes ? reasonCodes.join(' • ') : '';
+        const tooltipText = hasTooltip ? tooltipEntries.join(' • ') : '';
 
         return (
           <article key={item.id} className={`card card-${variant}`}>
             <div className="cardHeader">
               <strong>{item.title}</strong>
               <div className="cardHeaderMeta">
-                {debugVisible && hasReasonCodes ? (
+                {debugVisible && hasTooltip ? (
                   <div className="cardInfo">
                     <button
                       aria-describedby={tooltipId}

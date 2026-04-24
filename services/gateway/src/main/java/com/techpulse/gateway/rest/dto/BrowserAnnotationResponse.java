@@ -48,5 +48,8 @@ public record BrowserAnnotationResponse(
             String modelVersion,
             boolean scorerFallback) {}
 
-    public record AnnotationDebug(Map<String, List<SignalSource>> candidateProvenance) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record AnnotationDebug(
+            Map<String, List<SignalSource>> candidateProvenance,
+            Map<String, List<String>> candidateSources) {}
 }

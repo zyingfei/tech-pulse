@@ -2,11 +2,12 @@ import { readdirSync, watch } from 'node:fs';
 import path from 'node:path';
 import type {
   AnchorCheckResult,
+  CandidateSourceCheckResult,
   QualityEvalFixture,
   QualityJudgePacket,
 } from '../src/shared/contracts/qualityEval';
 import { validateFixture } from '../src/shared/contracts/validation';
-import { buildQualityJudgePacket, checkAnchors } from '../src/quality/replay';
+import { buildQualityJudgePacket, checkAnchors, checkCandidateSources } from '../src/quality/replay';
 
 interface OpenAIJudgeVerdict {
   winner: 'candidate' | 'baseline' | 'tie';
@@ -15,6 +16,7 @@ interface OpenAIJudgeVerdict {
   baselineScore: number;
   regression: boolean;
   anchorCheck?: AnchorCheckResult;
+  candidateSourceCheck?: CandidateSourceCheckResult;
 }
 
 const parseCliArgs = (): { filter: string | null; watch: boolean } => {
@@ -198,7 +200,13 @@ const runOnce = async (filter: string | null): Promise<number> => {
     const fixture = fixtures[index];
     const baseVerdict = await judgeWithOpenAI(packet);
     const anchorCheck = checkAnchors(packet.candidate, fixture);
+    const candidateSourceCheck = checkCandidateSources(packet.candidate, fixture);
     const anchorRegression = !anchorCheck.passed;
+    const candidateSourceRegression = !candidateSourceCheck.passed;
+    const candidateSourceDetails =
+      Object.entries(candidateSourceCheck.missingExpected)
+        .map(([entityTitle, missingKinds]) => `${entityTitle}=>${missingKinds.join(',') || 'none'}`)
+        .join('; ') || 'none';
     verdicts.push({
       fixtureId: packet.fixture.id,
       title: packet.fixture.title,
@@ -206,11 +214,13 @@ const runOnce = async (filter: string | null): Promise<number> => {
       expectedOutcome: packet.fixture.expectedOutcome,
       verdict: {
         ...baseVerdict,
-        regression: baseVerdict.regression || anchorRegression,
-        reasoning: anchorRegression
-          ? `${baseVerdict.reasoning} [anchor check failed — missingExpected=${anchorCheck.missingExpected.join(',') || 'none'} unexpectedForbidden=${anchorCheck.unexpectedForbidden.join(',') || 'none'}]`
-          : baseVerdict.reasoning,
+        regression: baseVerdict.regression || anchorRegression || candidateSourceRegression,
+        reasoning:
+          anchorRegression || candidateSourceRegression
+            ? `${baseVerdict.reasoning}${anchorRegression ? ` [anchor check failed — missingExpected=${anchorCheck.missingExpected.join(',') || 'none'} unexpectedForbidden=${anchorCheck.unexpectedForbidden.join(',') || 'none'}]` : ''}${candidateSourceRegression ? ` [candidate source check failed — missingExpected=${candidateSourceDetails}]` : ''}`
+            : baseVerdict.reasoning,
         anchorCheck,
+        candidateSourceCheck,
       },
     });
   }
