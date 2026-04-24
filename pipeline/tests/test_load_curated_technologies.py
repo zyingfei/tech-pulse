@@ -51,7 +51,7 @@ def test_load_curated_technologies_upserts_expected_rows(tmp_path, monkeypatch):
         "Meta Platforms",
         "Owner of Facebook, Instagram, WhatsApp.",
         "https://about.meta.com/",
-        0.5,
+        0.85,
     ) in tech_rows
     assert (
         "apple-inc",
@@ -59,7 +59,7 @@ def test_load_curated_technologies_upserts_expected_rows(tmp_path, monkeypatch):
         "Apple Inc.",
         "Designer of iPhone and Mac.",
         "https://www.apple.com/",
-        0.5,
+        0.85,
     ) in tech_rows
 
     alias_sql, alias_rows = calls[1]

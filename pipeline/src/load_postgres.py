@@ -460,9 +460,14 @@ def _load_curated_technologies(cur) -> set[str]:
     ``review_status='approved'`` so the gateway's structural short-canonical
     demotion does NOT fire — these are hand-curated brands we've explicitly
     vouched for as tech entities.
+
+    Curated rows get ``quality_score=0.85``: roughly "hand-vouched tech brand,
+    high confidence" without claiming the source-evidence maximum reserved for
+    the strongest measured ingest clusters.
     """
     import yaml  # lazy import — only needed here
 
+    curated_tech_quality_score = 0.85
     curated_path = _curated_seed_dir() / "curated_technologies.yaml"
     if not curated_path.exists():
         print(f"[load] curated_technologies.yaml not found at {curated_path} — skipping")
@@ -539,7 +544,7 @@ def _load_curated_technologies(cur) -> set[str]:
                     canonical,
                     (entry.get("description") or "").strip() or None,
                     (entry.get("homepage_url") or "").strip() or None,
-                    0.5,
+                    curated_tech_quality_score,
                 )
             )
         for alias in entry.get("aliases") or []:
