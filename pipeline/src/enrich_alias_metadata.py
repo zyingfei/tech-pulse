@@ -457,16 +457,24 @@ def classify_alias(
             review_status="auto_enriched",
         )
 
-    for url in (row.homepage_url, row.documentation_url):
-        if alias_lower and alias_lower in _path_segments(url):
-            return Classification(
-                bucket="url_fragment",
-                alias_kind="url_fragment",
-                match_policy="body_allowed",
-                surfaceable=True,
-                source="docs_url",
-                review_status="auto_enriched",
-            )
+    # URL fragment alone is a weaker proof — any path segment counts, so
+    # "/software/make/" would rescue every entity that happens to carry
+    # such a URL. For SHORT CANONICAL aliases we therefore require a
+    # stronger proof (registry / repo / acronym, checked before and after
+    # this block). Long aliases and non-canonical aliases keep url_fragment
+    # as sufficient proof, unchanged from pre-PR behavior.
+    is_short_canonical = is_canonical_alias and len(alias_text) <= SHORT_CANONICAL_MAX_LENGTH
+    if not is_short_canonical:
+        for url in (row.homepage_url, row.documentation_url):
+            if alias_lower and alias_lower in _path_segments(url):
+                return Classification(
+                    bucket="url_fragment",
+                    alias_kind="url_fragment",
+                    match_policy="body_allowed",
+                    surfaceable=True,
+                    source="docs_url",
+                    review_status="auto_enriched",
+                )
 
     if _is_structural_acronym(alias_text, sibling_texts):
         return Classification(
