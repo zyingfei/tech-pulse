@@ -1,0 +1,6 @@
+# quality/reports/
+#
+# Generated reports land here. Ignored by git except for the
+# reference sample used by the schema tests.
+#
+# Populated by scripts/quality/run.sh and suite harnesses.

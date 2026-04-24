@@ -1,0 +1,175 @@
+# QualityOps suite registry v1.
+#
+# Source of truth for every quality gate, benchmark, fixture, and
+# validation script in the browser companion + browser ranking stack.
+# If a suite is not here, it does not exist for the orchestrator.
+#
+# Schema: each suite entry has
+#   owner:        team / component (browser-companion, gateway, pipeline)
+#   tier:         0..5 per docs/architecture/browser-qualityops-v1.md
+#   command:      one-line invocation (bash / npm / gradle)
+#   fixtureGlob:  optional path(s) to fixture files
+#   artifacts:    list of filenames the suite writes under
+#                 quality/reports/<runId>/
+#   flags:        optional behavior toggles (env vars / --flags)
+#   tags:         [capture|linking|ranking|data|ui|e2e|alpha]
+#
+# Adding a new suite: append here, then the aggregator in
+# scripts/quality/run.sh wires it up automatically. Legacy sweep
+# harnesses (BridgeFilter, MentionClassifier) are registered as-is;
+# workstream E will migrate their output to the shared
+# quality-run/v1 report schema.
+
+schemaVersion: qualityops-registry/v1
+
+suites:
+
+  # --- Tier 0: contract / compile -----------------------------------
+
+  gateway_unit:
+    owner: gateway
+    tier: 0
+    command: ./gradlew :services:gateway:test
+    tags: [linking, ranking, unit]
+    artifacts:
+      - gateway-unit.xml
+
+  pipeline_unit:
+    owner: pipeline
+    tier: 0
+    command: cd pipeline && uv run pytest tests/ --ignore=tests/smoke_pipeline.py --ignore=tests/bdd -q
+    tags: [data, unit]
+    artifacts:
+      - pipeline-unit.txt
+
+  companion_unit:
+    owner: browser-companion
+    tier: 0
+    command: cd techpulse-browser-companion && npm test
+    tags: [capture, ui, unit]
+    artifacts:
+      - companion-unit.txt
+
+  fixture_schemas:
+    owner: qualityops
+    tier: 0
+    command: scripts/quality/validate_fixtures.sh
+    fixtureGlob: quality/fixtures/**/*.json
+    tags: [contract]
+    artifacts:
+      - fixture-validation.json
+
+  # --- Tier 1: offline replay / sweeps ------------------------------
+
+  bridge_filter_sweep:
+    owner: gateway
+    tier: 1
+    command: JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :services:gateway:test --tests '*BridgeFilterSweepEval*'
+    fixtureGlob: services/gateway/src/test/resources/eval/bridge-filter-fixtures.yaml
+    tags: [linking, ranking]
+    artifacts:
+      - bridge-filter-sweep.json
+
+  mention_classifier_sweep:
+    owner: gateway
+    tier: 1
+    command: JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :services:gateway:test --tests '*MentionClassifierSweepEval*'
+    fixtureGlob: services/gateway/src/test/resources/eval/mention-classifier-fixtures.yaml
+    tags: [linking, ranking]
+    artifacts:
+      - mention-classifier-sweep.json
+
+  curated_aliases_invariant:
+    owner: pipeline
+    tier: 1
+    command: cd pipeline && uv run pytest tests/test_curated_aliases_invariant.py -q
+    fixtureGlob: data/seeds/curated_*.yaml
+    tags: [data, invariant]
+    artifacts:
+      - curated-aliases-invariant.txt
+
+  # Placeholder — implemented by workstream D.
+  browser_capture_replay:
+    owner: browser-companion
+    tier: 1
+    command: cd techpulse-browser-companion && npm run quality:replay
+    fixtureGlob: quality/fixtures/browser-capture/**/*.json
+    tags: [capture, linking]
+    artifacts:
+      - browser-capture-replay.json
+
+  # Placeholder — implemented by workstream E.
+  gateway_linking_replay:
+    owner: gateway
+    tier: 1
+    command: JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :services:gateway:test --tests '*BrowserQualityReplay*'
+    fixtureGlob: quality/fixtures/gateway-linking/**/*.json
+    tags: [linking]
+    artifacts:
+      - gateway-linking-replay.json
+
+  # --- Tier 2: hermetic package -------------------------------------
+
+  companion_alpha_package:
+    owner: browser-companion
+    tier: 2
+    command: cd techpulse-browser-companion && npm run build:alpha
+    tags: [capture, ui, package]
+    artifacts:
+      - chrome-mv3-alpha.zip
+
+  gateway_image:
+    owner: gateway
+    tier: 2
+    command: scripts/build_and_load_java_k3s_images.sh gateway
+    tags: [package]
+    artifacts:
+      - gateway-image-digest.txt
+
+  # --- Tier 3: alpha API replay -------------------------------------
+
+  alpha_tracing_smoke:
+    owner: qualityops
+    tier: 3
+    command: scripts/tracing-smoke.sh
+    tags: [alpha, observability]
+    artifacts:
+      - tracing-smoke.json
+
+  # Implemented by workstream H.
+  alpha_api_replay:
+    owner: gateway
+    tier: 3
+    command: scripts/quality/alpha_api_replay.sh
+    fixtureGlob: quality/fixtures/browser-capture/**/snapshot.json
+    tags: [alpha, linking]
+    artifacts:
+      - alpha-api-replay.json
+
+  # --- Tier 4: alpha browser e2e ------------------------------------
+
+  alpha_browser_e2e:
+    owner: browser-companion
+    tier: 4
+    command: cd techpulse-browser-companion && npm run quality:alpha:e2e
+    fixtureGlob: quality/fixtures/ui-e2e/**/*.json
+    tags: [alpha, ui, e2e]
+    artifacts:
+      - alpha-browser-e2e.json
+      - alpha-browser-e2e.mp4
+
+  # --- Tier 5: alpha canary / shadow --------------------------------
+
+  alpha_baseline_vs_candidate:
+    owner: qualityops
+    tier: 5
+    command: scripts/quality/alpha_compare.sh
+    tags: [alpha, ranking, shadow]
+    artifacts:
+      - alpha-compare.json
+
+# Suites that exist elsewhere and are pending migration:
+# - services/gateway/src/test/java/.../BrowserFacadeControllerTest.java
+# - techpulse-browser-companion/src/quality/replay.ts (existing TS harness)
+# - pipeline/tests/test_load_curated_technologies.py
+# Migration happens in workstream C.
