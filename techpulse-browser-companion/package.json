@@ -21,6 +21,9 @@
     "validate:fixtures": "npm run test -- tests/unit/contracts/fixtureSchema.test.ts",
     "capture:quality-fixtures": "vite-node ./scripts/capture-quality-fixtures.ts",
     "eval:quality": "vite-node ./scripts/eval-quality.ts",
+    "quality:fast": "cd .. && bash scripts/quality/run.sh --tier 0",
+    "quality:replay": "cd .. && bash scripts/quality/replay.sh",
+    "quality:report": "cd .. && bash scripts/quality/report.sh",
     "guard:no-secrets": "sh -c 'test -d .output/chrome-mv3 && ! grep -R -E \"CF-Access-Client-Id|CF-Access-Client-Secret|CLIENT_ID|CLIENT_SECRET\" .output/chrome-mv3'",
     "guard:no-secrets:alpha": "sh -c 'test -d .output-alpha/chrome-mv3 && ! grep -R -E \"CF-Access-Client-Id|CF-Access-Client-Secret|CLIENT_ID|CLIENT_SECRET\" .output-alpha/chrome-mv3'",
     "postinstall": "wxt prepare"

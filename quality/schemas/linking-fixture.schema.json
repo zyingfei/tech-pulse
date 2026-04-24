@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://techpulse.local/quality/schemas/linking-fixture.schema.json",
+  "title": "TechPulse Gateway Linking Fixture",
+  "type": "object",
+  "required": ["id", "kind", "url", "labels", "input", "expect"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "kind": {
+      "const": "gateway_linking"
+    },
+    "url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "labels": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "input": {
+      "type": "object",
+      "required": ["snapshotPath"],
+      "additionalProperties": true,
+      "properties": {
+        "snapshotPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "annotationPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "expect": {
+      "type": "object",
+      "required": ["outcome"],
+      "additionalProperties": true,
+      "properties": {
+        "outcome": {
+          "enum": ["render", "block", "partial"]
+        },
+        "expectedAnchors": {
+          "$ref": "#/$defs/stringSet"
+        },
+        "forbiddenAnchors": {
+          "$ref": "#/$defs/stringSet"
+        },
+        "maxForbiddenAnchors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "minExpectedAnchorRecall": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "minTopEntityScore": {
+          "type": "number",
+          "minimum": 0
+        },
+        "maxUnsupportedBridgeCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxUnknownTechSpanCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "$defs": {
+    "stringSet": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    }
+  }
+}
