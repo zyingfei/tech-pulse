@@ -33,6 +33,7 @@ configMapGenerator:
     files:
       - grafana/overview.json
       - grafana/analytics.json
+      - grafana/security.json
     options:
       disableNameSuffixHash: true
 

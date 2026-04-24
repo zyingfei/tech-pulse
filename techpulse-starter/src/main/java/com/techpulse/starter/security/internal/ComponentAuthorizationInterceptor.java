@@ -1,5 +1,6 @@
 package com.techpulse.starter.security.internal;
 
+import com.techpulse.starter.security.SecurityMetrics;
 import io.grpc.Metadata;
 import io.grpc.ServerCall;
 import io.grpc.ServerCallHandler;
@@ -17,14 +18,24 @@ public class ComponentAuthorizationInterceptor implements ServerInterceptor, Web
   private final InternalServiceJwtProperties properties;
   private final ComponentAuthorizationPolicy policy;
   private final InternalServiceScopeRegistry scopeRegistry;
+  private final SecurityMetrics securityMetrics;
 
   public ComponentAuthorizationInterceptor(
       InternalServiceJwtProperties properties,
       ComponentAuthorizationPolicy policy,
       InternalServiceScopeRegistry scopeRegistry) {
+    this(properties, policy, scopeRegistry, null);
+  }
+
+  public ComponentAuthorizationInterceptor(
+      InternalServiceJwtProperties properties,
+      ComponentAuthorizationPolicy policy,
+      InternalServiceScopeRegistry scopeRegistry,
+      SecurityMetrics securityMetrics) {
     this.properties = properties;
     this.policy = policy;
     this.scopeRegistry = scopeRegistry;
+    this.securityMetrics = securityMetrics;
   }
 
   @Override
@@ -38,8 +49,10 @@ public class ComponentAuthorizationInterceptor implements ServerInterceptor, Web
           new Metadata());
       return new ServerCall.Listener<>() {};
     }
-    String requiredScope = scopeRegistry.grpcScope(call.getMethodDescriptor().getFullMethodName());
+    String rpcMethod = call.getMethodDescriptor().getFullMethodName();
+    String requiredScope = scopeRegistry.grpcScope(rpcMethod);
     if (!isAuthorized(principal, requiredScope)) {
+      recordDenial(principal.callerService(), rpcMethod);
       call.close(
           Status.PERMISSION_DENIED.withDescription("Internal call is not authorized."),
           new Metadata());
@@ -50,15 +63,21 @@ public class ComponentAuthorizationInterceptor implements ServerInterceptor, Web
 
   @Override
   public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
-    String requiredScope =
-        scopeRegistry.httpScope(exchange.getRequest().getPath().pathWithinApplication().value());
+    String path = exchange.getRequest().getPath().pathWithinApplication().value();
+    String requiredScope = scopeRegistry.httpScope(path);
     return exchange
         .getPrincipal()
         .ofType(JwtAuthenticationToken.class)
         .map(JwtAuthenticationToken::getDetails)
         .ofType(InternalServicePrincipal.class)
-        .filter(principal -> isAuthorized(principal, requiredScope))
-        .flatMap(principal -> chain.filter(exchange))
+        .flatMap(
+            principal -> {
+              if (!isAuthorized(principal, requiredScope)) {
+                recordDenial(principal.callerService(), path);
+                return deny(exchange);
+              }
+              return chain.filter(exchange);
+            })
         .switchIfEmpty(deny(exchange));
   }
 
@@ -70,5 +89,12 @@ public class ComponentAuthorizationInterceptor implements ServerInterceptor, Web
   private boolean isAuthorized(InternalServicePrincipal principal, String requiredScope) {
     return principal.scopes().contains(requiredScope)
         && policy.isAllowed(principal.callerService(), properties.getServiceName(), requiredScope);
+  }
+
+  private void recordDenial(String caller, String rpc) {
+    if (securityMetrics == null) {
+      return;
+    }
+    securityMetrics.authorizationDenial(caller, properties.getServiceName(), rpc).increment();
   }
 }

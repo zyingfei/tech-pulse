@@ -82,6 +82,31 @@ public class TechPulseSecurityAutoConfiguration implements InitializingBean {
         this.environment = environment;
     }
 
+    // --- Slice 7: security observability. Gated on Micrometer being present
+    // so the starter stays usable in minimal test contexts. ---
+
+    @Bean
+    @ConditionalOnClass(io.micrometer.core.instrument.MeterRegistry.class)
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(
+            io.micrometer.core.instrument.MeterRegistry.class)
+    @ConditionalOnMissingBean
+    SecurityMetrics techPulseSecurityMetrics(io.micrometer.core.instrument.MeterRegistry registry) {
+        return new SecurityMetrics(registry);
+    }
+
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(SecurityMetrics.class)
+    @ConditionalOnMissingBean
+    CloudflareAccessEventListener cloudflareAccessEventListener(SecurityMetrics metrics) {
+        return new CloudflareAccessEventListener(metrics);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    RequestIdMdcFilter requestIdMdcFilter() {
+        return new RequestIdMdcFilter();
+    }
+
     @Override
     public void afterPropertiesSet() {
         validateProfile();
@@ -292,8 +317,10 @@ public class TechPulseSecurityAutoConfiguration implements InitializingBean {
         ComponentAuthorizationInterceptor componentAuthorizationInterceptor(
                 InternalServiceJwtProperties properties,
                 ComponentAuthorizationPolicy policy,
-                InternalServiceScopeRegistry scopeRegistry) {
-            return new ComponentAuthorizationInterceptor(properties, policy, scopeRegistry);
+                InternalServiceScopeRegistry scopeRegistry,
+                org.springframework.beans.factory.ObjectProvider<SecurityMetrics> securityMetrics) {
+            return new ComponentAuthorizationInterceptor(
+                    properties, policy, scopeRegistry, securityMetrics.getIfAvailable());
         }
 
         @Bean
