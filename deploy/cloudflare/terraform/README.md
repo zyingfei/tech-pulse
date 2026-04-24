@@ -20,9 +20,10 @@ domain or want alpha to live on stable branded hostnames. Expect roughly
 
 `backend_mode = "pages-worker"` provisions standalone Workers scripts
 on `<script_name>.<workers_subdomain>`, a `techpulse-alpha-gateway`
-Workers VPC service that targets `http://gateway:8080` through the
-`techpulse-alpha` tunnel, and a `GATEWAY` binding on each Worker. Pick
-this when the operator does not own a domain and wants the
+Workers VPC service that targets
+`http://gateway.techpulse.svc.cluster.local:8080` through the
+`techpulse-alpha` tunnel, and a `GATEWAY` binding on each Worker. Pick this
+when the operator does not own a domain and wants the
 zero-domain-cost path on `*.workers.dev`. This adds one Worker hop of
 latency, uses the Workers free-tier quota (`100k` requests/day), and
 requires the account's workers.dev subdomain to be enabled. Find that
@@ -40,7 +41,7 @@ value in Cloudflare dashboard: Workers & Pages → Overview → the
 | `cloudflare_zero_trust_device_posture_rule.firewall_enabled` | both         | Admin posture check requiring firewall enabled on macOS + Windows. |
 | `cloudflare_zero_trust_device_posture_rule.os_version_{mac,windows}` | both | Admin posture checks for minimum OS versions.                    |
 | `cloudflare_dns_record.{alpha,admin}`                       | custom-domain | Proxied CNAMEs to `<tunnel-id>.cfargotunnel.com`.                |
-| `cloudflare_connectivity_directory_service.alpha_gateway`   | pages-worker  | Workers VPC HTTP service for `gateway:8080` over the tunnel.          |
+| `cloudflare_connectivity_directory_service.alpha_gateway`   | pages-worker  | Workers VPC HTTP service for `gateway.techpulse.svc.cluster.local:8080` over the tunnel.  |
 | `cloudflare_workers_script.{alpha_proxy,admin_proxy}`       | pages-worker  | Pass-through proxies that forward via the `GATEWAY` VPC binding.      |
 | `cloudflare_workers_script_subdomain.{alpha_proxy,admin_proxy}` | pages-worker | Enables the scripts on `*.workers.dev`.                            |
 
@@ -73,8 +74,9 @@ node ../bind-workers-vpc-service.mjs
 ```
 
 The helper finds `techpulse-alpha`, ensures `techpulse-alpha-gateway`
-targets `gateway:8080`, and uploads both pages-worker scripts with a
-`GATEWAY` VPC binding plus the old `TUNNEL_ORIGIN` fallback.
+targets `gateway.techpulse.svc.cluster.local:8080`, and uploads both
+pages-worker scripts with a `GATEWAY` VPC binding plus the old
+`TUNNEL_ORIGIN` fallback.
 
 ## Device posture
 
