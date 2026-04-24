@@ -53,7 +53,7 @@
     "forbiddenAnchors": [
       "Cadence programming language"
     ],
-    "maxForbiddenAnchors": 4,
+    "maxForbiddenAnchors": 0,
     "minExpectedAnchorRecall": 1.0,
     "unsupportedBridgeCount": 0,
     "bridgeSuggestionCount": 0,

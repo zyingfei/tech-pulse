@@ -26,8 +26,28 @@ public final class QualityRunReport {
             List<Map<String, Object>> regressions,
             Path output)
             throws IOException {
+        write(
+                suiteName,
+                owner,
+                tier,
+                command,
+                metrics,
+                regressions.isEmpty() ? "pass" : "fail",
+                regressions,
+                output);
+    }
+
+    public static void write(
+            String suiteName,
+            String owner,
+            int tier,
+            String command,
+            Map<String, Object> metrics,
+            String status,
+            List<Map<String, Object>> regressions,
+            Path output)
+            throws IOException {
         Files.createDirectories(output.getParent());
-        String status = regressions.isEmpty() ? "pass" : "fail";
         Map<String, Object> suite =
                 Map.of(
                         "name", suiteName,
@@ -56,14 +76,25 @@ public final class QualityRunReport {
                         "regressions", regressions,
                         "decision",
                                 Map.of(
-                                        "verdict", regressions.isEmpty() ? "promote" : "reject",
+                                        "verdict", "fail".equals(status) ? "reject" : "promote",
                                         "reasons",
-                                                regressions.isEmpty()
-                                                        ? List.of("all suites passed")
-                                                        : List.of(
-                                                                regressions.size()
-                                                                        + " regression(s) detected")));
+                                                reasons(status, regressions)));
         JSON.writeValue(output.toFile(), report);
+    }
+
+    private static List<String> reasons(
+            String status, List<Map<String, Object>> regressions) {
+        if ("fail".equals(status)) {
+            return List.of(regressions.size() + " regression(s) detected");
+        }
+        if ("warn".equals(status)) {
+            return regressions.isEmpty()
+                    ? List.of("suite completed with warnings")
+                    : List.of(regressions.size() + " warning(s) detected");
+        }
+        return regressions.isEmpty()
+                ? List.of("all suites passed")
+                : List.of(regressions.size() + " non-blocking warning(s) recorded");
     }
 
     public static Path reportPath(String fileName) {
