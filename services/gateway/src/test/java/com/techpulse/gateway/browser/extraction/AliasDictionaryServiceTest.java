@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.techpulse.gateway.browser.BrowserFacadeProperties;
+import com.techpulse.gateway.browser.linking.SentinelEntities;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
 import com.techpulse.proto.catalog.AliasEnrichment;
 import com.techpulse.proto.catalog.CatalogServiceGrpc;
@@ -14,15 +15,18 @@ import com.techpulse.proto.catalog.GetAliasEnrichmentResponse;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
 import com.techpulse.proto.catalog.SearchEntitiesResponse;
 import com.techpulse.proto.catalog.SearchHit;
+
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.StreamObserver;
-import java.util.List;
-import java.util.Set;
+
 import org.ahocorasick.trie.Trie;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Set;
 
 class AliasDictionaryServiceTest {
 
@@ -112,8 +116,7 @@ class AliasDictionaryServiceTest {
         Entity junk = entity("with", "With");
         try (GrpcFixture grpcFixture =
                 new GrpcFixture(
-                        List.of(junk),
-                        List.of(alias("with", "with", "body_allowed", false)))) {
+                        List.of(junk), List.of(alias("with", "with", "body_allowed", false)))) {
             AliasDictionaryService service =
                     new AliasDictionaryService(grpcFixture.grpcClients(), properties(true));
             try {
@@ -174,7 +177,9 @@ class AliasDictionaryServiceTest {
                 service.scheduledRefresh();
 
                 assertThat(keywords(service.bodyTrie(), "make react"))
-                        .as("short canonical 'make' must not match in body without a positive signal")
+                        .as(
+                                "short canonical 'make' must not match in body without a positive"
+                                    + " signal")
                         .containsExactlyInAnyOrder("react");
                 assertThat(keywords(service.titleHeadingTrie(), "make react"))
                         .as("both canonicals stay in title/heading trie so ac_title still fires")
@@ -193,9 +198,7 @@ class AliasDictionaryServiceTest {
         // guard for legit short tech: "Vue" / "Go" / "npm" / "Rx" etc.
         Entity vue = entity("vue", "Vue");
         try (GrpcFixture grpcFixture =
-                new GrpcFixture(
-                        List.of(vue),
-                        List.of(alias("vue", "vue", "body_allowed", true)))) {
+                new GrpcFixture(List.of(vue), List.of(alias("vue", "vue", "body_allowed", true)))) {
             AliasDictionaryService service =
                     new AliasDictionaryService(grpcFixture.grpcClients(), properties(true));
             try {
@@ -231,6 +234,161 @@ class AliasDictionaryServiceTest {
                         .containsExactlyInAnyOrder("cloud");
                 assertThat(keywords(service.titleHeadingTrie(), "cloud"))
                         .containsExactlyInAnyOrder("cloud");
+            } finally {
+                service.shutdown();
+            }
+        }
+    }
+
+    @Test
+    void patternToEntityIds_emitsAllClaimingEntities_inAmbiguityOrder() throws Exception {
+        Entity company = entity("cadence_company", "Cadence Design Systems", "cadence");
+        Entity workflow = entity("cadence_workflow", "Cadence", "cadence");
+        try (GrpcFixture grpcFixture =
+                new GrpcFixture(
+                        List.of(company, workflow),
+                        List.of(
+                                alias("cadence_company", "cadence", "body_allowed", true, 0.4f),
+                                alias(
+                                        "cadence_workflow",
+                                        "cadence",
+                                        "body_allowed",
+                                        true,
+                                        0.1f)))) {
+            AliasDictionaryService service =
+                    new AliasDictionaryService(grpcFixture.grpcClients(), properties(true));
+            try {
+                service.scheduledRefresh();
+
+                assertThat(service.patternToEntityIds().get("cadence"))
+                        .containsExactly("cadence_workflow", "cadence_company");
+            } finally {
+                service.shutdown();
+            }
+        }
+    }
+
+    @Test
+    void aliasCandidates_carriesEntityTypeAndTechRelevance() throws Exception {
+        Entity runtime = entity("spark_runtime", "Spark Runtime", "spark", "runtime", 0.82f);
+        Entity product = entity("spark_product", "Spark Product", "spark", "product", 0.35f);
+        try (GrpcFixture grpcFixture =
+                new GrpcFixture(
+                        List.of(runtime, product),
+                        List.of(
+                                alias(
+                                        "spark_runtime",
+                                        "spark",
+                                        "body_allowed",
+                                        true,
+                                        0.2f,
+                                        "package"),
+                                alias(
+                                        "spark_product",
+                                        "spark",
+                                        "title_heading_only",
+                                        true,
+                                        0.6f,
+                                        "name")))) {
+            AliasDictionaryService service =
+                    new AliasDictionaryService(grpcFixture.grpcClients(), properties(true));
+            try {
+                service.scheduledRefresh();
+
+                assertThat(service.aliasCandidates("Spark"))
+                        .extracting(
+                                AliasDictionaryService.EntityCandidate::entityId,
+                                AliasDictionaryService.EntityCandidate::entityType,
+                                AliasDictionaryService.EntityCandidate::techRelevanceScore,
+                                AliasDictionaryService.EntityCandidate::aliasKind,
+                                AliasDictionaryService.EntityCandidate::matchPolicy)
+                        .containsExactly(
+                                org.assertj.core.groups.Tuple.tuple(
+                                        "spark_runtime",
+                                        "runtime",
+                                        0.82f,
+                                        "package",
+                                        "body_allowed"),
+                                org.assertj.core.groups.Tuple.tuple(
+                                        "spark_product",
+                                        "product",
+                                        0.35f,
+                                        "name",
+                                        "title_heading_only"));
+            } finally {
+                service.shutdown();
+            }
+        }
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void backwardsCompatibleShim_returnsHeadOfAmbiguitySet() throws Exception {
+        Entity company = entity("cadence_company", "Cadence Design Systems", "cadence");
+        Entity workflow = entity("cadence_workflow", "Cadence", "cadence");
+        try (GrpcFixture grpcFixture =
+                new GrpcFixture(
+                        List.of(company, workflow),
+                        List.of(
+                                alias("cadence_company", "cadence", "body_allowed", true, 0.9f),
+                                alias(
+                                        "cadence_workflow",
+                                        "cadence",
+                                        "body_allowed",
+                                        true,
+                                        0.1f)))) {
+            AliasDictionaryService service =
+                    new AliasDictionaryService(grpcFixture.grpcClients(), properties(true));
+            try {
+                service.scheduledRefresh();
+
+                assertThat(service.patternToEntityId().get("cadence"))
+                        .isEqualTo("cadence_workflow");
+            } finally {
+                service.shutdown();
+            }
+        }
+    }
+
+    @Test
+    void noEntitySentinelNeverInTries() throws Exception {
+        Entity noEntity =
+                entity(
+                        SentinelEntities.NO_ENTITY_ID,
+                        SentinelEntities.NO_ENTITY_ID,
+                        SentinelEntities.NO_ENTITY_ID);
+        Entity unknownTech =
+                entity(
+                        SentinelEntities.UNKNOWN_TECH_ENTITY_ID,
+                        SentinelEntities.UNKNOWN_TECH_ENTITY_ID,
+                        SentinelEntities.UNKNOWN_TECH_ENTITY_ID);
+        try (GrpcFixture grpcFixture =
+                new GrpcFixture(
+                        List.of(noEntity, unknownTech),
+                        List.of(
+                                alias(
+                                        SentinelEntities.NO_ENTITY_ID,
+                                        SentinelEntities.NO_ENTITY_ID,
+                                        "body_allowed",
+                                        true),
+                                alias(
+                                        SentinelEntities.UNKNOWN_TECH_ENTITY_ID,
+                                        SentinelEntities.UNKNOWN_TECH_ENTITY_ID,
+                                        "body_allowed",
+                                        true)))) {
+            AliasDictionaryService service =
+                    new AliasDictionaryService(grpcFixture.grpcClients(), properties(true));
+            try {
+                service.scheduledRefresh();
+
+                assertThat(service.patternToEntityIds())
+                        .doesNotContainKeys(
+                                SentinelEntities.NO_ENTITY_ID,
+                                SentinelEntities.UNKNOWN_TECH_ENTITY_ID);
+                assertThat(keywords(service.bodyTrie(), "__no_entity__ __unknown_tech__"))
+                        .isEmpty();
+                assertThat(keywords(service.titleHeadingTrie(), "__no_entity__ __unknown_tech__"))
+                        .isEmpty();
             } finally {
                 service.shutdown();
             }
@@ -275,20 +433,56 @@ class AliasDictionaryServiceTest {
                 .build();
     }
 
+    private static Entity entity(
+            String id,
+            String canonicalName,
+            String alias,
+            String entityType,
+            float techRelevanceScore) {
+        return Entity.newBuilder()
+                .setId(id)
+                .setCanonicalName(canonicalName)
+                .addAliases(alias)
+                .setEntityType(entityType)
+                .setTechRelevanceScore(techRelevanceScore)
+                .build();
+    }
+
     private static AliasEnrichment alias(
             String entityId, String aliasText, String matchPolicy, boolean surfaceable) {
+        return alias(entityId, aliasText, matchPolicy, surfaceable, 0.0f);
+    }
+
+    private static AliasEnrichment alias(
+            String entityId,
+            String aliasText,
+            String matchPolicy,
+            boolean surfaceable,
+            float ambiguityScore) {
+        return alias(entityId, aliasText, matchPolicy, surfaceable, ambiguityScore, "unknown");
+    }
+
+    private static AliasEnrichment alias(
+            String entityId,
+            String aliasText,
+            String matchPolicy,
+            boolean surfaceable,
+            float ambiguityScore,
+            String aliasKind) {
         return AliasEnrichment.newBuilder()
                 .setEntityId(entityId)
                 .setAliasText(aliasText)
                 .setMatchPolicy(matchPolicy)
-                .setAliasKind("unknown")
+                .setAliasKind(aliasKind)
                 .setSurfaceable(surfaceable)
-                .setAmbiguityScore(0.0f)
+                .setAmbiguityScore(ambiguityScore)
                 .build();
     }
 
     private static Set<String> keywords(Trie trie, String text) {
-        return trie.parseText(text).stream().map(emit -> emit.getKeyword()).collect(java.util.stream.Collectors.toSet());
+        return trie.parseText(text).stream()
+                .map(emit -> emit.getKeyword())
+                .collect(java.util.stream.Collectors.toSet());
     }
 
     private static final class GrpcFixture implements AutoCloseable {
@@ -317,8 +511,8 @@ class AliasDictionaryServiceTest {
                                                                 .build());
                                             }
                                             responseObserver.onNext(
-                                                    response
-                                                            .setTotalCount(response.getResultsCount())
+                                                    response.setTotalCount(
+                                                                    response.getResultsCount())
                                                             .build());
                                             responseObserver.onCompleted();
                                         }

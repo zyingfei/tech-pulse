@@ -321,7 +321,7 @@ public class BrowserFacadeService {
                         recommendations.degraded()),
                 properties.debug()
                         ? new BrowserAnnotationResponse.AnnotationDebug(
-                                debugProvenance, candidateSources)
+                                debugProvenance, candidateSources, List.of())
                         : null);
     }
 
