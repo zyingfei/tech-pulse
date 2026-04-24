@@ -45,3 +45,111 @@ technologies:
     description: "American software company, creator of Terraform, Vault, Consul, Nomad."
     homepage_url: "https://www.hashicorp.com/"
     aliases: ["hashicorp", "HashiCorp"]
+  - canonical_name: "Tesla"
+    description: "Technology and automotive company building electric vehicles, energy storage, robotics, and autonomy software."
+    homepage_url: "https://www.tesla.com/"
+    aliases: ["tesla", "Tesla Motors"]
+  - canonical_name: "Netflix"
+    description: "Streaming technology company known for large-scale video delivery, personalization, and cloud engineering."
+    homepage_url: "https://www.netflix.com/"
+    aliases: ["netflix"]
+  - canonical_name: "Uber"
+    description: "Technology company operating ride-hailing, delivery, mapping, marketplace, and mobility platforms."
+    homepage_url: "https://www.uber.com/"
+    aliases: ["uber", "Uber Technologies"]
+  - canonical_name: "Airbnb"
+    description: "Online marketplace and travel technology company for short-term lodging, experiences, and host tooling."
+    homepage_url: "https://www.airbnb.com/"
+    aliases: ["airbnb"]
+  - canonical_name: "Shopify"
+    description: "Commerce platform for online stores, payments, fulfillment, merchant tooling, and developer extensions."
+    homepage_url: "https://www.shopify.com/"
+    aliases: ["shopify"]
+  - canonical_name: "Cloudflare"
+    description: "Connectivity cloud for CDN, DNS, security, edge compute, zero trust, and developer platform services."
+    homepage_url: "https://www.cloudflare.com/"
+    aliases: ["cloudflare", "Cloudflare Workers", "Cloudflare Pages"]
+  - canonical_name: "Reddit"
+    description: "Social news and community platform with large-scale ranking, moderation, data, and advertising systems."
+    homepage_url: "https://www.reddit.com/"
+    aliases: ["reddit"]
+  - canonical_name: "LinkedIn"
+    description: "Professional networking platform with large-scale feed, jobs, ads, messaging, and data infrastructure."
+    homepage_url: "https://www.linkedin.com/"
+    aliases: ["linkedin", "LinkedIn Corporation"]
+  - canonical_name: "Spotify"
+    description: "Audio streaming technology company known for personalization, recommendation systems, and creator tooling."
+    homepage_url: "https://www.spotify.com/"
+    aliases: ["spotify"]
+  - canonical_name: "Slack"
+    description: "Workplace messaging and collaboration platform owned by Salesforce."
+    homepage_url: "https://slack.com/"
+    aliases: ["slack"]
+  - canonical_name: "Salesforce"
+    description: "Enterprise cloud software company for CRM, analytics, integration, productivity, and AI applications."
+    homepage_url: "https://www.salesforce.com/"
+    aliases: ["salesforce", "Salesforce.com"]
+  - canonical_name: "Oracle"
+    description: "Enterprise software, database, Java, and cloud infrastructure company."
+    homepage_url: "https://www.oracle.com/"
+    aliases: ["oracle", "Oracle Corporation"]
+  - canonical_name: "IBM"
+    description: "Enterprise technology company focused on hybrid cloud, AI, mainframes, consulting, and research."
+    homepage_url: "https://www.ibm.com/"
+    aliases: ["ibm", "International Business Machines"]
+  - canonical_name: "SAP"
+    description: "Enterprise software company for ERP, business applications, analytics, and cloud platforms."
+    homepage_url: "https://www.sap.com/"
+    aliases: ["sap", "SAP SE"]
+  - canonical_name: "Adobe"
+    description: "Software company for creative tools, document workflows, marketing technology, and web experiences."
+    homepage_url: "https://www.adobe.com/"
+    aliases: ["adobe", "Adobe Systems"]
+  - canonical_name: "GitLab"
+    description: "DevSecOps platform for source control, CI/CD, planning, security, and software delivery."
+    homepage_url: "https://about.gitlab.com/"
+    aliases: ["gitlab"]
+  - canonical_name: "Atlassian"
+    description: "Collaboration and developer tooling company behind Jira, Confluence, Bitbucket, and Trello."
+    homepage_url: "https://www.atlassian.com/"
+    aliases: ["atlassian"]
+  - canonical_name: "PyTorch"
+    description: "Open-source machine learning framework for deep learning research and production."
+    homepage_url: "https://pytorch.org/"
+    aliases: ["pytorch", "torch"]
+  - canonical_name: "TensorFlow"
+    description: "Open-source machine learning framework and ecosystem originally developed by Google."
+    homepage_url: "https://www.tensorflow.org/"
+    aliases: ["tensorflow", "tf"]
+  - canonical_name: "Hugging Face"
+    description: "AI platform and open-source ecosystem for models, datasets, transformers, and machine learning collaboration."
+    homepage_url: "https://huggingface.co/"
+    aliases: ["HuggingFace", "huggingface", "Transformers"]
+  - canonical_name: "LangChain"
+    description: "Open-source framework and platform for building applications with large language models."
+    homepage_url: "https://www.langchain.com/"
+    aliases: ["langchain", "LangChain AI"]
+  - canonical_name: "Mistral AI"
+    description: "Artificial intelligence company building open and commercial large language models."
+    homepage_url: "https://mistral.ai/"
+    aliases: ["Mistral", "mistral"]
+  - canonical_name: "Cohere"
+    description: "Enterprise AI company building language models and retrieval systems for production applications."
+    homepage_url: "https://cohere.com/"
+    aliases: ["cohere"]
+  - canonical_name: "Groq"
+    description: "AI infrastructure company building LPU inference hardware and cloud services for language models."
+    homepage_url: "https://groq.com/"
+    aliases: ["groq", "GroqCloud"]
+  - canonical_name: "SambaNova"
+    description: "AI hardware and platform company building systems for enterprise model training and inference."
+    homepage_url: "https://sambanova.ai/"
+    aliases: ["SambaNova Systems", "sambanova"]
+  - canonical_name: "Palantir"
+    description: "Data analytics and software platform company for enterprise, government, and AI workflows."
+    homepage_url: "https://www.palantir.com/"
+    aliases: ["palantir", "Palantir Technologies"]
+  - canonical_name: "Snowflake"
+    description: "Cloud data platform for data warehousing, analytics, data sharing, and AI workloads."
+    homepage_url: "https://www.snowflake.com/"
+    aliases: ["snowflake"]

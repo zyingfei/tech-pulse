@@ -5,6 +5,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import load_postgres  # noqa: E402
@@ -24,6 +26,46 @@ technologies:
     aliases: ["AI", "Apple"]
 """.lstrip()
     )
+
+
+def test_repository_curated_technologies_seed_has_expected_coverage():
+    seed_path = (
+        Path(__file__).resolve().parents[2]
+        / "data"
+        / "seeds"
+        / "curated_technologies.yaml"
+    )
+
+    doc = yaml.safe_load(seed_path.read_text()) or {}
+    entries = doc.get("technologies") or []
+    canonicals = [
+        (entry.get("canonical_name") or "").strip()
+        for entry in entries
+        if entry.get("canonical_name")
+    ]
+    slugs = [load_postgres._slugify_canonical_name(canonical) for canonical in canonicals]
+    required_canonicals = {
+        "Airbnb",
+        "Atlassian",
+        "Cloudflare",
+        "Cohere",
+        "GitLab",
+        "Groq",
+        "Hugging Face",
+        "LangChain",
+        "Mistral AI",
+        "Palantir",
+        "PyTorch",
+        "SambaNova",
+        "Shopify",
+        "Snowflake",
+        "TensorFlow",
+    }
+
+    assert len(entries) >= 30
+    assert required_canonicals.issubset(set(canonicals))
+    assert len(canonicals) == len({canonical.lower() for canonical in canonicals})
+    assert len(slugs) == len(set(slugs))
 
 
 def test_load_curated_technologies_upserts_expected_rows(tmp_path, monkeypatch):
