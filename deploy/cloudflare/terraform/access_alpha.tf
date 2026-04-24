@@ -15,7 +15,7 @@ resource "cloudflare_zero_trust_access_application" "alpha" {
   app_launcher_visible      = true
 
   cors_headers = {
-    allowed_origins   = ["chrome-extension://${var.extension_id}"]
+    allowed_origins   = local.alpha_cors_allowed_origins
     allowed_methods   = ["GET", "POST", "OPTIONS"]
     allowed_headers   = ["Content-Type", var.extension_request_id_header]
     allow_credentials = true

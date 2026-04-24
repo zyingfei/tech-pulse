@@ -30,3 +30,13 @@ output "admin_aud" {
   value       = cloudflare_zero_trust_access_application.admin.aud
   sensitive   = true
 }
+
+output "alpha_graphql_endpoint" {
+  description = "GraphQL endpoint compiled into the Cloudflare Pages frontend when pages_project_enabled is true."
+  value       = local.alpha_graphql_endpoint
+}
+
+output "pages_frontend_url" {
+  description = "Cloudflare Pages production URL for the alpha frontend, when enabled."
+  value       = var.pages_project_enabled ? local.pages_frontend_origin : null
+}

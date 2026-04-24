@@ -42,3 +42,16 @@ The browser-facing test environment is deployed by the `Non-Local Integration` G
 4. The container serves static assets and proxies same-origin `/graphql` to the Gateway, so the browser does not need repo-embedded private hostnames.
 
 If you want to reproduce the k3s deploy manually on the runner host, run `./scripts/build_and_load_frontend_k3s_image.sh` before `make deploy`.
+
+## Cloudflare Pages Alpha
+
+The Terraform module in `deploy/cloudflare/terraform` can create a
+Cloudflare Pages project for this frontend. It builds from this
+directory, publishes `dist`, and compiles `VITE_GRAPHQL_ENDPOINT` to the
+Cloudflare Access-protected alpha GraphQL URL.
+
+The GraphQL client sends credentials for same-origin and non-local
+alpha requests, so an authenticated alpha tester's `CF_Authorization`
+cookie is forwarded when the frontend is served from `*.pages.dev` or a
+Pages custom domain. Localhost cross-origin dev keeps the browser
+default to avoid stricter local CORS requirements.

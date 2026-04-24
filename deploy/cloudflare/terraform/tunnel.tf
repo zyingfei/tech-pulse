@@ -26,7 +26,7 @@ resource "cloudflare_zero_trust_tunnel_cloudflared" "alpha" {
     }
 
     precondition {
-      condition     = var.backend_mode != "pages-worker" || trimspace(coalesce(var.workers_subdomain, "")) != ""
+      condition     = var.backend_mode != "pages-worker" || trimspace(local.workers_subdomain) != ""
       error_message = "pages-worker mode requires workers_subdomain."
     }
   }

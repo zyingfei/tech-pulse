@@ -44,6 +44,62 @@ variable "workers_subdomain" {
   default     = null
 }
 
+variable "pages_project_enabled" {
+  description = "Whether Terraform should create a Cloudflare Pages project for the Vite frontend and wire it to the alpha GraphQL endpoint."
+  type        = bool
+  default     = false
+}
+
+variable "pages_project_name" {
+  description = "Cloudflare Pages project name for the alpha frontend. The default production URL is https://<name>.pages.dev."
+  type        = string
+  default     = "techpulse-alpha"
+}
+
+variable "pages_project_production_branch" {
+  description = "Git branch Cloudflare Pages treats as production."
+  type        = string
+  default     = "main"
+}
+
+variable "pages_project_source_owner" {
+  description = "GitHub owner connected to the Cloudflare Pages project."
+  type        = string
+  default     = "zyingfei"
+}
+
+variable "pages_project_source_repo_name" {
+  description = "GitHub repository name connected to the Cloudflare Pages project."
+  type        = string
+  default     = "tech-pulse"
+}
+
+variable "pages_project_preview_deployment_setting" {
+  description = "Preview deployment policy for the alpha Pages project. Keep this at none unless alpha preview deploys are explicitly desired."
+  type        = string
+  default     = "none"
+
+  validation {
+    condition     = contains(["all", "none", "custom"], var.pages_project_preview_deployment_setting)
+    error_message = "pages_project_preview_deployment_setting must be one of: all, none, custom."
+  }
+}
+
+variable "pages_project_path_includes" {
+  description = "Repo paths that should trigger Cloudflare Pages builds."
+  type        = list(string)
+  default = [
+    "frontend/**",
+    "services/gateway/src/main/resources/schema/schema.graphqls",
+  ]
+}
+
+variable "alpha_extra_cors_allowed_origins" {
+  description = "Additional browser origins allowed to call the alpha Access app. Used for custom Pages domains or temporary preview URLs."
+  type        = list(string)
+  default     = []
+}
+
 variable "alpha_worker_script_name" {
   description = "Workers script name for the standard alpha proxy in pages-worker mode."
   type        = string

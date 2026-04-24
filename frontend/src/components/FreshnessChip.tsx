@@ -17,6 +17,20 @@ function endpoint(): string {
   return `http://localhost:8080${path.startsWith('/') ? '' : '/'}${path}`;
 }
 
+function credentialsFor(target: string): RequestCredentials {
+  if (typeof window === 'undefined') {
+    return 'include';
+  }
+
+  const url = new URL(target, window.location.origin);
+  const isLocalDevHost = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (url.origin !== window.location.origin && isLocalDevHost) {
+    return 'same-origin';
+  }
+
+  return 'include';
+}
+
 const EPOCH_PREFIX = '1970-01-01';
 
 function formatIsoDate(iso: string): string {
@@ -73,7 +87,10 @@ export function FreshnessChip() {
 
   useEffect(() => {
     let cancelled = false;
-    const client = new GraphQLClient(endpoint());
+    const url = endpoint();
+    const client = new GraphQLClient(url, {
+      credentials: credentialsFor(url),
+    });
     client
       .request(DataFreshnessDocument)
       .then((resp) => {

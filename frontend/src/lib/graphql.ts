@@ -32,20 +32,41 @@ export type SearchExecution = {
 
 function endpoint(): string {
   const envEndpoint = import.meta.env.VITE_GRAPHQL_ENDPOINT?.trim();
-  
+
   // If we have a full URL, use it
   if (envEndpoint && (envEndpoint.startsWith('http://') || envEndpoint.startsWith('https://'))) {
     return envEndpoint;
   }
-  
+
   // Fallback to relative path or default, but make it absolute for the URL constructor if needed
   const path = envEndpoint || '/graphql';
-  
+
   if (typeof window !== 'undefined') {
     return new URL(path, window.location.origin).href;
   }
-  
+
   return `http://localhost:8080${path.startsWith('/') ? '' : '/'}${path}`;
+}
+
+function credentialsFor(target: string): RequestCredentials {
+  if (typeof window === 'undefined') {
+    return 'include';
+  }
+
+  const url = new URL(target, window.location.origin);
+  const isLocalDevHost = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (url.origin !== window.location.origin && isLocalDevHost) {
+    return 'same-origin';
+  }
+
+  return 'include';
+}
+
+function graphQLClient(): GraphQLClient {
+  const url = endpoint();
+  return new GraphQLClient(url, {
+    credentials: credentialsFor(url),
+  });
 }
 
 export async function searchTechnologies(
@@ -53,7 +74,7 @@ export async function searchTechnologies(
   limit: number
 ): Promise<SearchExecution> {
   const trimmed = query.trim();
-  const client = new GraphQLClient(endpoint());
+  const client = graphQLClient();
 
   try {
     const data = await client.request(SearchTechnologiesDocument, {
@@ -86,7 +107,7 @@ export async function discoverTechnologies(
   scorer?: string,
   includeShadow: boolean = false,
 ): Promise<DiscoverResult> {
-  const client = new GraphQLClient(endpoint());
+  const client = graphQLClient();
   // scorer (active|shadow|<model_id>) + includeShadow drive the developer
   // A/B surface; server defaults preserve the legacy behaviour when unset.
   const data = await client.request(DiscoverTechnologiesDocument, {
@@ -108,25 +129,25 @@ export async function discoverTechnologies(
 export async function sendAnalyticsEventRaw(
   vars: RecordAnalyticsEventMutationVariables,
 ): Promise<void> {
-  const client = new GraphQLClient(endpoint());
+  const client = graphQLClient();
   await client.request(RecordAnalyticsEventDocument, vars);
 }
 
 export async function fetchTrendingNow(category?: string, limit = 10): Promise<TrendingNowResult> {
-  const client = new GraphQLClient(endpoint());
+  const client = graphQLClient();
   const data = await client.request(TrendingNowDocument, { category, limit });
   return data.trendingNow!;
 }
 
 export async function fetchCompareTechnologies(ids: string[]): Promise<CompareResult> {
-  const client = new GraphQLClient(endpoint());
+  const client = graphQLClient();
   const data = await client.request(CompareTechnologiesDocument, { ids });
   return data.compareTechnologies!;
 }
 
 export async function fetchRelatedTechnologies(entityId: string, first = 6): Promise<RelatedTechResult | null> {
   try {
-    const client = new GraphQLClient(endpoint());
+    const client = graphQLClient();
     const data = await client.request(GetRelatedTechnologiesDocument, { entityId, first });
     return data.getRelatedTechnologies ?? null;
   } catch {
@@ -141,7 +162,7 @@ export async function fetchTrendSeries(
   granularity = 'day',
 ): Promise<TrendSeriesResult | null> {
   try {
-    const client = new GraphQLClient(endpoint());
+    const client = graphQLClient();
     const data = await client.request(GetTrendSeriesDocument, {
       entityId,
       window: { from, to, granularity },

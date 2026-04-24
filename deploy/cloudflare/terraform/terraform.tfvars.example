@@ -36,3 +36,14 @@ extension_id = "REPLACE_WITH_CHROME_EXTENSION_ID"
 # alpha_worker_script_name = "techpulse-alpha-proxy"
 # admin_worker_script_name = "techpulse-admin-alpha-proxy"
 # When in pages-worker mode, you can leave zone_id / domain / alpha_hostname / admin_hostname blank.
+
+# --- Optional: Cloudflare Pages frontend for alpha ---
+# pages_project_enabled = true
+# pages_project_name = "techpulse-alpha"
+# pages_project_production_branch = "main"
+# pages_project_source_owner = "zyingfei"
+# pages_project_source_repo_name = "tech-pulse"
+# pages_project_preview_deployment_setting = "none"
+# alpha_extra_cors_allowed_origins = [
+#   "https://preview-or-custom-domain.example.com",
+# ]

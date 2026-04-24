@@ -1,8 +1,9 @@
 # Cloudflare Access + Tunnel — Terraform module
 
 Manages the alpha external perimeter as code: one Cloudflare Tunnel,
-two Access applications (alpha + admin), one access policy each, and
-either proxied DNS records or Workers scripts that point at the tunnel.
+two Access applications (alpha + admin), one access policy each, either
+proxied DNS records or Workers scripts that point at the tunnel, and an
+optional Cloudflare Pages project for the React frontend.
 
 This is the IaC alternative to the click-through runbook in
 [../README.md](../README.md). Pick one — running both diverges the live
@@ -39,6 +40,28 @@ to be enabled. Find that value in Cloudflare dashboard: Workers & Pages
 | `cloudflare_dns_record.{alpha,admin}`                       | custom-domain | Proxied CNAMEs to `<tunnel-id>.cfargotunnel.com`.                |
 | `cloudflare_workers_script.{alpha_proxy,admin_proxy}`       | pages-worker  | Pass-through proxies that forward to `<tunnel-id>.cfargotunnel.com`. |
 | `cloudflare_workers_script_subdomain.{alpha_proxy,admin_proxy}` | pages-worker | Enables the scripts on `*.workers.dev`.                            |
+| `cloudflare_pages_project.frontend`                         | optional      | Builds `frontend/` from GitHub and points the UI at the alpha GraphQL endpoint. |
+
+## Optional Cloudflare Pages frontend
+
+Set `pages_project_enabled = true` to create a Cloudflare Pages project
+for the Vite frontend. The project builds from `frontend/`, publishes
+`dist`, and compiles:
+
+```text
+VITE_GRAPHQL_ENDPOINT=https://<alpha-access-host>/graphql
+VITE_ENABLE_MOCK_FALLBACK=false
+```
+
+The Access app automatically allows the generated Pages production
+origin (`https://<pages_project_name>.pages.dev`) in CORS, so the
+browser can call alpha GraphQL with `CF_Authorization` cookies. Add any
+custom Pages domains or temporary preview URLs through
+`alpha_extra_cors_allowed_origins`.
+
+Keep `pages_project_preview_deployment_setting = "none"` for the alpha
+environment unless preview deploys are intentionally allowed to hit the
+same protected backend.
 
 ## Device posture
 
@@ -85,8 +108,11 @@ provider version (5.18.0). It does not call the Cloudflare API.
 Prereqs:
 
 - An API token with `Account.Cloudflare Tunnel:Edit`,
-  `Account.Access: Apps and Policies:Edit`, `Zone.DNS:Edit` for the zone.
+  `Account.Access: Apps and Policies:Edit`, `Zone.DNS:Edit` for the zone,
+  and Cloudflare Pages edit permissions if `pages_project_enabled = true`.
 - `terraform >= 1.6` locally (or use the docker image).
+- Cloudflare Pages connected to the GitHub repository if
+  `pages_project_enabled = true`.
 
 ```bash
 cp terraform.tfvars.example terraform.tfvars   # fill in
@@ -112,6 +138,11 @@ Inject those into the gateway as env vars; never paste the values into a YAML ma
 Team domain (`CLOUDFLARE_TEAM_DOMAIN`) is not provisioned by this module —
 it's a Zero Trust org property set once during onboarding. Capture it
 once from the Zero Trust dashboard and store it alongside the AUD.
+
+If the Pages frontend is enabled, browse to the alpha Access host once
+to complete the Cloudflare Access login flow before using the Pages URL.
+The frontend sends credentials on GraphQL requests, but the browser must
+already have a valid `CF_Authorization` cookie for the alpha host.
 
 ## Importing an already-live tunnel
 
