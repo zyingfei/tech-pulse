@@ -604,7 +604,11 @@ export default function App() {
             <button
               className="button buttonSecondary"
               disabled={!hasAttempt}
-              onClick={() => void downloadDebugReportForCurrentState()}
+              onClick={() => {
+                downloadDebugReportForCurrentState().catch((err) => {
+                  console.error('[techpulse] downloadDebugReport failed', err);
+                });
+              }}
               type="button"
             >
               Download Debug Report
