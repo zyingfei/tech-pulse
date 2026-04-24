@@ -1,2 +1,3 @@
 com.techpulse.starter.TechPulseResilienceAutoConfiguration
 com.techpulse.starter.TechPulseObservabilityAutoConfiguration
+com.techpulse.starter.security.TechPulseSecurityAutoConfiguration

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { BrowserAnnotationResponse } from '../../../src/shared/contracts/annotate';
 import { groupAnalysisCards } from '../../../src/sidepanel/state/cardGrouping';
 
-const createAnalysis = () => ({
+const createAnalysis = (): BrowserAnnotationResponse => ({
   headStatus: 'complete' as const,
   pageEntities: [
     { id: 'entity-1', label: 'React', score: 0.95, description: 'desc', source: 'backend' as const },

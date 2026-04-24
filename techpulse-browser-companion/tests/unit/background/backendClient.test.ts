@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createBackendClient } from '../../../src/background/backendClient';
+import {
+  BackendAuthRequiredError,
+  createBackendClient,
+} from '../../../src/background/backendClient';
 import * as environment from '../../../src/shared/utils/environment';
 import type { BrowserEventEnvelope } from '../../../src/shared/contracts/events';
 import { DEFAULT_BROWSER_CONFIG } from '../../../src/shared/contracts/config';
@@ -54,9 +57,35 @@ describe('backendClient.sendEvents', () => {
     const client = createBackendClient(configProvider);
 
     await expect(client.sendEvents([sampleEvent])).resolves.toBeUndefined();
+    expect(fetch).toHaveBeenCalledWith(
+      'https://backend.example/api/browser/events:batch',
+      expect.objectContaining({
+        credentials: 'include',
+      }),
+    );
     expect(warnSpy).toHaveBeenCalledWith('[events:batch] rejected', [
       { eventId: 'evt-1', reason: 'requestId_required' },
     ]);
+  });
+
+  it('throws a typed auth-required error for gateway 401 responses', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: false,
+        status: 401,
+        text: async () => 'unauthorized',
+      })),
+    );
+
+    const client = createBackendClient(configProvider);
+
+    await expect(client.sendEvents([sampleEvent])).rejects.toMatchObject({
+      name: 'BackendAuthRequiredError',
+      requestUrl: 'https://backend.example/api/browser/events:batch',
+      signInUrl: 'https://backend.example',
+      status: 401,
+    } satisfies Partial<BackendAuthRequiredError>);
   });
 
   it('keeps rejected-event logging quiet outside dev builds', async () => {

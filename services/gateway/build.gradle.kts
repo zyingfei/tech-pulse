@@ -16,6 +16,11 @@ dependencies {
     implementation(project(":proto"))
     implementation("org.springframework.boot:spring-boot-starter-webflux")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
+    // Spring Security + OAuth2 resource server for Cloudflare Access JWT
+    // validation. Declared here (not in starter) because only the gateway
+    // runs the servlet filter chain — other services stay webflux-only.
+    implementation(libs.spring.boot.starter.security)
+    implementation(libs.spring.boot.starter.oauth2.resource.server)
     implementation("com.meilisearch.sdk:meilisearch-java:0.20.1")
     implementation("org.ahocorasick:ahocorasick:0.6.3")
     implementation(libs.caffeine)
@@ -33,6 +38,7 @@ dependencies {
     testImplementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation(libs.micrometer.observation.test)
+    testImplementation(libs.spring.security.test)
     testRuntimeOnly("com.h2database:h2")
 }
 

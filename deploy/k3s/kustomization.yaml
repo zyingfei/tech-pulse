@@ -19,6 +19,9 @@ resources:
   - frontend.yaml
   # Observability
   - observability.yaml
+  # External perimeter — Cloudflare Tunnel (config + credentials sourced
+  # out-of-band; see deploy/cloudflare/README.md)
+  - cloudflared.yaml
 
 # Grafana dashboards are authored as plain JSON files in
 # deploy/grafana/dashboards/ so they can be edited in an IDE, diffed
@@ -30,6 +33,7 @@ configMapGenerator:
     files:
       - grafana/overview.json
       - grafana/analytics.json
+      - grafana/security.json
     options:
       disableNameSuffixHash: true
 

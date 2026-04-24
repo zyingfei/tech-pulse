@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "wxt",
     "dev:firefox": "wxt -b firefox",
-    "build": "wxt build",
+    "build": "wxt build && npm run guard:no-secrets",
     "build:firefox": "wxt build -b firefox",
     "zip": "wxt zip",
     "zip:firefox": "wxt zip -b firefox",
@@ -20,6 +20,7 @@
     "validate:fixtures": "npm run test -- tests/unit/contracts/fixtureSchema.test.ts",
     "capture:quality-fixtures": "vite-node ./scripts/capture-quality-fixtures.ts",
     "eval:quality": "vite-node ./scripts/eval-quality.ts",
+    "guard:no-secrets": "sh -c 'test -d .output/chrome-mv3 && ! grep -R -E \"CF-Access-Client-Id|CF-Access-Client-Secret|CLIENT_ID|CLIENT_SECRET\" .output/chrome-mv3'",
     "postinstall": "wxt prepare"
   },
   "dependencies": {

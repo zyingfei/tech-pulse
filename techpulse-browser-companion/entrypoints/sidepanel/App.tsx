@@ -21,6 +21,7 @@ import {
   buildDebugFilename,
   buildDebugReport,
 } from '../../src/sidepanel/state/debugReport';
+import { AuthNeededCard } from '../../src/sidepanel/components/AuthNeededCard';
 import type {
   BlockedReason,
   PanelEventContext,
@@ -55,6 +56,8 @@ interface AnalyzeResult {
   };
   snapshot?: SnapshotDiagnosticsSummary;
   diagnostics?: AnalysisDiagnostics;
+  authRequired?: boolean;
+  signInUrl?: string;
 }
 
 interface SessionContext {
@@ -184,7 +187,9 @@ export default function App() {
   const [debugVisible, setDebugVisible] = useState(false);
   const [identity, setIdentity] = useState({ visitorId: '', sessionId: '' });
   const [attemptTimestamp, setAttemptTimestamp] = useState<string | null>(null);
+  const [authPrompt, setAuthPrompt] = useState<{ signInUrl: string } | null>(null);
   const missingRequestIdWarnedRef = useRef(false);
+  const authRetryAttemptedRef = useRef(false);
 
   const eventContext = (tabId: number | null | undefined = analyzedTabId): PanelEventContext => ({
     tabSessionId,
@@ -250,6 +255,8 @@ export default function App() {
         );
         setBlockedReason(null);
         setError('');
+        setAuthPrompt(null);
+        authRetryAttemptedRef.current = false;
         return;
       }
 
@@ -261,6 +268,11 @@ export default function App() {
       setRequestId(null);
       setBlockedReason(response.blockedReason ?? null);
       setError(response.reason ?? '');
+      if (response.authRequired) {
+        setAuthPrompt({ signInUrl: response.signInUrl ?? 'https://alpha.techpulse.example' });
+      } else {
+        setAuthPrompt(null);
+      }
     },
     [],
   );
@@ -301,7 +313,10 @@ export default function App() {
     [analyzedTabId, identity, tabSessionId, pageUrl, requestId],
   );
 
-  const analyzeCurrentPage = useCallback(async () => {
+  const analyzeCurrentPage = useCallback(async (options?: { resetAuthRetry?: boolean }) => {
+    if (options?.resetAuthRetry !== false) {
+      authRetryAttemptedRef.current = false;
+    }
     const startedAt = new Date().toISOString();
     setAttemptTimestamp(startedAt);
     setDebugTrail([
@@ -313,6 +328,7 @@ export default function App() {
     setState('loading');
     setError('');
     setBlockedReason(null);
+    setAuthPrompt(null);
     try {
       const response = (await sendRuntimeMessageWithTimeout({
         type: 'ANALYZE_ACTIVE_PAGE',
@@ -323,6 +339,7 @@ export default function App() {
       setAnalysisSnapshot(null);
       setAnalysisDiagnostics(null);
       setBlockedReason(null);
+      setAuthPrompt(null);
       resetAnalysis('error', message);
       appendTrail(
         setDebugTrail,
@@ -332,6 +349,21 @@ export default function App() {
       );
     }
   }, [analyzedTabId, applyAnalyzeResponse, pageUrl, resetAnalysis]);
+
+  useEffect(() => {
+    const retryAfterSignIn = () => {
+      if (!authPrompt || authRetryAttemptedRef.current || document.visibilityState !== 'visible') {
+        return;
+      }
+      authRetryAttemptedRef.current = true;
+      void analyzeCurrentPage({ resetAuthRetry: false });
+    };
+
+    document.addEventListener('visibilitychange', retryAfterSignIn);
+    return () => {
+      document.removeEventListener('visibilitychange', retryAfterSignIn);
+    };
+  }, [analyzeCurrentPage, authPrompt]);
 
   const requestPageAccessAndRetry = useCallback(async () => {
     setState('loading');
@@ -598,7 +630,12 @@ export default function App() {
         <div className="heroActions">
           <span className={`statePill state-${state}`}>State: {state}</span>
           <div className="actionRow">
-            <button className="button" disabled={state === 'loading'} onClick={analyzeCurrentPage} type="button">
+            <button
+              className="button"
+              disabled={state === 'loading'}
+              onClick={() => void analyzeCurrentPage()}
+              type="button"
+            >
               {state === 'loading' ? 'Analyzing…' : 'Analyze this page'}
             </button>
             <button
@@ -641,6 +678,7 @@ export default function App() {
               : ''}
           </p>
         ) : null}
+        <AuthNeededCard signInUrl={authPrompt?.signInUrl ?? null} />
       </section>
 
       {(hasMap || hasAttempt) && (

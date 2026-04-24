@@ -13,6 +13,21 @@ dependencies {
     api(libs.spring.boot.starter.cache)
     api(libs.spring.boot.starter.validation)
 
+    // Security — Cloudflare Access JWT validation + future internal service
+    // JWTs. compileOnly so we can ship the servlet-based auto-config in the
+    // starter without forcing a servlet container on services that run
+    // webflux-only (entity-catalog, recommendation, graph-adjacency,
+    // trend-signal, streaming-signal, insight). Services that actually need
+    // the filter chain (gateway, admin-service) add these as runtime deps
+    // themselves; the auto-config's @ConditionalOnClass(SecurityFilterChain)
+    // keeps it inert elsewhere.
+    compileOnly(libs.spring.boot.starter.security)
+    compileOnly(libs.spring.boot.starter.oauth2.resource.server)
+    // Servlet API is compile-only because the starter ships servlet-based
+    // security code but doesn't bring its own container; each consuming
+    // service provides Tomcat (via dgs/web) or skips the filter chain.
+    compileOnly("jakarta.servlet:jakarta.servlet-api:6.0.0")
+
     // gRPC
     api(libs.grpc.spring.boot.starter)
 
@@ -27,4 +42,9 @@ dependencies {
 
     // Testing
     testImplementation(libs.spring.boot.starter.test)
+    testImplementation(libs.spring.boot.starter.security)
+    testImplementation(libs.spring.boot.starter.oauth2.resource.server)
+    testImplementation(libs.spring.security.test)
+    testImplementation("io.grpc:grpc-inprocess:${libs.versions.grpc.get()}")
+    testImplementation("jakarta.servlet:jakarta.servlet-api:6.0.0")
 }
