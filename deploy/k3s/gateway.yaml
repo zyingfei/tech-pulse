@@ -73,6 +73,15 @@ spec:
             # because alpha is the debug/triage environment.
             - name: TECHPULSE_BROWSER_FEATURES_DEBUG
               value: "true"
+            # Refresh the alias-governance dictionary every 60s on alpha.
+            # Default is 3600s (1h), which meant the gateway kept a stale
+            # snapshot for up to an hour after an enrich pipeline run
+            # updated match_policy / alias_kind / surfaceable in the
+            # catalog. Short interval is safe here because buildSnapshot
+            # is a single gRPC call + in-memory trie rebuild; alpha has
+            # ~500 aliases and rebuild finishes in <1s.
+            - name: TECHPULSE_BROWSER_AC_DICTIONARY_REFRESH_SECONDS
+              value: "60"
           ports:
             - name: http
               containerPort: 8080
