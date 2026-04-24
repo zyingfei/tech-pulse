@@ -2,6 +2,8 @@
 
 Runbook for bringing up the external perimeter for a TechPulse alpha cluster. This is a docs + scaffolds drop — the actual tunnel/bring-up is operator work tracked in bd issue `tech-pulse-0aba`.
 
+> **Two paths, pick one.** This file is the click-through runbook (CLI + Zero Trust dashboard). [terraform/](terraform/README.md) is the IaC alternative — same resources, but managed via the `cloudflare/cloudflare` provider so changes are reviewable in PRs. Running both diverges live state from one source of truth.
+
 See the design docs:
 
 - [docs/security/alpha-access.md](../../docs/security/alpha-access.md) — architecture

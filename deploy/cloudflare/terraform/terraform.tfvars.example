@@ -1,0 +1,31 @@
+# Copy to terraform.tfvars (gitignored) and fill in.
+# The API token + tunnel_secret never go in this file — pass via env:
+#   export CLOUDFLARE_API_TOKEN=...
+#   export TF_VAR_tunnel_secret=$(head -c 32 /dev/urandom | base64)
+
+account_id = "REPLACE_WITH_CLOUDFLARE_ACCOUNT_ID"
+zone_id    = "REPLACE_WITH_CLOUDFLARE_ZONE_ID"
+domain     = "example.com"
+
+alpha_hostname = "alpha.techpulse.example.com"
+admin_hostname = "admin-alpha.techpulse.example.com"
+
+# In-cluster gateway URL. Default is http://gateway:8080 — only override for non-default port/namespace.
+# gateway_origin = "http://gateway:8080"
+
+# tunnel_name = "techpulse-alpha"
+
+alpha_allowed_emails = [
+  "your.email@example.com",
+  "alpha-tester-1@example.com",
+]
+
+admin_allowed_emails = [
+  "your.email@example.com",
+]
+
+# alpha_session_duration = "8h"
+# admin_session_duration = "1h"
+
+extension_id = "REPLACE_WITH_CHROME_EXTENSION_ID"
+# extension_request_id_header = "X-TechPulse-Request-Id"
