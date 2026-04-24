@@ -107,7 +107,6 @@ suites:
     artifacts:
       - browser-capture-replay.json
 
-  # Placeholder — implemented by workstream E.
   gateway_linking_replay:
     owner: gateway
     tier: 1
@@ -115,7 +114,7 @@ suites:
     fixtureGlob: quality/fixtures/gateway-linking/**/*.json
     tags: [linking]
     artifacts:
-      - gateway-linking-replay.json
+      - gateway-linking.json
 
   # --- Tier 2: hermetic package -------------------------------------
 
