@@ -446,25 +446,27 @@ def classify_alias(
             review_status="auto_enriched",
         )
 
-    repo_slug = _github_repo_slug(row.repository_url)
-    if repo_slug and alias_lower == repo_slug[1].lower():
-        return Classification(
-            bucket="repo",
-            alias_kind="repo",
-            match_policy="body_allowed",
-            surfaceable=True,
-            source="github_repo",
-            review_status="auto_enriched",
-        )
-
-    # URL fragment alone is a weaker proof — any path segment counts, so
-    # "/software/make/" would rescue every entity that happens to carry
-    # such a URL. For SHORT CANONICAL aliases we therefore require a
-    # stronger proof (registry / repo / acronym, checked before and after
-    # this block). Long aliases and non-canonical aliases keep url_fragment
-    # as sufficient proof, unchanged from pre-PR behavior.
     is_short_canonical = is_canonical_alias and len(alias_text) <= SHORT_CANONICAL_MAX_LENGTH
+
+    # URL fragment and repo-slug proofs are weak when the alias is a short
+    # canonical: any repo named "make" on github, or any path segment like
+    # "/software/make/", rescues the entity even when the catalog string
+    # is itself a common English word. For SHORT CANONICAL aliases we
+    # therefore require a stronger proof (package registry or structural
+    # acronym). Long aliases and non-canonical aliases keep url_fragment /
+    # repo as sufficient proof, unchanged from pre-PR behavior.
     if not is_short_canonical:
+        repo_slug = _github_repo_slug(row.repository_url)
+        if repo_slug and alias_lower == repo_slug[1].lower():
+            return Classification(
+                bucket="repo",
+                alias_kind="repo",
+                match_policy="body_allowed",
+                surfaceable=True,
+                source="github_repo",
+                review_status="auto_enriched",
+            )
+
         for url in (row.homepage_url, row.documentation_url):
             if alias_lower and alias_lower in _path_segments(url):
                 return Classification(
