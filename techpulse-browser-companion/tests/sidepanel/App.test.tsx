@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from '../../entrypoints/sidepanel/App';
 
 const createAnnotationData = (overrides: Record<string, unknown> = {}) => ({
@@ -227,6 +227,91 @@ describe('sidepanel App', () => {
       ).toBeInTheDocument();
     });
     expect(screen.queryByText('React')).not.toBeInTheDocument();
+  });
+
+  it('renders an inline auth-needed card only for auth-required analyze errors', async () => {
+    const runtime = buildChromeMock();
+    runtime.runtime.sendMessage = vi.fn(async (message: { type: string }) => {
+      if (message.type === 'GET_SESSION_CONTEXT') {
+        return { status: 'ok', identity: { visitorId: 'visitor-1', sessionId: 'session-1' } };
+      }
+      if (message.type === 'ANALYZE_ACTIVE_PAGE') {
+        return {
+          status: 'error',
+          reason: 'Authentication required. Sign in to TechPulse Alpha and retry.',
+          authRequired: true,
+          signInUrl: 'https://alpha.techpulse.example',
+        };
+      }
+      return { status: 'ok' };
+    }) as typeof runtime.runtime.sendMessage;
+    globalThis.chrome = runtime as unknown as typeof globalThis.chrome;
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Analyze this page/i }));
+
+    const signInButton = await screen.findByRole('button', {
+      name: 'Sign in to TechPulse Alpha',
+    });
+    expect(screen.getByText('Your Cloudflare Access session is missing or expired.')).toBeInTheDocument();
+
+    fireEvent.click(signInButton);
+
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://alpha.techpulse.example',
+      '_blank',
+      'noopener,noreferrer',
+    );
+  });
+
+  it('retries an auth-required analyze request once when the side panel becomes visible', async () => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'hidden',
+    });
+    const runtime = buildChromeMock();
+    let analyzeAttempts = 0;
+    runtime.runtime.sendMessage = vi.fn(async (message: { type: string }) => {
+      if (message.type === 'GET_SESSION_CONTEXT') {
+        return { status: 'ok', identity: { visitorId: 'visitor-1', sessionId: 'session-1' } };
+      }
+      if (message.type === 'ANALYZE_ACTIVE_PAGE') {
+        analyzeAttempts += 1;
+        return {
+          status: 'error',
+          reason: 'Authentication required. Sign in to TechPulse Alpha and retry.',
+          authRequired: true,
+          signInUrl: 'https://alpha.techpulse.example',
+        };
+      }
+      return { status: 'ok' };
+    }) as typeof runtime.runtime.sendMessage;
+    globalThis.chrome = runtime as unknown as typeof globalThis.chrome;
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Analyze this page/i }));
+
+    await screen.findByRole('button', { name: 'Sign in to TechPulse Alpha' });
+    expect(analyzeAttempts).toBe(1);
+
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'visible',
+    });
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    await waitFor(() => {
+      expect(analyzeAttempts).toBe(2);
+    });
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await waitFor(() => {
+      expect(analyzeAttempts).toBe(2);
+    });
   });
 
   it('requests page access and retries when Chrome hides the active tab URL', async () => {

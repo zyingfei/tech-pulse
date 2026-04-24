@@ -82,10 +82,24 @@ Use `.env` variables prefixed with `WXT_PUBLIC_` (or project env equivalent):
 
 - `WXT_PUBLIC_TECHPULSE_BACKEND_BASE`: base URL for backend façade
 - `WXT_PUBLIC_TECHPULSE_BACKEND_HOSTS`: comma-separated host allow-list for `host_permissions`
+- `WXT_PUBLIC_TECHPULSE_BUILD_TARGET=alpha` to use the alpha backend default
+- `WXT_PUBLIC_TECHPULSE_ALPHA_DOMAIN`: domain suffix for the alpha default (`https://alpha.techpulse.<domain>`)
+- `WXT_PUBLIC_TECHPULSE_ALPHA_HOST_BASE`: full alpha host override when needed
 - `WXT_PUBLIC_TECHPULSE_USER_EXCLUDED_DOMAINS`: comma-separated domain allow list to exclude
 - `WXT_PUBLIC_TECHPULSE_BROWSER_DEBUG=1` to enable internal debug signal in UI
 
 An example file is available as [`.env.example`](.env.example).
+
+## Security
+
+The extension must never bundle Cloudflare Access service credentials. Do not add
+`CF-Access-Client-Id`, `CF-Access-Client-Secret`, `CLIENT_ID`, or `CLIENT_SECRET`
+to source, build env, or generated bundles. Alpha auth is user-session based:
+gateway requests use `credentials: "include"` so the browser sends the
+`CF_Authorization` cookie after the user signs in through Cloudflare Access.
+
+`npm run build` runs `guard:no-secrets`, which greps the built Chrome bundle for
+Cloudflare Access client credential markers and fails if any are present.
 
 ## Local development
 

@@ -40,6 +40,8 @@ export interface BrowserConfig {
   };
 }
 
+export type BrowserConfigResponse = Partial<BrowserConfig>;
+
 export const DEFAULT_EXTRACTION_DEFAULTS: ExtractionDefaults = {
   visibleTextMaxChars: 40_000,
   selectedTextMaxChars: 5_000,

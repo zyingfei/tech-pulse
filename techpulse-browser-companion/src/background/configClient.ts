@@ -1,5 +1,6 @@
 import type { BrowserConfig } from '../shared/contracts/config';
 import type { ExtractionDefaults } from '../shared/contracts/config';
+import type { BrowserConfigResponse } from '../shared/contracts/config';
 import { createStorageProvider } from '../shared/storage/extensionStorage';
 import { toApiConfig } from '../shared/utils/configHelpers';
 
@@ -85,6 +86,7 @@ export const createConfigClient = (): ConfigClient => {
     try {
       const response = await fetch(`${runtimeConfig.backendBaseUrl}/api/browser/config`, {
         method: 'GET',
+        credentials: 'include',
         headers: {
           accept: 'application/json',
           'content-type': 'application/json',
@@ -95,7 +97,7 @@ export const createConfigClient = (): ConfigClient => {
         await persistConfig(fallback);
         return fallback;
       }
-      const remote = (await response.json()) as Partial<BrowserConfig>;
+      const remote = (await response.json()) as BrowserConfigResponse;
       const merged = mergeConfig(runtimeConfig, remote);
       await persistConfig(merged);
       return merged;

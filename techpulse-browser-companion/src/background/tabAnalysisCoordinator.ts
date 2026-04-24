@@ -15,6 +15,7 @@ import {
   IMPRESSION_EVENT_TYPES,
 } from '../shared/contracts/events';
 import type { BackendClient } from './backendClient';
+import { BackendAuthRequiredError } from './backendClient';
 import type { EventQueue } from './eventQueue';
 import type { ConfigClient } from './configClient';
 import type { SessionIdentity } from './sessionIdentity';
@@ -54,6 +55,8 @@ interface AnalyzeFlowResultError {
   status: 'error';
   reason: string;
   diagnostics?: AnalysisDiagnostics;
+  authRequired?: boolean;
+  signInUrl?: string;
 }
 
 interface AnalyzeFlowResultBlocked {
@@ -580,6 +583,14 @@ export const createTabAnalysisCoordinator = (params: {
           },
         };
       } catch (error) {
+        if (error instanceof BackendAuthRequiredError) {
+          return {
+            status: 'error',
+            reason: error.message,
+            authRequired: true,
+            signInUrl: error.signInUrl,
+          };
+        }
         return {
           status: 'error',
           reason: error instanceof Error ? error.message : 'Unknown error',
