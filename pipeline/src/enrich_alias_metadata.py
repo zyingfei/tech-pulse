@@ -621,6 +621,7 @@ def run(
     query_registries: bool,
     batch_size: int,
     force: bool = False,
+    reclassify_auto: bool = False,
     registry_client: RegistryClient | None = None,
 ) -> dict[str, Any]:
     started_at = time.monotonic()
@@ -646,15 +647,30 @@ def run(
     review_updates: list[tuple[int, str]] = []
 
     for row in rows:
+        # Manually-curated rows are ALWAYS skipped unless --force is set.
+        # This protects hand-edits from being overwritten by auto-
+        # classification on every run or by a --reclassify-auto sweep.
+        if not force and _manual_source(row.source):
+            manual_skipped += 1
+            continue
+
+        # Skip logic for pipeline-authored + default rows:
+        #   - force=True: re-classify everything (including manual edits above)
+        #   - reclassify_auto=True: re-classify pipeline-authored rows
+        #     (source in AUTO_SOURCES) even when alias_kind/review_status are
+        #     already set. Used after shipping new proof-signal logic so the
+        #     updated rules actually reach already-enriched rows.
+        #   - Default: only process rows that look untouched (alias_kind=
+        #     'unknown', review_status='unreviewed', editable source).
         if not force:
-            if _manual_source(row.source):
-                manual_skipped += 1
+            is_auto_row = (row.source or "").lower() in AUTO_SOURCES
+            processable = _editable_source(row.source) or (reclassify_auto and is_auto_row)
+            untouched_metadata = (
+                row.alias_kind == "unknown" and row.review_status == "unreviewed"
+            )
+            if not processable:
                 continue
-            if (
-                row.alias_kind != "unknown"
-                or row.review_status != "unreviewed"
-                or not _editable_source(row.source)
-            ):
+            if not untouched_metadata and not (reclassify_auto and is_auto_row):
                 continue
 
         classification = classify_alias(
@@ -733,7 +749,20 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="Re-derive even when a row already has a non-default source",
+        default=_env_bool("PIPELINE_ENRICH_FORCE", False),
+        help="Re-derive even when a row already has a non-default source. "
+        "WARNING: will overwrite manually-curated rows too.",
+    )
+    parser.add_argument(
+        "--reclassify-auto",
+        action="store_true",
+        default=_env_bool("PIPELINE_ENRICH_RECLASSIFY_AUTO", False),
+        help=(
+            "Re-derive pipeline-authored rows (source in AUTO_SOURCES) even "
+            "when alias_kind/review_status are already set. Manual edits are "
+            "preserved. Use this after shipping classification changes so "
+            "already-enriched rows pick up the new rules."
+        ),
     )
     return parser
 
@@ -753,6 +782,7 @@ def main(argv: list[str] | None = None) -> int:
             query_registries=args.query_registries,
             batch_size=args.batch_size,
             force=args.force,
+            reclassify_auto=args.reclassify_auto,
         )
     finally:
         conn.close()

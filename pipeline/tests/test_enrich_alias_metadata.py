@@ -313,6 +313,91 @@ class TestRun:
         assert summary["needs_review"] == 0
         assert updates == []
 
+    def test_reclassify_auto_reprocesses_pipeline_authored_rows(
+        self, monkeypatch, tmp_path
+    ):
+        # This is the exact regression observed on alpha after PR #106:
+        # an existing "Make" canonical row was previously classified as
+        # catalog_canonical / body_allowed by an earlier pipeline run. The
+        # re-run with the new short-canonical proof-signal logic did
+        # nothing because the row was skipped as "already classified".
+        # --reclassify-auto must re-process it and demote to title_heading_only.
+        make_row = _row(
+            entity_id="make",
+            alias_text="Make",
+            canonical_name="Make",
+            alias_kind="canonical",
+            match_policy="body_allowed",
+            source="catalog_canonical",
+            review_status="auto_enriched",
+        )
+        updates: list[tuple] = []
+
+        monkeypatch.setattr(eam, "load_alias_rows", lambda conn: [make_row])
+        monkeypatch.setattr(
+            eam,
+            "apply_classification_updates",
+            lambda conn, **kwargs: updates.append(kwargs),
+        )
+
+        summary = eam.run(
+            object(),
+            dry_run=False,
+            query_registries=False,
+            batch_size=500,
+            reclassify_auto=True,
+            registry_client=eam.RegistryClient(
+                enabled=False, cache_path=tmp_path / "cache.json"
+            ),
+        )
+
+        assert summary["classified"] == 1
+        assert summary["classified_counts"]["canonical"] == 1
+        assert len(updates) == 1
+        # The row should have flipped to title_heading_only with the new source.
+        classified = updates[0]["classified_updates"]
+        assert len(classified) == 1
+        _row_id, alias_kind, match_policy, surfaceable, source, _review = classified[0]
+        assert alias_kind == "canonical"
+        assert match_policy == "title_heading_only"
+        assert surfaceable is True
+        assert source == "catalog_canonical_short_no_proof"
+
+    def test_reclassify_auto_still_skips_manually_curated_rows(
+        self, monkeypatch, tmp_path
+    ):
+        # Manually-curated rows must survive --reclassify-auto untouched.
+        # Only --force overrides the manual-source guard.
+        manual_row = _row(
+            entity_id="with",
+            alias_text="With",
+            canonical_name="With",
+            source="wikidata",  # not in AUTO_SOURCES
+        )
+        updates: list[tuple] = []
+
+        monkeypatch.setattr(eam, "load_alias_rows", lambda conn: [manual_row])
+        monkeypatch.setattr(
+            eam,
+            "apply_classification_updates",
+            lambda conn, **kwargs: updates.append(kwargs),
+        )
+
+        summary = eam.run(
+            object(),
+            dry_run=False,
+            query_registries=False,
+            batch_size=500,
+            reclassify_auto=True,
+            registry_client=eam.RegistryClient(
+                enabled=False, cache_path=tmp_path / "cache.json"
+            ),
+        )
+
+        assert summary["manual_skipped"] == 1
+        assert summary["classified"] == 0
+        assert updates == []
+
     def test_dry_run_writes_nothing(self, monkeypatch, tmp_path):
         row = _row(alias_text="Amazon Elastic Kubernetes Service")
 
