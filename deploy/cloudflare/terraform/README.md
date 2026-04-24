@@ -68,12 +68,16 @@ terraform plan -out plan.tfplan
 terraform apply plan.tfplan
 ```
 
-Then capture outputs:
+Then capture outputs (each is marked `sensitive` and won't echo in plan logs):
 
 ```bash
-terraform output -raw tunnel_token  | kubectl -n techpulse create secret generic cloudflared-token --from-literal=token=/dev/stdin
-terraform output -raw alpha_aud     # → CLOUDFLARE_ACCESS_AUD on the gateway
+terraform output -raw tunnel_token | kubectl -n techpulse create secret generic cloudflared-token --from-file=token=/dev/stdin
+terraform output -raw alpha_aud    | kubectl -n techpulse create secret generic cloudflare-access --from-file=aud=/dev/stdin
 ```
+
+Inject those into the gateway as env vars; never paste the values into a YAML manifest, ConfigMap, or shell history.
+
+> **State file warning.** `terraform.tfstate` contains `tunnel_secret` in cleartext. Treat the file like a credential: never commit it (gitignore enforces this), keep it on an encrypted disk, and promote to a remote backend with at-rest encryption + access logging before sharing with a second operator.
 
 Team domain (`CLOUDFLARE_TEAM_DOMAIN`) is not provisioned by this module —
 it's a Zero Trust org property set once during onboarding. Capture it

@@ -22,9 +22,11 @@ output "tunnel_token" {
 output "alpha_aud" {
   description = "AUD tag for the alpha Access app. Inject into the gateway as CLOUDFLARE_ACCESS_AUD."
   value       = cloudflare_zero_trust_access_application.alpha.aud
+  sensitive   = true
 }
 
 output "admin_aud" {
   description = "AUD tag for the admin Access app."
   value       = cloudflare_zero_trust_access_application.admin.aud
+  sensitive   = true
 }
