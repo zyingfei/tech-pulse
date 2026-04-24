@@ -624,6 +624,15 @@ def build_pipeline_plan() -> tuple[list[PipelineStep], list[str]]:
     # new edges). Direct DB upsert — no intermediate parquet.
     _maybe_add(
         PipelineStep(
+            name="Enrich Alias Metadata",
+            script="pipeline/src/enrich_alias_metadata.py",
+            stage="enrich",
+            env_overrides={"DATABASE_URL": db_url},
+        )
+    )
+
+    _maybe_add(
+        PipelineStep(
             name="Extract Semantic Edges",
             script="pipeline/src/extract_semantic_edges.py",
             stage="enrich",

@@ -1,0 +1,214 @@
+"""Unit tests for enrich_alias_metadata.py."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+import enrich_alias_metadata as eam  # noqa: E402
+
+
+def _row(**overrides) -> eam.AliasRow:
+    base = {
+        "id": 1,
+        "entity_id": "eks",
+        "alias_text": "EKS",
+        "canonical_name": "Amazon Elastic Kubernetes Service",
+        "homepage_url": "",
+        "repository_url": "",
+        "documentation_url": "",
+        "description": "",
+        "match_policy": "body_allowed",
+        "alias_kind": "unknown",
+        "surfaceable": True,
+        "ambiguity_score": 0.0,
+        "source": None,
+        "review_status": "unreviewed",
+    }
+    base.update(overrides)
+    return eam.AliasRow(**base)
+
+
+class _FakeResponse:
+    def __init__(self, status_code: int, payload: dict | None = None):
+        self.status_code = status_code
+        self._payload = payload or {}
+
+    def raise_for_status(self):
+        if self.status_code >= 400 and self.status_code != 404:
+            raise eam.requests.HTTPError(f"HTTP {self.status_code}")
+
+    def json(self):
+        return self._payload
+
+
+class _FakeSession:
+    def __init__(self, responses: dict[str, _FakeResponse]):
+        self.responses = responses
+        self.calls: list[str] = []
+
+    def get(self, url: str, timeout: int = 15):
+        self.calls.append(url)
+        return self.responses.get(url, _FakeResponse(404, {}))
+
+
+class TestClassifyAlias:
+    def test_canonical_detection_matches_canonical_name(self, tmp_path):
+        row = _row(alias_text="Amazon Elastic Kubernetes Service")
+        registry = eam.RegistryClient(enabled=False, cache_path=tmp_path / "cache.json")
+
+        result = eam.classify_alias(
+            row,
+            sibling_texts=[row.alias_text, row.canonical_name],
+            registry_client=registry,
+        )
+
+        assert result.bucket == "canonical"
+        assert result.alias_kind == "canonical"
+        assert result.match_policy == "body_allowed"
+        assert result.source == "catalog_canonical"
+
+    def test_package_detection_from_mocked_registry_response(self, tmp_path):
+        row = _row(
+            entity_id="python-requests",
+            alias_text="requests",
+            canonical_name="Python Requests Library",
+            repository_url="https://github.com/psf/requests",
+        )
+        session = _FakeSession(
+            {
+                "https://registry.npmjs.org/requests": _FakeResponse(404, {}),
+                "https://pypi.org/pypi/requests/json": _FakeResponse(
+                    200,
+                    {
+                        "info": {
+                            "project_urls": {
+                                "Homepage": "https://github.com/psf/requests",
+                            }
+                        }
+                    },
+                ),
+            }
+        )
+        registry = eam.RegistryClient(
+            enabled=True,
+            session=session,
+            cache_path=tmp_path / "registry_cache.json",
+        )
+
+        result = eam.classify_alias(
+            row,
+            sibling_texts=[row.alias_text, row.canonical_name],
+            registry_client=registry,
+        )
+
+        assert result.bucket == "package"
+        assert result.alias_kind == "package"
+        assert result.source == "pypi"
+        assert registry.api_calls == 2
+        assert registry.cached == 0
+
+    def test_repo_detection_from_github_repository_url(self, tmp_path):
+        row = _row(
+            entity_id="bar-service",
+            alias_text="bar",
+            canonical_name="Bar Service",
+            repository_url="https://github.com/foo/bar",
+        )
+        registry = eam.RegistryClient(enabled=False, cache_path=tmp_path / "cache.json")
+
+        result = eam.classify_alias(
+            row,
+            sibling_texts=[row.alias_text, row.canonical_name],
+            registry_client=registry,
+        )
+
+        assert result.bucket == "repo"
+        assert result.alias_kind == "repo"
+        assert result.source == "github_repo"
+
+    def test_acronym_detection_from_sibling_spelled_out_alias(self, tmp_path):
+        row = _row(alias_text="EKS")
+        registry = eam.RegistryClient(enabled=False, cache_path=tmp_path / "cache.json")
+
+        result = eam.classify_alias(
+            row,
+            sibling_texts=["EKS", "Elastic Kubernetes Service"],
+            registry_client=registry,
+        )
+
+        assert result.bucket == "acronym"
+        assert result.alias_kind == "acronym"
+        assert result.source == "structural_acronym"
+
+    def test_residual_alias_stays_unknown_and_needs_review(self, tmp_path):
+        row = _row(
+            entity_id="some-tech",
+            alias_text="Platform",
+            canonical_name="Some Technology",
+        )
+        registry = eam.RegistryClient(enabled=False, cache_path=tmp_path / "cache.json")
+
+        result = eam.classify_alias(
+            row,
+            sibling_texts=[row.canonical_name],
+            registry_client=registry,
+        )
+
+        assert result.bucket == "needs_review"
+        assert result.alias_kind is None
+        assert result.review_status == "needs_review"
+
+
+class TestRun:
+    def test_preserves_manually_tagged_rows(self, monkeypatch, tmp_path):
+        row = _row(source="wikidata")
+        updates: list[tuple] = []
+
+        monkeypatch.setattr(eam, "load_alias_rows", lambda conn: [row])
+        monkeypatch.setattr(
+            eam,
+            "apply_classification_updates",
+            lambda conn, **kwargs: updates.append(kwargs),
+        )
+
+        summary = eam.run(
+            object(),
+            dry_run=False,
+            query_registries=False,
+            batch_size=500,
+            registry_client=eam.RegistryClient(
+                enabled=False, cache_path=tmp_path / "cache.json"
+            ),
+        )
+
+        assert summary["manual_skipped"] == 1
+        assert summary["classified"] == 0
+        assert summary["needs_review"] == 0
+        assert updates == []
+
+    def test_dry_run_writes_nothing(self, monkeypatch, tmp_path):
+        row = _row(alias_text="Amazon Elastic Kubernetes Service")
+
+        monkeypatch.setattr(eam, "load_alias_rows", lambda conn: [row])
+
+        def _should_not_write(*args, **kwargs):
+            raise AssertionError("dry-run must not write")
+
+        monkeypatch.setattr(eam, "apply_classification_updates", _should_not_write)
+
+        summary = eam.run(
+            object(),
+            dry_run=True,
+            query_registries=False,
+            batch_size=500,
+            registry_client=eam.RegistryClient(
+                enabled=False, cache_path=tmp_path / "cache.json"
+            ),
+        )
+
+        assert summary["classified"] == 1
+        assert summary["classified_counts"]["canonical"] == 1
+        assert summary["needs_review"] == 0
