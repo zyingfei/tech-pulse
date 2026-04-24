@@ -1,0 +1,379 @@
+# MentionClassifier evaluation fixtures.
+#
+# Each fixture represents a flattened MentionClassifier.Features input and
+# declares whether the candidate SHOULD be LINKED or UNLINKED. The set covers
+# live-alpha regression classes from ADR-0005 follow-up work: body common-word
+# junk, title/heading anchors, acronym and package/repo proof, topic-fit rescue,
+# and threshold boundaries.
+#
+# MentionClassifierSweepEval replays the live classifier against this locked
+# set across a grid of LinkingProperties configurations. Iterate via classifier
+# logic or threshold changes, not fixture edits, unless a new regression class
+# appears in alpha probes.
+
+fixtures:
+  # =========================================================================
+  # MUST UNLINK - observed body-mention junk and high-risk body-only matches.
+  # =========================================================================
+  - id: stuff_body_common_word
+    expected: UNLINKED
+    reason: "common English word in body; Ntfy alpha page leaked this class"
+    features:
+      alias_ambiguity_score: 0.2
+      alias_kind: common_word
+      match_policy: body_allowed
+      entity_type: generic_word
+      tech_relevance_score: 0.0
+      zone: body
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 0
+      topic_fit: null
+
+  - id: sounds_body_common_word
+    expected: UNLINKED
+    reason: "body prose verb/noun should not become an entity anchor"
+    features:
+      alias_ambiguity_score: 0.1
+      alias_kind: common_word
+      match_policy: body_allowed
+      entity_type: generic_word
+      tech_relevance_score: 0.0
+      zone: body
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 0
+      topic_fit: null
+
+  - id: cmd_body_common_word
+    expected: UNLINKED
+    reason: "short body token with common-word alias is too broad"
+    features:
+      alias_ambiguity_score: 0.35
+      alias_kind: common_word
+      match_policy: body_allowed
+      entity_type: generic_word
+      tech_relevance_score: 0.1
+      zone: body
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 0
+      topic_fit: null
+
+  - id: tagged_body_common_word
+    expected: UNLINKED
+    reason: "incidental body word near one tech term is still not an anchor"
+    features:
+      alias_ambiguity_score: 0.1
+      alias_kind: common_word
+      match_policy: body_allowed
+      entity_type: generic_word
+      tech_relevance_score: 0.0
+      zone: body
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 1
+      topic_fit: null
+
+  - id: ntfy_body_common_word
+    expected: UNLINKED
+    reason: "body common-word match on Ntfy-class page should be filtered"
+    features:
+      alias_ambiguity_score: 0.2
+      alias_kind: common_word
+      match_policy: body_allowed
+      entity_type: generic_word
+      tech_relevance_score: 0.0
+      zone: body
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 0
+      topic_fit: 0.2
+
+  - id: web_body_common_word
+    expected: UNLINKED
+    reason: "generic web prose should not link from body-only evidence"
+    features:
+      alias_ambiguity_score: 0.4
+      alias_kind: common_word
+      match_policy: body_allowed
+      entity_type: generic_word
+      tech_relevance_score: 0.2
+      zone: body
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 1
+      topic_fit: null
+
+  - id: get_body_common_word
+    expected: UNLINKED
+    reason: "common verb in body is not entity evidence"
+    features:
+      alias_ambiguity_score: 0.2
+      alias_kind: common_word
+      match_policy: body_allowed
+      entity_type: generic_word
+      tech_relevance_score: 0.0
+      zone: body
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 0
+      topic_fit: null
+
+  - id: c_single_char_body
+    expected: UNLINKED
+    reason: "single-character canonical cannot be promoted from body text"
+    features:
+      alias_ambiguity_score: 0.0
+      alias_kind: canonical
+      match_policy: title_heading_only
+      entity_type: programming_language
+      tech_relevance_score: 0.65
+      zone: body
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 0
+      topic_fit: null
+
+  - id: r_single_char_body
+    expected: UNLINKED
+    reason: "single-character canonical remains too risky in body"
+    features:
+      alias_ambiguity_score: 0.0
+      alias_kind: canonical
+      match_policy: title_heading_only
+      entity_type: programming_language
+      tech_relevance_score: 0.65
+      zone: body
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 1
+      topic_fit: null
+
+  - id: k_single_char_body
+    expected: UNLINKED
+    reason: "single-character body canonical with ambiguity should not link"
+    features:
+      alias_ambiguity_score: 0.2
+      alias_kind: canonical
+      match_policy: title_heading_only
+      entity_type: programming_language
+      tech_relevance_score: 0.65
+      zone: body
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 0
+      topic_fit: null
+
+  - id: high_ambiguity_canonical_body
+    expected: UNLINKED
+    reason: "canonical body match with ambiguity >= 0.75 should fall below link threshold"
+    features:
+      alias_ambiguity_score: 0.8
+      alias_kind: canonical
+      match_policy: body_allowed
+      entity_type: service
+      tech_relevance_score: 0.2
+      zone: body
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 0
+      topic_fit: null
+
+  - id: company_single_body_no_context
+    expected: UNLINKED
+    reason: "single company mention in body with no surrounding tech is prose"
+    features:
+      alias_ambiguity_score: 0.0
+      alias_kind: canonical
+      match_policy: body_allowed
+      entity_type: company
+      tech_relevance_score: 0.0
+      zone: body
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 0
+      topic_fit: null
+
+  - id: title_heading_only_policy_in_body
+    expected: UNLINKED
+    reason: "title_heading_only alias matched in body zone must be rejected"
+    features:
+      alias_ambiguity_score: 0.0
+      alias_kind: canonical
+      match_policy: title_heading_only
+      entity_type: tool
+      tech_relevance_score: 0.4
+      zone: body
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 0
+      topic_fit: null
+
+  # =========================================================================
+  # MUST LINK - legitimate catalog hits and threshold-boundary rescues.
+  # =========================================================================
+  - id: framework_canonical_title
+    expected: LINKED
+    reason: "framework canonical in title is strong author-provided topic evidence"
+    features:
+      alias_ambiguity_score: 0.0
+      alias_kind: canonical
+      match_policy: body_allowed
+      entity_type: framework
+      tech_relevance_score: 0.85
+      zone: title
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 0
+      topic_fit: null
+
+  - id: vue_package_in_body
+    expected: LINKED
+    reason: "package-alias proof rescues short canonical even in body"
+    features:
+      alias_ambiguity_score: 0.3
+      alias_kind: package
+      match_policy: body_allowed
+      entity_type: framework
+      tech_relevance_score: 0.85
+      zone: body
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 2
+      topic_fit: 0.8
+
+  - id: repo_alias_moderate_relevance
+    expected: LINKED
+    reason: "repo alias is explicit technology evidence with moderate catalog prior"
+    features:
+      alias_ambiguity_score: 0.2
+      alias_kind: repo
+      match_policy: body_allowed
+      entity_type: tool
+      tech_relevance_score: 0.6
+      zone: body
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 1
+      topic_fit: null
+
+  - id: acronym_on_tech_dense_page
+    expected: LINKED
+    reason: "acronym is acceptable when local page context is tech-dense"
+    features:
+      alias_ambiguity_score: 0.3
+      alias_kind: acronym
+      match_policy: body_allowed
+      entity_type: library
+      tech_relevance_score: 0.65
+      zone: body
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 3
+      topic_fit: null
+
+  - id: multi_zone_framework
+    expected: LINKED
+    reason: "mention repeated across zones is stronger than body-only incidental text"
+    features:
+      alias_ambiguity_score: 0.0
+      alias_kind: canonical
+      match_policy: body_allowed
+      entity_type: framework
+      tech_relevance_score: 0.7
+      zone: body
+      mention_count: 2
+      zone_diversity: 2
+      surrounding_tech_count: 0
+      topic_fit: null
+
+  - id: body_high_topic_fit
+    expected: LINKED
+    reason: "body mention with strong topic fit should clear the linking threshold"
+    features:
+      alias_ambiguity_score: 0.2
+      alias_kind: canonical
+      match_policy: body_allowed
+      entity_type: library
+      tech_relevance_score: 0.3
+      zone: body
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 0
+      topic_fit: 0.8
+
+  - id: canonical_heading_no_other_signal
+    expected: LINKED
+    reason: "heading placement alone is a deliberate author anchor"
+    features:
+      alias_ambiguity_score: 0.0
+      alias_kind: canonical
+      match_policy: body_allowed
+      entity_type: tool
+      tech_relevance_score: 0.0
+      zone: heading
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 0
+      topic_fit: null
+
+  - id: package_high_ambiguity
+    expected: LINKED
+    reason: "package alias proof should survive high but not total ambiguity"
+    features:
+      alias_ambiguity_score: 0.8
+      alias_kind: package
+      match_policy: body_allowed
+      entity_type: framework
+      tech_relevance_score: 0.85
+      zone: body
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 0
+      topic_fit: null
+
+  - id: low_relevance_title_framework
+    expected: LINKED
+    reason: "low catalog prior can still link when author placed it in the title"
+    features:
+      alias_ambiguity_score: 0.0
+      alias_kind: canonical
+      match_policy: body_allowed
+      entity_type: framework
+      tech_relevance_score: 0.1
+      zone: title
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 0
+      topic_fit: null
+
+  - id: generic_word_entity_title
+    expected: LINKED
+    reason: "generic-word entity type is borderline, but explicit title use should link"
+    features:
+      alias_ambiguity_score: 0.0
+      alias_kind: canonical
+      match_policy: body_allowed
+      entity_type: generic_word
+      tech_relevance_score: 0.0
+      zone: title
+      mention_count: 1
+      zone_diversity: 1
+      surrounding_tech_count: 0
+      topic_fit: null
+
+  - id: company_repeated_with_context
+    expected: LINKED
+    reason: "company mention repeated in body with nearby tech clears prose penalty"
+    features:
+      alias_ambiguity_score: 0.0
+      alias_kind: canonical
+      match_policy: body_allowed
+      entity_type: company
+      tech_relevance_score: 0.5
+      zone: body
+      mention_count: 2
+      zone_diversity: 1
+      surrounding_tech_count: 2
+      topic_fit: null
