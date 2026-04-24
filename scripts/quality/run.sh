@@ -315,7 +315,9 @@ while IFS="$(printf '\t')" read -r suite_name suite_tier suite_command suite_art
       next if artifact.to_s.empty?
       target = File.join(File.dirname(File.dirname(suite_dir)), artifact)
       begin
-        if artifact.end_with?(".txt")
+        if File.exist?(target)
+          artifacts << {"path" => target, "kind" => "declared"}
+        elsif artifact.end_with?(".txt")
           FileUtils.cp(stdout_log, target)
           artifacts << {"path" => target, "kind" => "declared"}
         elsif artifact.end_with?(".xml") && copied_xml.first
