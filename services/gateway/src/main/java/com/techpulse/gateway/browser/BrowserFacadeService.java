@@ -13,6 +13,7 @@ import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.ExtractionCandidate;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.SignalSource;
 import com.techpulse.gateway.browser.extraction.NerSidecarClient;
+import com.techpulse.gateway.browser.linking.Anchor;
 import com.techpulse.gateway.browser.linking.EntityLinkingResult;
 import com.techpulse.gateway.browser.linking.EntityLinkingService;
 import com.techpulse.gateway.config.RequestContextFactory;
@@ -312,23 +313,57 @@ public class BrowserFacadeService {
             RelatedResult related,
             RecommendationResult recommendations,
             Observation obs) {
+        // ADR-0005: run EntityLinkingService on every request (not just
+        // debug). pageEntities are derived from its anchors. The old
+        // toPageEntities path remains as a feature-flag fallback while
+        // linking.enabled=true is the default for production.
+        EntityLinkingResult entityLinkingResult =
+                linkingProperties.enabled() && entityLinkingService != null
+                        ? entityLinkingService.link(
+                                snapshot,
+                                flattenSignals(inference.debugProvenanceByEntity()),
+                                inference.nerSpans(),
+                                inference.entitiesById(),
+                                topicFitService,
+                                context)
+                        : null;
+
         List<BrowserAnnotationResponse.AnnotationEntity> pageEntities =
-                toPageEntities(inference.entitiesById(), inference.scores());
+                entityLinkingResult != null
+                        ? pageEntitiesFromAnchors(
+                                entityLinkingResult, inference.entitiesById())
+                        : toPageEntities(inference.entitiesById(), inference.scores());
+
+        Set<String> anchorEntityIds =
+                entityLinkingResult != null
+                        ? entityLinkingResult.anchors().stream()
+                                .map(Anchor::entityId)
+                                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new))
+                        : new LinkedHashSet<>(inference.entitiesById().keySet());
+
         List<BrowserAnnotationResponse.AnnotationAlternative> alternatives =
                 toAlternatives(pageEntities, related.relatedEntitiesById(), related.alternatives());
+
+        // ADR-0005: graph relations + bridges only surface when BOTH endpoints
+        // are in the trusted anchor set. If zero anchors, emit zero
+        // relations/bridges.
         List<BrowserAnnotationResponse.AnnotationRelation> graphRelations =
-                toGraphRelations(
-                        pageEntities,
-                        related.relatedEntitiesById(),
-                        related.graphRelations(),
-                        pageHitEntityIds);
+                anchorEntityIds.isEmpty()
+                        ? List.of()
+                        : toGraphRelations(
+                                pageEntities,
+                                related.relatedEntitiesById(),
+                                related.graphRelations(),
+                                anchorEntityIds);
         List<BrowserAnnotationResponse.AnnotationBridgeSuggestion> bridgeSuggestions =
-                toBridgeSuggestions(
-                        inference.entitiesById().keySet(),
-                        recommendations.recommendationResponse(),
-                        recommendations.entitiesById());
+                anchorEntityIds.isEmpty()
+                        ? List.of()
+                        : toBridgeSuggestions(
+                                anchorEntityIds,
+                                recommendations.recommendationResponse(),
+                                recommendations.entitiesById());
         List<BrowserAnnotationResponse.Recommendation> recommendationCards =
-                toRecommendations(recommendations);
+                anchorEntityIds.isEmpty() ? List.of() : toRecommendations(recommendations);
         List<BrowserAnnotationResponse.AnnotationSearchLink> searchLinks =
                 buildSearchLinks(pageEntities);
 
@@ -341,16 +376,6 @@ public class BrowserFacadeService {
                 properties.debug() ? toDebugProvenance(inference.debugProvenanceByEntity()) : null;
         Map<String, List<String>> candidateSources =
                 properties.debug() ? toCandidateSources(debugProvenance) : null;
-        EntityLinkingResult entityLinkingResult =
-                properties.debug() && linkingProperties.enabled() && entityLinkingService != null
-                        ? entityLinkingService.link(
-                                snapshot,
-                                flattenSignals(inference.debugProvenanceByEntity()),
-                                inference.nerSpans(),
-                                inference.entitiesById(),
-                                topicFitService,
-                                context)
-                        : null;
 
         obs.lowCardinalityKeyValue("tp.head_status", headStatus);
         obs.lowCardinalityKeyValue("tp.entity_count", String.valueOf(pageEntities.size()));
@@ -725,6 +750,32 @@ public class BrowserFacadeService {
             log.warn("browser annotate recommendation fallback failed: {}", e.getMessage());
             return new RecommendationResult(null, Map.of(), true);
         }
+    }
+
+    /**
+     * ADR-0005: build pageEntities from the EntityLinkingService's anchors.
+     * Each anchor → one AnnotationEntity with score = anchor.confidence.
+     * Unanchored LINKED entities are not surfaced (operators see them in
+     * debug.entityLinkingResult.mentions). Unknown tech spans go to
+     * debug.unresolvedTechEntities.
+     */
+    private List<BrowserAnnotationResponse.AnnotationEntity> pageEntitiesFromAnchors(
+            EntityLinkingResult linkingResult, Map<String, Entity> hydratedEntities) {
+        List<BrowserAnnotationResponse.AnnotationEntity> results = new ArrayList<>();
+        for (Anchor anchor : linkingResult.anchors()) {
+            Entity entity = hydratedEntities.get(anchor.entityId());
+            if (entity == null) {
+                continue;
+            }
+            results.add(
+                    new BrowserAnnotationResponse.AnnotationEntity(
+                            entity.getId(),
+                            displayName(entity),
+                            anchor.confidence(),
+                            entity.getDescription(),
+                            "backend"));
+        }
+        return results;
     }
 
     private List<BrowserAnnotationResponse.AnnotationEntity> toPageEntities(
