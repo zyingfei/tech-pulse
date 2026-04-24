@@ -39,6 +39,7 @@ DEFAULT_BATCH_SIZE = 500
 DEFAULT_EDITABLE_SOURCES = {"", "catalog_bootstrap"}
 AUTO_SOURCES = {
     "catalog_canonical",
+    "catalog_canonical_short_no_proof",
     "npm",
     "pypi",
     "crates",
@@ -47,6 +48,12 @@ AUTO_SOURCES = {
     "structural_acronym",
     "too_short",
 }
+# Canonical-name aliases at or below this length that lack ANY catalog-observable
+# proof signal (registry, repo, URL, acronym) are demoted to title_heading_only.
+# This stops canonicals like "With" / "Open" / "Long" / "COM" / "BALL" from
+# matching arbitrary prose. Longer canonicals remain body_allowed because the
+# probability of a common-English collision drops sharply past 4 characters.
+SHORT_CANONICAL_MAX_LENGTH = 4
 
 
 @dataclass(frozen=True)
@@ -423,15 +430,9 @@ def classify_alias(
     alias_lower = alias_text.lower()
     canonical_lower = _normalize_text(row.canonical_name).lower()
 
-    if alias_lower and (alias_lower == canonical_lower or alias_text == row.entity_id):
-        return Classification(
-            bucket="canonical",
-            alias_kind="canonical",
-            match_policy="body_allowed",
-            surfaceable=True,
-            source="catalog_canonical",
-            review_status="auto_enriched",
-        )
+    is_canonical_alias = alias_lower and (
+        alias_lower == canonical_lower or alias_text == row.entity_id
+    )
 
     entity_urls = _entity_url_set(row)
     registry_source = registry_client.match_package_source(alias_text, entity_urls)
@@ -456,16 +457,24 @@ def classify_alias(
             review_status="auto_enriched",
         )
 
-    for url in (row.homepage_url, row.documentation_url):
-        if alias_lower and alias_lower in _path_segments(url):
-            return Classification(
-                bucket="url_fragment",
-                alias_kind="url_fragment",
-                match_policy="body_allowed",
-                surfaceable=True,
-                source="docs_url",
-                review_status="auto_enriched",
-            )
+    # URL fragment alone is a weaker proof — any path segment counts, so
+    # "/software/make/" would rescue every entity that happens to carry
+    # such a URL. For SHORT CANONICAL aliases we therefore require a
+    # stronger proof (registry / repo / acronym, checked before and after
+    # this block). Long aliases and non-canonical aliases keep url_fragment
+    # as sufficient proof, unchanged from pre-PR behavior.
+    is_short_canonical = is_canonical_alias and len(alias_text) <= SHORT_CANONICAL_MAX_LENGTH
+    if not is_short_canonical:
+        for url in (row.homepage_url, row.documentation_url):
+            if alias_lower and alias_lower in _path_segments(url):
+                return Classification(
+                    bucket="url_fragment",
+                    alias_kind="url_fragment",
+                    match_policy="body_allowed",
+                    surfaceable=True,
+                    source="docs_url",
+                    review_status="auto_enriched",
+                )
 
     if _is_structural_acronym(alias_text, sibling_texts):
         return Classification(
@@ -474,6 +483,33 @@ def classify_alias(
             match_policy="body_allowed",
             surfaceable=True,
             source="structural_acronym",
+            review_status="auto_enriched",
+        )
+
+    if is_canonical_alias:
+        # Canonical-name alias with NO proof signal (no package registry
+        # hit, no repo slug match, no URL fragment, no structural acronym).
+        # Short canonicals here are the "Make / With / Open / Long / COM /
+        # BALL" class — they should only match when the user has
+        # explicitly named them in a title or heading, not when the word
+        # merely appears in prose. Longer canonicals (>4 chars) remain
+        # body_allowed on the assumption that common-English collisions
+        # tail off quickly with length.
+        if len(alias_text) <= SHORT_CANONICAL_MAX_LENGTH:
+            return Classification(
+                bucket="canonical",
+                alias_kind="canonical",
+                match_policy="title_heading_only",
+                surfaceable=True,
+                source="catalog_canonical_short_no_proof",
+                review_status="auto_enriched",
+            )
+        return Classification(
+            bucket="canonical",
+            alias_kind="canonical",
+            match_policy="body_allowed",
+            surfaceable=True,
+            source="catalog_canonical",
             review_status="auto_enriched",
         )
 

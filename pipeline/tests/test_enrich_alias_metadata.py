@@ -70,6 +70,130 @@ class TestClassifyAlias:
         assert result.match_policy == "body_allowed"
         assert result.source == "catalog_canonical"
 
+    def test_short_canonical_without_proof_is_title_heading_only(self, tmp_path):
+        # "With" is the alias_text of a hypothetical catalog entity whose
+        # canonical name is the same string. There is no package match, no
+        # github repo, no URL fragment, and no spelled-out sibling, so no
+        # proof signal fires. A 4-char canonical this vulnerable to common-
+        # word collisions must be pushed to title_heading_only so AC body
+        # scans ignore it.
+        row = _row(
+            entity_id="with",
+            alias_text="With",
+            canonical_name="With",
+            homepage_url="",
+            repository_url="",
+            documentation_url="",
+        )
+        registry = eam.RegistryClient(enabled=False, cache_path=tmp_path / "cache.json")
+
+        result = eam.classify_alias(
+            row,
+            sibling_texts=[row.alias_text, row.canonical_name],
+            registry_client=registry,
+        )
+
+        assert result.bucket == "canonical"
+        assert result.alias_kind == "canonical"
+        assert result.match_policy == "title_heading_only"
+        assert result.source == "catalog_canonical_short_no_proof"
+
+    def test_long_canonical_without_proof_stays_body_allowed(self, tmp_path):
+        # Longer canonicals are statistically less likely to collide with
+        # common English. Even without a proof signal, "Quarkus" (7 chars)
+        # must keep body_allowed so it can match in article prose.
+        row = _row(
+            entity_id="quarkus",
+            alias_text="Quarkus",
+            canonical_name="Quarkus",
+            homepage_url="",
+            repository_url="",
+            documentation_url="",
+        )
+        registry = eam.RegistryClient(enabled=False, cache_path=tmp_path / "cache.json")
+
+        result = eam.classify_alias(
+            row,
+            sibling_texts=[row.alias_text, row.canonical_name],
+            registry_client=registry,
+        )
+
+        assert result.bucket == "canonical"
+        assert result.match_policy == "body_allowed"
+        assert result.source == "catalog_canonical"
+
+    def test_short_canonical_with_only_url_fragment_proof_is_title_heading_only(
+        self, tmp_path
+    ):
+        # "Make" has homepage https://www.gnu.org/software/make/ — the path
+        # segment "make" would ordinarily fire url_fragment proof and keep
+        # body_allowed. But url_fragment is a weak signal: any random path
+        # segment counts. For a canonical-name alias at 4 chars we require
+        # a stronger proof (registry, repo, or structural acronym). Without
+        # one, demote to title_heading_only so AC body scans ignore it.
+        row = _row(
+            entity_id="gnu-make",
+            alias_text="Make",
+            canonical_name="Make",
+            homepage_url="https://www.gnu.org/software/make/",
+            documentation_url="https://www.gnu.org/software/make/manual/",
+        )
+        registry = eam.RegistryClient(enabled=False, cache_path=tmp_path / "cache.json")
+
+        result = eam.classify_alias(
+            row,
+            sibling_texts=[row.alias_text, row.canonical_name],
+            registry_client=registry,
+        )
+
+        assert result.match_policy == "title_heading_only"
+        assert result.source == "catalog_canonical_short_no_proof"
+
+    def test_long_alias_with_url_fragment_proof_stays_body_allowed(self, tmp_path):
+        # Non-canonical long aliases can still rely on url_fragment proof —
+        # only the short-canonical case is tightened. Here the catalog row
+        # has canonical "Apache HTTP Server" with alias "httpd" (5 chars)
+        # and documentation URL /docs/httpd/. The alias is not the canonical,
+        # so the url_fragment proof fires unchanged.
+        row = _row(
+            entity_id="apache-httpd",
+            alias_text="httpd",
+            canonical_name="Apache HTTP Server",
+            documentation_url="https://apache.org/docs/httpd/",
+        )
+        registry = eam.RegistryClient(enabled=False, cache_path=tmp_path / "cache.json")
+
+        result = eam.classify_alias(
+            row,
+            sibling_texts=[row.alias_text, row.canonical_name],
+            registry_client=registry,
+        )
+
+        assert result.bucket == "url_fragment"
+        assert result.match_policy == "body_allowed"
+
+    def test_short_canonical_with_repo_proof_stays_body_allowed(self, tmp_path):
+        # A legitimately short tech name with a real GitHub repo slug
+        # (e.g., "Vue") must not be demoted. The repo proof fires before
+        # the canonical-short-no-proof fallback.
+        row = _row(
+            entity_id="vue",
+            alias_text="Vue",
+            canonical_name="Vue",
+            repository_url="https://github.com/vuejs/vue",
+        )
+        registry = eam.RegistryClient(enabled=False, cache_path=tmp_path / "cache.json")
+
+        result = eam.classify_alias(
+            row,
+            sibling_texts=[row.alias_text, row.canonical_name],
+            registry_client=registry,
+        )
+
+        assert result.bucket == "repo"
+        assert result.match_policy == "body_allowed"
+        assert result.source == "github_repo"
+
     def test_package_detection_from_mocked_registry_response(self, tmp_path):
         row = _row(
             entity_id="python-requests",
