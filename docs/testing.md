@@ -4,6 +4,17 @@ This repo has four kinds of tests and one disciplined eval loop. Always
 walk the tiers from cheap to expensive — never jump straight to alpha
 for a change a unit test would have caught.
 
+> **For browser companion + browser-ranking changes**, the canonical
+> workflow is **Browser QualityOps v1** — see
+> [docs/architecture/browser-qualityops-v1.md](architecture/browser-qualityops-v1.md).
+> That document defines one quality registry
+> (`quality/registry.yaml`), one report schema (`quality-run/v1`),
+> and one CLI surface (`npm run quality:*`) spanning capture →
+> linking → ranking → UI → alpha. Once the spine is implemented on
+> branch `feat/browser-qualityops-spine`, every browser change flows
+> through that workflow. The tiers below remain authoritative for
+> non-browser work (pipeline, infrastructure, data).
+
 ## Test tiers (cheap → expensive)
 
 ### Tier 1 — unit tests (workstation, ~10s)
