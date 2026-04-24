@@ -25,6 +25,17 @@ import json
 import os
 import re
 import time
+
+from wordfreq import zipf_frequency
+
+# Catalog-observable common-word detection. Zipf frequency ≥ 5.0 corresponds
+# to "very common English word" per wordfreq's scale (5.0 ≈ once per 100k
+# words, 6.0 ≈ once per 10k, 7.0 ≈ once per 1k). Aliases that are common
+# English words AND single-token AND short cannot be disambiguated reliably
+# from prose, so they're tagged alias_kind='common_word' for the
+# MentionClassifier to penalize heavily.
+COMMON_WORD_ZIPF_THRESHOLD = 4.5
+COMMON_WORD_MAX_LENGTH = 8
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -47,6 +58,7 @@ AUTO_SOURCES = {
     "docs_url",
     "structural_acronym",
     "too_short",
+    "wordfreq_common_word",
 }
 # Canonical-name aliases at or below this length that lack ANY catalog-observable
 # proof signal (registry, repo, URL, acronym) are demoted to title_heading_only.
@@ -613,6 +625,30 @@ class RegistryClient:
         return None
 
 
+def _is_english_common_word(alias_text: str) -> bool:
+    """Return True when the alias looks like ordinary English prose.
+
+    Catalog-observable: uses wordfreq's Zipf frequency scale (already a
+    pipeline dep for resolve_entities). Multi-token aliases (spaces,
+    punctuation) are never flagged — "React Native" stays a tech term
+    even though "native" has high Zipf. Only single-token, short,
+    all-alpha aliases can be common_word.
+    """
+    if not alias_text:
+        return False
+    if any(ch in alias_text for ch in (" ", "-", ".", "/", "_")):
+        return False
+    if len(alias_text) > COMMON_WORD_MAX_LENGTH:
+        return False
+    if not alias_text.replace("'", "").isalpha():
+        return False
+    try:
+        zipf = zipf_frequency(alias_text.lower(), "en")
+    except Exception:  # noqa: BLE001
+        return False
+    return zipf >= COMMON_WORD_ZIPF_THRESHOLD
+
+
 def classify_alias(
     row: AliasRow,
     *,
@@ -636,6 +672,25 @@ def classify_alias(
             match_policy="body_allowed",
             surfaceable=True,
             source=registry_source,
+            review_status="auto_enriched",
+        )
+
+    # Common English words — catalog-observable via wordfreq. Run AFTER
+    # registry_source so a legit package like "node" (whose canonical-name
+    # alias is flagged by wordfreq as a common word) still wins on the
+    # strongest proof. Run BEFORE repo / url_fragment so a generic repo
+    # named "get" or "make" can't rescue the alias.
+    if _is_english_common_word(alias_text):
+        # Short common words (<=4 chars) are hopeless — title/heading only.
+        # Longer common words are body_allowed but tagged so the
+        # MentionClassifier can penalize body-only matches.
+        policy = "title_heading_only" if len(alias_text) <= 4 else "body_allowed"
+        return Classification(
+            bucket="common_word",
+            alias_kind="common_word",
+            match_policy=policy,
+            surfaceable=True,
+            source="wordfreq_common_word",
             review_status="auto_enriched",
         )
 
@@ -836,6 +891,7 @@ def run(
         "url_fragment": 0,
         "acronym": 0,
         "too_short": 0,
+        "common_word": 0,
     }
     manual_skipped = 0
     classified_updates: list[tuple[int, str, str, bool, str, str]] = []
