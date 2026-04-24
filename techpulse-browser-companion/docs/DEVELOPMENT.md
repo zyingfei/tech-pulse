@@ -82,6 +82,32 @@ grep -o '"host_permissions":\[[^]]*\]' .output/chrome-mv3/manifest.json
 If you see `https://api.techpulse.example/*`, the env var didn't load —
 double-check `.env.local` exists in this directory and rebuild.
 
+## Alpha build
+
+Local development continues to use `.env.local`, which is intentionally
+machine-specific and often points at the LAN NodePort gateway. Alpha
+distribution builds use the checked-in `.env.alpha` file instead:
+
+```bash
+npm run build:alpha
+```
+
+The alpha build uses `WXT_MODE=alpha`, points the companion at
+`https://techpulse-alpha-proxy.zyingfei.workers.dev`, and writes to
+`.output-alpha/chrome-mv3/` so it does not replace the local build in
+`.output/chrome-mv3/`.
+
+Verify the alpha manifest before loading it:
+
+```bash
+grep -o '"host_permissions":\[[^]]*\]' .output-alpha/chrome-mv3/manifest.json
+# expected: ["https://techpulse-alpha-proxy.zyingfei.workers.dev/*"]
+```
+
+Known limitation: the alpha Workers proxy is currently unauthenticated.
+A future Cloudflare Access step will add sign-in once the Access apps and
+AUD values exist.
+
 ## 4. Load (or reload) in Chrome
 
 **First install:**
