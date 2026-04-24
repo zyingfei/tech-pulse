@@ -1,0 +1,15 @@
+# Local state — promote to a remote backend before adding a second operator.
+.terraform/
+terraform.tfstate
+terraform.tfstate.*
+crash.log
+crash.*.log
+
+# .terraform.lock.hcl IS intentionally tracked — it pins provider versions.
+
+# Operator-supplied inputs (may carry email allowlists; stay local).
+terraform.tfvars
+*.auto.tfvars
+
+# Editor noise
+*.swp
