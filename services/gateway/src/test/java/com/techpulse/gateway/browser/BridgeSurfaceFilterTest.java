@@ -176,6 +176,34 @@ class BridgeSurfaceFilterTest {
     }
 
     @Test
+    void lowQualityEntityWithOnlyAcronymAlias_isDropped() {
+        // Regression: "Biochemical Algorithms Library" (BALL) — a niche
+        // wikidata row with entity_type=library (in the positive set),
+        // acronym alias "BALL" (no registry proof), default
+        // tech_relevance_score=0.65, and quality_score=0.4. Previously
+        // leaked onto bridges because positive entity_type OR-ed with
+        // acronym alias bypassed the tech-relevance floor. The quality
+        // gate on the soft signal now drops it.
+        BrowserFacadeService service = service(defaultProps());
+        Entity ball = Entity.newBuilder()
+                .setId("ball")
+                .setCanonicalName("Biochemical Algorithms Library")
+                .setEntityType("library")
+                .setTechRelevanceScore(0.65f)
+                .setQualityScore(0.4f)
+                .build();
+        AliasEnrichment acronym = AliasEnrichment.newBuilder()
+                .setEntityId("ball")
+                .setAliasText("BALL")
+                .setMatchPolicy("body_allowed")
+                .setAliasKind("acronym")
+                .setSurfaceable(true)
+                .setAmbiguityScore(0.3f)
+                .build();
+        assertThat(service.isBridgeSurfaceable(ball, List.of(acronym))).isFalse();
+    }
+
+    @Test
     void entityWithPackageAliasKind_survivesPositiveGate() {
         // No entity_type, no tech_relevance_score — a package alias alone
         // is a strong-enough positive signal.

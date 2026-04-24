@@ -909,8 +909,11 @@ public class BrowserFacadeService {
         return results;
     }
 
-    private static final Set<String> BRIDGE_POSITIVE_ALIAS_KINDS =
-            Set.of("package", "repo", "acronym", "url_fragment");
+    // Registry-proof alias kinds. A match against npm/pypi/github (package,
+    // repo, url_fragment) is concrete evidence the entity exists in a real
+    // tech registry, so it stands alone as a bridge signal.
+    private static final Set<String> BRIDGE_REGISTRY_PROOF_ALIAS_KINDS =
+            Set.of("package", "repo", "url_fragment");
     private static final Set<String> BRIDGE_POSITIVE_ENTITY_TYPES =
             Set.of(
                     "programming_language",
@@ -927,6 +930,15 @@ public class BrowserFacadeService {
     // wikidata/github defaults (0.65) that otherwise rescued common-word
     // aliases like "With" and "Make" via weak backfill alone.
     private static final float BRIDGE_TECH_RELEVANCE_MIN = 0.8f;
+    // Quality floor for "soft" positive signals (positive entity_type with
+    // default tech_relevance). Prevents obscure wikidata entries like
+    // "Biochemical Algorithms Library" (entity_type=library, BALL acronym,
+    // tech_relevance=0.65 default, quality_score=0.4) from leaking onto
+    // bridges just because the entity type happens to be in the positive
+    // set. Curated/well-sourced entities sit at 0.7–0.95 quality, so 0.6
+    // keeps legit-but-niche tools (e.g. GLiNER at 0.7) without rescuing
+    // the wikidata long tail.
+    private static final float BRIDGE_MIN_QUALITY_FOR_SOFT_SIGNAL = 0.6f;
 
     boolean isBridgeSurfaceable(Entity entity, List<AliasEnrichment> enrichment) {
         if (!bridgeSurfaceProperties.enabled()) {
@@ -959,27 +971,41 @@ public class BrowserFacadeService {
 
         // Stage 2 (positive signal gate — ADR-0005 follow-up): even with
         // a non-excluded alias, require the entity to exhibit AT LEAST ONE
-        // positive tech signal. Prevents "Make" (canonical alias,
-        // entity_type='unknown', default tech_relevance_score) from
-        // leaking into bridges. Any single signal suffices:
-        //   - tech_relevance_score ≥ BRIDGE_TECH_RELEVANCE_MIN
-        //   - at least one alias with alias_kind ∈ BRIDGE_POSITIVE_ALIAS_KINDS
-        //   - entity_type ∈ BRIDGE_POSITIVE_ENTITY_TYPES
-        // If enrichment is ENTIRELY ABSENT for the entity, the gate is
-        // skipped — that path defers to stage-1's "no exclusion" default
-        // so newly-loaded rows aren't dropped before enrichment runs.
+        // positive tech signal. Prevents "Make" (canonical, type=unknown,
+        // default tech_relevance_score) from leaking, AND prevents niche
+        // wikidata rows like "Biochemical Algorithms Library" (BALL
+        // acronym, type=library, default tech_relevance_score, low
+        // quality_score) from piggy-backing on entity_type alone.
+        //
+        // Signals that pass alone:
+        //   - tech_relevance_score ≥ BRIDGE_TECH_RELEVANCE_MIN (curated or
+        //     catalog-boosted — the primary signal)
+        //   - at least one alias with alias_kind ∈ registry-proof set
+        //     (package, repo, url_fragment — concrete registry evidence)
+        //
+        // Soft signals that require quality_score ≥ floor:
+        //   - entity_type ∈ BRIDGE_POSITIVE_ENTITY_TYPES when both the
+        //     tech-relevance and registry-proof gates miss. The quality
+        //     floor rescues GLiNER-tier catalog entries while dropping
+        //     wikidata-default long-tail acronyms like BALL.
+        //
+        // If enrichment is ENTIRELY ABSENT, the gate is skipped — that
+        // path defers to stage-1's "no exclusion" default so newly-loaded
+        // rows aren't dropped before enrichment runs.
         if (enrichment != null && !enrichment.isEmpty()) {
             boolean techRelevant =
                     entity.getTechRelevanceScore() >= BRIDGE_TECH_RELEVANCE_MIN;
-            boolean hasPositiveAliasKind =
+            boolean hasRegistryProof =
                     enrichment.stream()
                             .anyMatch(
                                     e ->
-                                            BRIDGE_POSITIVE_ALIAS_KINDS.contains(
+                                            BRIDGE_REGISTRY_PROOF_ALIAS_KINDS.contains(
                                                     e.getAliasKind()));
-            boolean positiveEntityType =
-                    BRIDGE_POSITIVE_ENTITY_TYPES.contains(entity.getEntityType());
-            if (!(techRelevant || hasPositiveAliasKind || positiveEntityType)) {
+            boolean positiveTypeWithQuality =
+                    BRIDGE_POSITIVE_ENTITY_TYPES.contains(entity.getEntityType())
+                            && entity.getQualityScore()
+                                    >= BRIDGE_MIN_QUALITY_FOR_SOFT_SIGNAL;
+            if (!(techRelevant || hasRegistryProof || positiveTypeWithQuality)) {
                 return false;
             }
         }
