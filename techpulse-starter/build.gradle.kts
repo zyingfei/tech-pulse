@@ -41,13 +41,24 @@ dependencies {
     api(libs.opentelemetry.api)
     // Bridges Spring Boot's Micrometer ObservationRegistry to OTel spans.
     // Without this, Observation.createNotStarted(...) runs but emits no
-    // spans — the auto-instrumented HTTP/DB/gRPC spans still work (those
-    // are patched in by the javaagent), but manual business spans like
-    // `techpulse.browser.annotate.infer_entities` never reach Tempo. The
-    // javaagent supplies the OTel SDK at runtime; this bridge just wires
-    // the Spring-managed ObservationRegistry to it. Version is BOM-managed
-    // by Spring Boot Dependencies.
+    // spans — auto-instrumented HTTP/DB/gRPC spans still flow via the
+    // javaagent, but manual business spans like
+    // `techpulse.browser.annotate.infer_entities` never reach Tempo.
     api("io.micrometer:micrometer-tracing-bridge-otel")
+    // OTel SDK on the APPLICATION classpath. Required even with the OTel
+    // javaagent active: Spring Boot's OpenTelemetryAutoConfiguration uses
+    // @ConditionalOnClass(SdkTracerProvider.class) against the application
+    // classloader. The javaagent injects SDK classes into its own
+    // classloader, invisible to Spring's condition check — so without this
+    // dependency the `OtelTracer` bean never registers and the bridge
+    // above has no tracer to dispatch to. Verified on alpha 2026-04-24:
+    // after landing the bridge alone, zero manual spans reached Tempo
+    // despite healthy auto-instrumentation.
+    // The javaagent coexists fine with an app-classpath SDK; it detects
+    // and attaches to the existing SDK instead of double-initializing.
+    // `opentelemetry-exporter-otlp` brings `opentelemetry-sdk` as a
+    // transitive.
+    api("io.opentelemetry:opentelemetry-exporter-otlp")
 
     // Testing
     testImplementation(libs.spring.boot.starter.test)
