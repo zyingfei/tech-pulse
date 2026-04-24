@@ -17,8 +17,11 @@ service CatalogService {
   rpc ResolveAlias(ResolveAliasRequest) returns (ResolveAliasResponse);
   rpc GetEntity(GetEntityRequest) returns (EntityResponse);
   rpc BatchGetEntities(BatchGetEntitiesRequest) returns (BatchEntityResponse);
+  rpc BatchGetEmbeddings(BatchGetEmbeddingsRequest) returns (BatchGetEmbeddingsResponse);
   rpc SearchEntities(SearchEntitiesRequest) returns (SearchEntitiesResponse);
   rpc SemanticNearestNeighbors(SemanticNearestNeighborsRequest) returns (SemanticNearestNeighborsResponse);
+  rpc EmbedText(EmbedTextRequest) returns (EmbedTextResponse);
+  rpc FindEntitiesByText(FindEntitiesByTextRequest) returns (FindEntitiesByTextResponse);
 }
 
 message Entity {
@@ -86,6 +89,23 @@ message BatchEntityResponse {
   techpulse.common.ResponseMetadata metadata = 10;
 }
 
+message BatchGetEmbeddingsRequest {
+  repeated string ids = 1;
+  techpulse.common.RequestContext context = 10;
+}
+
+message BatchGetEmbeddingsResponse {
+  repeated EntityEmbedding embeddings = 1;
+  repeated string missing_ids = 2;
+  techpulse.common.ResponseMetadata metadata = 10;
+}
+
+message EntityEmbedding {
+  string id = 1;
+  repeated float embedding = 2;
+  string model_version = 3;
+}
+
 message SearchEntitiesRequest {
   string query = 1;
   int32 limit = 2;
@@ -138,4 +158,33 @@ message SemanticNearestNeighborsResponse {
 message SemanticNeighbor {
   Entity entity = 1;
   float distance = 2;
+}
+
+message EmbedTextRequest {
+  techpulse.common.RequestContext context = 1;
+  string text = 2;
+}
+
+message EmbedTextResponse {
+  repeated float embedding = 1;
+  string model_version = 2;
+  bool degraded = 3;
+}
+
+message FindEntitiesByTextRequest {
+  techpulse.common.RequestContext context = 1;
+  string text = 2;
+  int32 top_k = 3;
+  float min_similarity = 4;
+}
+
+message FindEntitiesByTextResponse {
+  repeated EntitySimilarity matches = 1;
+  string model_version = 2;
+  bool degraded = 3;
+}
+
+message EntitySimilarity {
+  string entity_id = 1;
+  float similarity = 2;
 }

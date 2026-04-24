@@ -18,6 +18,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("com.meilisearch.sdk:meilisearch-java:0.20.1")
     implementation("org.ahocorasick:ahocorasick:0.6.3")
+    implementation(libs.caffeine)
 
     // GraphQL
     implementation(libs.dgs.spring.boot.starter)

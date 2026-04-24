@@ -3,6 +3,8 @@ package com.techpulse.gateway.browser;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.CorroborationProperties;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.DenseRetrievalProperties;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.TopicFitProperties;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.ExtractionCandidate;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.SignalSource;
@@ -16,6 +18,9 @@ import com.techpulse.gateway.rest.dto.BrowserEventsBatchResponse;
 import com.techpulse.proto.catalog.BatchEntityResponse;
 import com.techpulse.proto.catalog.BatchGetEntitiesRequest;
 import com.techpulse.proto.catalog.Entity;
+import com.techpulse.proto.catalog.EntitySimilarity;
+import com.techpulse.proto.catalog.FindEntitiesByTextRequest;
+import com.techpulse.proto.catalog.FindEntitiesByTextResponse;
 import com.techpulse.proto.common.RequestContext;
 import com.techpulse.proto.graph.Adjacency;
 import com.techpulse.proto.graph.GetRelatedTechnologiesRequest;
@@ -39,8 +44,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import io.grpc.StatusRuntimeException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -68,6 +76,9 @@ public class BrowserFacadeService {
     private final RequestContextFactory contextFactory;
     private final BrowserFacadeProperties properties;
     private final CorroborationProperties corroborationProperties;
+    private final TopicFitProperties topicFitProperties;
+    private final DenseRetrievalProperties denseRetrievalProperties;
+    private final TopicFitService topicFitService;
     private final ObjectMapper objectMapper;
     private final Map<String, EntityExtractionStrategy> strategies;
 
@@ -76,12 +87,18 @@ public class BrowserFacadeService {
             RequestContextFactory contextFactory,
             BrowserFacadeProperties properties,
             CorroborationProperties corroborationProperties,
+            TopicFitProperties topicFitProperties,
+            DenseRetrievalProperties denseRetrievalProperties,
+            TopicFitService topicFitService,
             ObjectMapper objectMapper,
             Map<String, EntityExtractionStrategy> strategies) {
         this.grpcClients = grpcClients;
         this.contextFactory = contextFactory;
         this.properties = properties;
         this.corroborationProperties = corroborationProperties;
+        this.topicFitProperties = topicFitProperties;
+        this.denseRetrievalProperties = denseRetrievalProperties;
+        this.topicFitService = topicFitService;
         this.objectMapper = objectMapper;
         this.strategies = strategies;
     }
@@ -161,7 +178,7 @@ public class BrowserFacadeService {
                         recommendations.degraded()),
                 properties.debug()
                         ? new BrowserAnnotationResponse.AnnotationDebug(
-                                toDebugProvenance(pageEntities, inference.provenanceByEntity()))
+                                toDebugProvenance(inference.debugProvenanceByEntity()))
                         : null);
     }
 
@@ -239,9 +256,25 @@ public class BrowserFacadeService {
             extracted = List.of();
         }
 
-        Map<String, CandidateAggregate> aggregates = aggregateCandidates(extracted);
-        if (aggregates.isEmpty()) {
-            return new InferenceResult(new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>(), degraded);
+        Map<String, CandidateAggregate> extractedAggregates = aggregateCandidates(extracted);
+        DenseRetrievalOutcome denseRetrieval =
+                fetchDenseRetrievalCandidates(snapshot, context, extractedAggregates.keySet());
+        degraded = degraded || denseRetrieval.degraded();
+
+        Map<String, CandidateAggregate> allAggregates =
+                mergeCandidateAggregates(extractedAggregates, denseRetrieval.aggregates());
+        Map<String, CandidateAggregate> rankingAggregates =
+                denseRetrievalProperties.active() ? allAggregates : extractedAggregates;
+        LinkedHashMap<String, List<SignalSource>> debugProvenanceByEntity =
+                toProvenanceMap(allAggregates);
+
+        if (rankingAggregates.isEmpty()) {
+            return new InferenceResult(
+                    new LinkedHashMap<>(),
+                    new LinkedHashMap<>(),
+                    new LinkedHashMap<>(),
+                    debugProvenanceByEntity,
+                    degraded);
         }
 
         Map<String, Entity> hydratedEntities = new HashMap<>();
@@ -251,7 +284,7 @@ public class BrowserFacadeService {
                             .getCatalogServiceStub()
                             .batchGetEntities(
                                     BatchGetEntitiesRequest.newBuilder()
-                                            .addAllIds(aggregates.keySet())
+                                            .addAllIds(rankingAggregates.keySet())
                                             .setContext(context)
                                             .build());
             for (Entity entity : response.getEntitiesList()) {
@@ -262,12 +295,15 @@ public class BrowserFacadeService {
             log.warn("browser annotate entity hydration failed: {}", e.getMessage());
         }
 
+        Map<String, Double> topicFitScores =
+                topicFitService.fitScores(snapshot.visibleText(), hydratedEntities.keySet(), context);
+
         List<RankedEntity> ranked =
                 hydratedEntities.entrySet().stream()
                         .map(
                                 entry -> {
                                     CandidateAggregate aggregate =
-                                            aggregates.getOrDefault(
+                                            rankingAggregates.getOrDefault(
                                                     entry.getKey(), CandidateAggregate.empty());
                                     double penalizedScore =
                                             applyCorroborationPenalty(
@@ -275,12 +311,22 @@ public class BrowserFacadeService {
                                                     aggregate.provenance(),
                                                     entry.getValue(),
                                                     corroborationProperties);
+                                    Double topicFit = topicFitScores.get(entry.getKey());
+                                    if (penalizedScore < topicFitProperties.minConfidentScore()
+                                            && topicFit != null) {
+                                        if (topicFit < topicFitProperties.topicFitThreshold()) {
+                                            return null;
+                                        }
+                                        double rescued = topicFit * topicFitProperties.rescueCeiling();
+                                        penalizedScore = Math.max(penalizedScore, rescued);
+                                    }
                                     return new RankedEntity(
                                             entry.getKey(),
                                             entry.getValue(),
                                             penalizedScore,
                                             List.copyOf(aggregate.provenance()));
                                 })
+                        .filter(Objects::nonNull)
                         .sorted(
                                 Comparator.<RankedEntity>comparingDouble(RankedEntity::score)
                                         .reversed()
@@ -299,7 +345,8 @@ public class BrowserFacadeService {
             scoresById.put(entry.entityId(), entry.score());
             provenanceByEntity.put(entry.entityId(), entry.provenance());
         }
-        return new InferenceResult(entitiesById, scoresById, provenanceByEntity, degraded);
+        return new InferenceResult(
+                entitiesById, scoresById, provenanceByEntity, debugProvenanceByEntity, degraded);
     }
 
     private RelatedResult fetchRelatedData(
@@ -634,6 +681,82 @@ public class BrowserFacadeService {
         return "";
     }
 
+    private DenseRetrievalOutcome fetchDenseRetrievalCandidates(
+            BrowserAnnotateRequest.PageSnapshot snapshot,
+            RequestContext context,
+            Set<String> existingCandidateIds) {
+        String pageText = buildDenseRetrievalText(snapshot);
+        if (pageText.isBlank()) {
+            return DenseRetrievalOutcome.empty();
+        }
+
+        try {
+            FindEntitiesByTextResponse response =
+                    grpcClients
+                            .getCatalogServiceStub()
+                            .withDeadlineAfter(denseRetrievalProperties.timeoutMs(), TimeUnit.MILLISECONDS)
+                            .findEntitiesByText(
+                                    FindEntitiesByTextRequest.newBuilder()
+                                            .setContext(context)
+                                            .setText(pageText)
+                                            .setTopK(denseRetrievalProperties.topK())
+                                            .setMinSimilarity((float) denseRetrievalProperties.minSimilarity())
+                                            .build());
+            if (response.getDegraded()) {
+                log.warn(
+                        "browser annotate degraded=dense_text reason=embed_text_unavailable model_version={}",
+                        response.getModelVersion());
+                return new DenseRetrievalOutcome(new LinkedHashMap<>(), true);
+            }
+
+            Set<String> seen = new HashSet<>(existingCandidateIds);
+            List<ExtractionCandidate> candidates = new ArrayList<>();
+            for (EntitySimilarity match : response.getMatchesList()) {
+                if (match.getEntityId().isBlank() || seen.contains(match.getEntityId())) {
+                    continue;
+                }
+                seen.add(match.getEntityId());
+                candidates.add(
+                        new ExtractionCandidate(
+                                match.getEntityId(),
+                                match.getSimilarity(),
+                                List.of(
+                                        SignalSource.withMentions(
+                                                "dense_text",
+                                                match.getSimilarity(),
+                                                1,
+                                                1))));
+            }
+            return new DenseRetrievalOutcome(new LinkedHashMap<>(aggregateCandidates(candidates)), false);
+        } catch (StatusRuntimeException e) {
+            log.warn("browser annotate degraded=dense_text reason={}", e.getStatus());
+            return new DenseRetrievalOutcome(new LinkedHashMap<>(), true);
+        } catch (Exception e) {
+            log.warn("browser annotate degraded=dense_text reason={}", e.getMessage());
+            return new DenseRetrievalOutcome(new LinkedHashMap<>(), true);
+        }
+    }
+
+    private String buildDenseRetrievalText(BrowserAnnotateRequest.PageSnapshot snapshot) {
+        List<String> parts = new ArrayList<>();
+        if (!safe(snapshot.title()).isBlank()) {
+            parts.add(snapshot.title());
+        }
+        if (!safe(snapshot.selectedText()).isBlank()) {
+            parts.add(snapshot.selectedText());
+        }
+        if (snapshot.headings() != null) {
+            for (BrowserAnnotateRequest.PageHeading heading : snapshot.headings()) {
+                if (heading != null && heading.text() != null && !heading.text().isBlank()) {
+                    parts.add(heading.text());
+                }
+            }
+        }
+        return truncate(
+                normalizeWhitespace(String.join("\n", parts)),
+                denseRetrievalProperties.pageTextCharBudget());
+    }
+
     private String extractEntityId(BrowserEventsBatchRequest.BrowserEventEnvelope event) {
         if (event.payload() == null) {
             return "";
@@ -883,14 +1006,32 @@ public class BrowserFacadeService {
         return aggregates;
     }
 
+    private Map<String, CandidateAggregate> mergeCandidateAggregates(
+            Map<String, CandidateAggregate> primary, Map<String, CandidateAggregate> secondary) {
+        LinkedHashMap<String, CandidateAggregate> merged = new LinkedHashMap<>(primary);
+        secondary.forEach(
+                (entityId, aggregate) ->
+                        merged.merge(
+                                entityId,
+                                aggregate,
+                                (left, right) -> {
+                                    List<SignalSource> combined = new ArrayList<>(left.provenance());
+                                    combined.addAll(right.provenance());
+                                    return new CandidateAggregate(left.score() + right.score(), combined);
+                                }));
+        return merged;
+    }
+
+    private LinkedHashMap<String, List<SignalSource>> toProvenanceMap(
+            Map<String, CandidateAggregate> aggregates) {
+        LinkedHashMap<String, List<SignalSource>> provenance = new LinkedHashMap<>();
+        aggregates.forEach((entityId, aggregate) -> provenance.put(entityId, List.copyOf(aggregate.provenance())));
+        return provenance;
+    }
+
     private Map<String, List<SignalSource>> toDebugProvenance(
-            List<BrowserAnnotationResponse.AnnotationEntity> pageEntities,
             Map<String, List<SignalSource>> provenanceByEntity) {
-        Map<String, List<SignalSource>> debug = new LinkedHashMap<>();
-        for (BrowserAnnotationResponse.AnnotationEntity entity : pageEntities) {
-            debug.put(entity.id(), provenanceByEntity.getOrDefault(entity.id(), List.of()));
-        }
-        return debug;
+        return provenanceByEntity;
     }
 
     private record AdjacencyWithSource(
@@ -900,11 +1041,19 @@ public class BrowserFacadeService {
             LinkedHashMap<String, Entity> entitiesById,
             LinkedHashMap<String, Double> scores,
             LinkedHashMap<String, List<SignalSource>> provenanceByEntity,
+            LinkedHashMap<String, List<SignalSource>> debugProvenanceByEntity,
             boolean degraded) {}
 
     private record CandidateAggregate(double score, List<SignalSource> provenance) {
         private static CandidateAggregate empty() {
             return new CandidateAggregate(0.0d, List.of());
+        }
+    }
+
+    private record DenseRetrievalOutcome(
+            LinkedHashMap<String, CandidateAggregate> aggregates, boolean degraded) {
+        private static DenseRetrievalOutcome empty() {
+            return new DenseRetrievalOutcome(new LinkedHashMap<>(), false);
         }
     }
 

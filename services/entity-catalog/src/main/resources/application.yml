@@ -36,3 +36,14 @@ management:
     web:
       exposure:
         include: health,metrics,prometheus
+
+techpulse:
+  catalog:
+    embedding:
+      enabled: true
+      model-path: ${TECHPULSE_CATALOG_EMBEDDING_MODEL_PATH:/app/models/all-MiniLM-L6-v2}
+      model-name: ${TECHPULSE_CATALOG_EMBEDDING_MODEL_NAME:model.onnx}
+      tokenizer-path: ${TECHPULSE_CATALOG_EMBEDDING_TOKENIZER_PATH:/app/models/all-MiniLM-L6-v2}
+      model-version: ${TECHPULSE_CATALOG_EMBEDDING_MODEL_VERSION:all-MiniLM-L6-v2}
+      max-length: ${TECHPULSE_CATALOG_EMBEDDING_MAX_LENGTH:256}
+      predictor-pool-size: ${TECHPULSE_CATALOG_EMBEDDING_PREDICTOR_POOL_SIZE:2}

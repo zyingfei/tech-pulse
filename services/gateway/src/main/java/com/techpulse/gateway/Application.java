@@ -9,7 +9,9 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 @SpringBootApplication
 @EnableConfigurationProperties({
     ControlPlaneProperties.class,
-    BrowserFacadeProperties.CorroborationProperties.class
+    BrowserFacadeProperties.CorroborationProperties.class,
+    BrowserFacadeProperties.TopicFitProperties.class,
+    BrowserFacadeProperties.DenseRetrievalProperties.class
 })
 public class Application {
     public static void main(String[] args) {

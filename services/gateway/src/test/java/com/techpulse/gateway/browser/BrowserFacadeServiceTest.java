@@ -7,12 +7,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.techpulse.gateway.browser.BrowserFacadeProperties.CorroborationProperties;
 import com.meilisearch.sdk.Client;
 import com.meilisearch.sdk.Index;
 import com.meilisearch.sdk.SearchRequest;
 import com.meilisearch.sdk.model.Searchable;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.CorroborationProperties;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.DenseRetrievalProperties;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.TopicFitProperties;
 import com.techpulse.gateway.browser.extraction.AliasDictionaryService;
+import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy;
+import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.SignalSource;
 import com.techpulse.gateway.browser.extraction.MeiliAcExtractionStrategy;
 import com.techpulse.gateway.browser.extraction.TokenFrequencyExtractionStrategy;
 import com.techpulse.gateway.config.RequestContextFactory;
@@ -20,9 +24,17 @@ import com.techpulse.gateway.grpc.InternalGrpcClients;
 import com.techpulse.gateway.rest.dto.BrowserAnnotateRequest;
 import com.techpulse.gateway.rest.dto.BrowserAnnotationResponse;
 import com.techpulse.proto.catalog.BatchEntityResponse;
+import com.techpulse.proto.catalog.BatchGetEmbeddingsRequest;
+import com.techpulse.proto.catalog.BatchGetEmbeddingsResponse;
 import com.techpulse.proto.catalog.BatchGetEntitiesRequest;
 import com.techpulse.proto.catalog.CatalogServiceGrpc;
+import com.techpulse.proto.catalog.EmbedTextRequest;
+import com.techpulse.proto.catalog.EmbedTextResponse;
 import com.techpulse.proto.catalog.Entity;
+import com.techpulse.proto.catalog.EntityEmbedding;
+import com.techpulse.proto.catalog.EntitySimilarity;
+import com.techpulse.proto.catalog.FindEntitiesByTextRequest;
+import com.techpulse.proto.catalog.FindEntitiesByTextResponse;
 import com.techpulse.proto.catalog.ResolveAliasRequest;
 import com.techpulse.proto.catalog.ResolveAliasResponse;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
@@ -38,16 +50,22 @@ import com.techpulse.proto.recommendation.RecommendationServiceGrpc;
 import com.techpulse.proto.registry.RelationRef;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
+import io.grpc.Status;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.StreamObserver;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import org.ahocorasick.trie.Trie;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
+@ExtendWith(OutputCaptureExtension.class)
 class BrowserFacadeServiceTest {
 
     @Test
@@ -66,7 +84,7 @@ class BrowserFacadeServiceTest {
                         },
                         request -> ResolveAliasResponse.newBuilder().setFound(false).build())) {
             InternalGrpcClients grpcClients = grpcFixture.grpcClients();
-            BrowserFacadeProperties properties = properties("token_frequency");
+            BrowserFacadeProperties properties = properties("token_frequency", false);
             TokenFrequencyExtractionStrategy strategy =
                     new TokenFrequencyExtractionStrategy(grpcClients, properties);
             BrowserFacadeService service =
@@ -75,6 +93,9 @@ class BrowserFacadeServiceTest {
                             requestContextFactory(),
                             properties,
                             corroborationProperties(),
+                            topicFitProperties(true),
+                            denseRetrievalProperties(false),
+                            topicFitService(grpcClients, true),
                             new ObjectMapper(),
                             Map.of("token_frequency", strategy));
 
@@ -102,7 +123,7 @@ class BrowserFacadeServiceTest {
             Searchable searchable = mock(Searchable.class);
             when(client.index("technologies")).thenReturn(index);
             when(index.search(any(SearchRequest.class))).thenReturn(searchable);
-            when(searchable.getHits()).thenReturn(new java.util.ArrayList<>());
+            when(searchable.getHits()).thenReturn(new ArrayList<>());
 
             AliasDictionaryService dictionary = mock(AliasDictionaryService.class);
             Trie trie =
@@ -110,7 +131,7 @@ class BrowserFacadeServiceTest {
             when(dictionary.currentTrie()).thenReturn(java.util.Optional.of(trie));
             when(dictionary.patternToEntityId()).thenReturn(Map.of("cloud", "aws_cloud_services"));
 
-            BrowserFacadeProperties properties = properties("meili_ac");
+            BrowserFacadeProperties properties = properties("meili_ac", false);
             MeiliAcExtractionStrategy strategy =
                     new MeiliAcExtractionStrategy(properties, dictionary, client);
             BrowserFacadeService service =
@@ -119,13 +140,16 @@ class BrowserFacadeServiceTest {
                             requestContextFactory(),
                             properties,
                             corroborationProperties(),
+                            topicFitProperties(true),
+                            denseRetrievalProperties(false),
+                            topicFitService(grpcClients, true),
                             new ObjectMapper(),
                             Map.of(
                                     "meili_ac",
                                     strategy,
                                     "token_frequency",
                                     new TokenFrequencyExtractionStrategy(
-                                            grpcClients, properties("token_frequency"))));
+                                            grpcClients, properties("token_frequency", false))));
 
             BrowserAnnotationResponse response =
                     service.annotatePage(
@@ -174,20 +198,23 @@ class BrowserFacadeServiceTest {
             when(dictionary.currentTrie()).thenReturn(java.util.Optional.of(trie));
             when(dictionary.patternToEntityId()).thenReturn(Map.of("cloud", "aws_cloud_services"));
 
-            BrowserFacadeProperties properties = properties("meili_ac");
+            BrowserFacadeProperties properties = properties("meili_ac", false);
             BrowserFacadeService service =
                     new BrowserFacadeService(
                             grpcClients,
                             requestContextFactory(),
                             properties,
                             corroborationProperties(),
+                            topicFitProperties(true),
+                            denseRetrievalProperties(false),
+                            topicFitService(grpcClients, true),
                             new ObjectMapper(),
                             Map.of(
                                     "meili_ac",
                                     new MeiliAcExtractionStrategy(properties, dictionary, client),
                                     "token_frequency",
                                     new TokenFrequencyExtractionStrategy(
-                                            grpcClients, properties("token_frequency"))));
+                                            grpcClients, properties("token_frequency", false))));
 
             BrowserAnnotationResponse response =
                     service.annotatePage(request(titleSnapshot("Cloud migration")));
@@ -231,7 +258,7 @@ class BrowserFacadeServiceTest {
                                     .build();
                         })) {
             InternalGrpcClients grpcClients = grpcFixture.grpcClients();
-            BrowserFacadeProperties properties = properties("token_frequency");
+            BrowserFacadeProperties properties = properties("token_frequency", false);
             TokenFrequencyExtractionStrategy strategy =
                     new TokenFrequencyExtractionStrategy(grpcClients, properties);
             BrowserFacadeService service =
@@ -240,6 +267,9 @@ class BrowserFacadeServiceTest {
                             requestContextFactory(),
                             properties,
                             corroborationProperties(),
+                            topicFitProperties(true),
+                            denseRetrievalProperties(false),
+                            topicFitService(grpcClients, true),
                             new ObjectMapper(),
                             Map.of("token_frequency", strategy));
 
@@ -255,6 +285,182 @@ class BrowserFacadeServiceTest {
                     .containsExactly("co_occurrence", "graph_only");
             assertThat(response.graphRelations().get(0).rerankedScore()).isCloseTo(0.6d, within(0.0001d));
             assertThat(response.graphRelations().get(1).rerankedScore()).isCloseTo(0.55d, within(0.0001d));
+        }
+    }
+
+    @Test
+    void denseRetrievalShadowModeAddsDebugProvenanceButNotPageEntities() throws Exception {
+        Entity qemu = entity("qemu", "QEMU", "Hardware virtualization");
+        try (GrpcFixture grpcFixture =
+                grpcFixture(
+                        Map.of(qemu.getId(), qemu),
+                        request -> SearchEntitiesResponse.getDefaultInstance(),
+                        request -> ResolveAliasResponse.newBuilder().setFound(false).build(),
+                        request -> GetRelatedTechnologiesResponse.getDefaultInstance(),
+                        request -> BatchGetEmbeddingsResponse.getDefaultInstance(),
+                        request -> EmbedTextResponse.newBuilder().addAllEmbedding(unitEmbedding()).build(),
+                        request ->
+                                FindEntitiesByTextResponse.newBuilder()
+                                        .addMatches(
+                                                EntitySimilarity.newBuilder()
+                                                        .setEntityId("qemu")
+                                                        .setSimilarity(0.82f)
+                                                        .build())
+                                        .setModelVersion("all-MiniLM-L6-v2")
+                                        .build())) {
+            InternalGrpcClients grpcClients = grpcFixture.grpcClients();
+            BrowserFacadeService service =
+                    new BrowserFacadeService(
+                            grpcClients,
+                            requestContextFactory(),
+                            properties("custom", true),
+                            corroborationProperties(),
+                            topicFitProperties(true),
+                            denseRetrievalProperties(false),
+                            topicFitService(grpcClients, true),
+                            new ObjectMapper(),
+                            Map.of("custom", (snapshot, context) -> List.of()));
+
+            BrowserAnnotationResponse response =
+                    service.annotatePage(request(titleSnapshot("MicroVM and hypervisor notes")));
+
+            assertThat(response.pageEntities()).isEmpty();
+            assertThat(response.debug()).isNotNull();
+            assertThat(response.debug().candidateProvenance()).containsKey("qemu");
+            assertThat(response.debug().candidateProvenance().get("qemu"))
+                    .extracting(SignalSource::kind)
+                    .containsExactly("dense_text");
+        }
+    }
+
+    @Test
+    void denseRetrievalActiveModePromotesDenseOnlyCandidateThroughTopicFit() throws Exception {
+        Entity qemu = entity("qemu", "QEMU", "Hardware virtualization");
+        try (GrpcFixture grpcFixture =
+                grpcFixture(
+                        Map.of(qemu.getId(), qemu),
+                        request -> SearchEntitiesResponse.getDefaultInstance(),
+                        request -> ResolveAliasResponse.newBuilder().setFound(false).build(),
+                        request -> GetRelatedTechnologiesResponse.getDefaultInstance(),
+                        request ->
+                                BatchGetEmbeddingsResponse.newBuilder()
+                                        .addEmbeddings(entityEmbedding("qemu", 1.0f, 0.0f, 0.0f))
+                                        .build(),
+                        request ->
+                                EmbedTextResponse.newBuilder()
+                                        .addAllEmbedding(List.of(1.0f, 0.0f, 0.0f))
+                                        .setModelVersion("all-MiniLM-L6-v2")
+                                        .build(),
+                        request ->
+                                FindEntitiesByTextResponse.newBuilder()
+                                        .addMatches(
+                                                EntitySimilarity.newBuilder()
+                                                        .setEntityId("qemu")
+                                                        .setSimilarity(0.55f)
+                                                        .build())
+                                        .setModelVersion("all-MiniLM-L6-v2")
+                                        .build())) {
+            InternalGrpcClients grpcClients = grpcFixture.grpcClients();
+            BrowserFacadeService service =
+                    new BrowserFacadeService(
+                            grpcClients,
+                            requestContextFactory(),
+                            properties("custom", false),
+                            corroborationProperties(),
+                            topicFitProperties(true),
+                            denseRetrievalProperties(true),
+                            topicFitService(grpcClients, true),
+                            new ObjectMapper(),
+                            Map.of("custom", (snapshot, context) -> List.of()));
+
+            BrowserAnnotationResponse response =
+                    service.annotatePage(request(titleSnapshot("QEMU virtualization notes")));
+
+            assertThat(response.pageEntities())
+                    .extracting(BrowserAnnotationResponse.AnnotationEntity::id)
+                    .contains("qemu");
+        }
+    }
+
+    @Test
+    void denseRetrievalDegradedFallsBackToNonDenseBehavior(CapturedOutput output) throws Exception {
+        Entity postgres = entity("postgres", "PostgreSQL", "Relational database");
+        try (GrpcFixture grpcFixture =
+                grpcFixture(
+                        Map.of(postgres.getId(), postgres),
+                        request -> SearchEntitiesResponse.getDefaultInstance(),
+                        request -> ResolveAliasResponse.newBuilder().setFound(false).build(),
+                        request -> GetRelatedTechnologiesResponse.getDefaultInstance(),
+                        request -> BatchGetEmbeddingsResponse.getDefaultInstance(),
+                        request -> EmbedTextResponse.getDefaultInstance(),
+                        request -> {
+                            throw new io.grpc.StatusRuntimeException(Status.DEADLINE_EXCEEDED);
+                        })) {
+            InternalGrpcClients grpcClients = grpcFixture.grpcClients();
+            BrowserFacadeService service =
+                    new BrowserFacadeService(
+                            grpcClients,
+                            requestContextFactory(),
+                            properties("custom", true),
+                            corroborationProperties(),
+                            topicFitProperties(true),
+                            denseRetrievalProperties(true),
+                            topicFitService(grpcClients, true),
+                            new ObjectMapper(),
+                            Map.of("custom", titleStrategy("postgres", 0.8d)));
+
+            BrowserAnnotationResponse response =
+                    service.annotatePage(request(titleSnapshot("PostgreSQL guide")));
+
+            assertThat(response.pageEntities())
+                    .extracting(BrowserAnnotationResponse.AnnotationEntity::id)
+                    .containsExactly("postgres");
+            assertThat(output.getOut()).contains("degraded=dense_text");
+        }
+    }
+
+    @Test
+    void denseRetrievalDoesNotDoubleCountExistingCandidate() throws Exception {
+        Entity postgres = entity("postgres", "PostgreSQL", "Relational database");
+        try (GrpcFixture grpcFixture =
+                grpcFixture(
+                        Map.of(postgres.getId(), postgres),
+                        request -> SearchEntitiesResponse.getDefaultInstance(),
+                        request -> ResolveAliasResponse.newBuilder().setFound(false).build(),
+                        request -> GetRelatedTechnologiesResponse.getDefaultInstance(),
+                        request -> BatchGetEmbeddingsResponse.getDefaultInstance(),
+                        request -> EmbedTextResponse.getDefaultInstance(),
+                        request ->
+                                FindEntitiesByTextResponse.newBuilder()
+                                        .addMatches(
+                                                EntitySimilarity.newBuilder()
+                                                        .setEntityId("postgres")
+                                                        .setSimilarity(0.91f)
+                                                        .build())
+                                        .setModelVersion("all-MiniLM-L6-v2")
+                                        .build())) {
+            InternalGrpcClients grpcClients = grpcFixture.grpcClients();
+            BrowserFacadeService service =
+                    new BrowserFacadeService(
+                            grpcClients,
+                            requestContextFactory(),
+                            properties("custom", true),
+                            corroborationProperties(),
+                            topicFitProperties(true),
+                            denseRetrievalProperties(true),
+                            topicFitService(grpcClients, true),
+                            new ObjectMapper(),
+                            Map.of("custom", titleStrategy("postgres", 0.8d)));
+
+            BrowserAnnotationResponse response =
+                    service.annotatePage(request(titleSnapshot("PostgreSQL guide")));
+
+            assertThat(response.pageEntities())
+                    .extracting(BrowserAnnotationResponse.AnnotationEntity::id)
+                    .containsExactly("postgres");
+            assertThat(response.debug().candidateProvenance().get("postgres"))
+                    .extracting(SignalSource::kind)
+                    .containsExactly("meili_title");
         }
     }
 
@@ -281,7 +487,19 @@ class BrowserFacadeServiceTest {
                 true);
     }
 
-    private static BrowserFacadeProperties properties(String strategy) {
+    private static TopicFitProperties topicFitProperties(boolean enabled) {
+        return new TopicFitProperties(enabled, 0.5d, 0.35d, 150, 4000, 0.7d);
+    }
+
+    private static DenseRetrievalProperties denseRetrievalProperties(boolean active) {
+        return new DenseRetrievalProperties(active, 0.35d, 25, 250, 4000);
+    }
+
+    private static TopicFitService topicFitService(InternalGrpcClients grpcClients, boolean enabled) {
+        return new TopicFitService(grpcClients, topicFitProperties(enabled));
+    }
+
+    private static BrowserFacadeProperties properties(String strategy, boolean debug) {
         return new BrowserFacadeProperties(
                 40_000,
                 5_000,
@@ -303,7 +521,7 @@ class BrowserFacadeServiceTest {
                 10,
                 3600,
                 3,
-                false,
+                debug,
                 "",
                 "",
                 false,
@@ -349,6 +567,30 @@ class BrowserFacadeServiceTest {
                 .build();
     }
 
+    private static EntityEmbedding entityEmbedding(String id, float... values) {
+        EntityEmbedding.Builder builder =
+                EntityEmbedding.newBuilder().setId(id).setModelVersion("all-MiniLM-L6-v2");
+        for (float value : values) {
+            builder.addEmbedding(value);
+        }
+        return builder.build();
+    }
+
+    private static EntityExtractionStrategy titleStrategy(String entityId, double score) {
+        return (snapshot, context) ->
+                List.of(
+                        new EntityExtractionStrategy.ExtractionCandidate(
+                                entityId,
+                                score,
+                                List.of(
+                                        EntityExtractionStrategy.SignalSource.withMentions(
+                                                "meili_title", score, 1, 1))));
+    }
+
+    private static List<Float> unitEmbedding() {
+        return List.of(1.0f, 0.0f, 0.0f);
+    }
+
     private static SearchHit searchHit(Entity entity, float lexicalScore, float semanticScore) {
         return SearchHit.newBuilder()
                 .setEntity(entity)
@@ -366,7 +608,10 @@ class BrowserFacadeServiceTest {
                 entitiesById,
                 searchHandler,
                 resolveAliasHandler,
-                request -> GetRelatedTechnologiesResponse.getDefaultInstance());
+                request -> GetRelatedTechnologiesResponse.getDefaultInstance(),
+                request -> BatchGetEmbeddingsResponse.getDefaultInstance(),
+                request -> EmbedTextResponse.getDefaultInstance(),
+                request -> FindEntitiesByTextResponse.getDefaultInstance());
     }
 
     private static GrpcFixture grpcFixture(
@@ -375,7 +620,33 @@ class BrowserFacadeServiceTest {
             Function<ResolveAliasRequest, ResolveAliasResponse> resolveAliasHandler,
             Function<GetRelatedTechnologiesRequest, GetRelatedTechnologiesResponse> graphHandler)
             throws Exception {
-        return new GrpcFixture(entitiesById, searchHandler, resolveAliasHandler, graphHandler);
+        return grpcFixture(
+                entitiesById,
+                searchHandler,
+                resolveAliasHandler,
+                graphHandler,
+                request -> BatchGetEmbeddingsResponse.getDefaultInstance(),
+                request -> EmbedTextResponse.getDefaultInstance(),
+                request -> FindEntitiesByTextResponse.getDefaultInstance());
+    }
+
+    private static GrpcFixture grpcFixture(
+            Map<String, Entity> entitiesById,
+            Function<SearchEntitiesRequest, SearchEntitiesResponse> searchHandler,
+            Function<ResolveAliasRequest, ResolveAliasResponse> resolveAliasHandler,
+            Function<GetRelatedTechnologiesRequest, GetRelatedTechnologiesResponse> graphHandler,
+            Function<BatchGetEmbeddingsRequest, BatchGetEmbeddingsResponse> embeddingsHandler,
+            Function<EmbedTextRequest, EmbedTextResponse> embedTextHandler,
+            Function<FindEntitiesByTextRequest, FindEntitiesByTextResponse> findEntitiesByTextHandler)
+            throws Exception {
+        return new GrpcFixture(
+                entitiesById,
+                searchHandler,
+                resolveAliasHandler,
+                graphHandler,
+                embeddingsHandler,
+                embedTextHandler,
+                findEntitiesByTextHandler);
     }
 
     private static Adjacency adjacency(String targetId, String relationType, float weight) {
@@ -395,7 +666,10 @@ class BrowserFacadeServiceTest {
                 Map<String, Entity> entitiesById,
                 Function<SearchEntitiesRequest, SearchEntitiesResponse> searchHandler,
                 Function<ResolveAliasRequest, ResolveAliasResponse> resolveAliasHandler,
-                Function<GetRelatedTechnologiesRequest, GetRelatedTechnologiesResponse> graphHandler)
+                Function<GetRelatedTechnologiesRequest, GetRelatedTechnologiesResponse> graphHandler,
+                Function<BatchGetEmbeddingsRequest, BatchGetEmbeddingsResponse> embeddingsHandler,
+                Function<EmbedTextRequest, EmbedTextResponse> embedTextHandler,
+                Function<FindEntitiesByTextRequest, FindEntitiesByTextResponse> findEntitiesByTextHandler)
                 throws Exception {
             String serverName = InProcessServerBuilder.generateName();
             server =
@@ -406,8 +680,7 @@ class BrowserFacadeServiceTest {
                                         @Override
                                         public void searchEntities(
                                                 SearchEntitiesRequest request,
-                                                StreamObserver<SearchEntitiesResponse>
-                                                        responseObserver) {
+                                                StreamObserver<SearchEntitiesResponse> responseObserver) {
                                             responseObserver.onNext(searchHandler.apply(request));
                                             responseObserver.onCompleted();
                                         }
@@ -415,8 +688,7 @@ class BrowserFacadeServiceTest {
                                         @Override
                                         public void resolveAlias(
                                                 ResolveAliasRequest request,
-                                                StreamObserver<ResolveAliasResponse>
-                                                        responseObserver) {
+                                                StreamObserver<ResolveAliasResponse> responseObserver) {
                                             responseObserver.onNext(resolveAliasHandler.apply(request));
                                             responseObserver.onCompleted();
                                         }
@@ -424,9 +696,32 @@ class BrowserFacadeServiceTest {
                                         @Override
                                         public void batchGetEntities(
                                                 BatchGetEntitiesRequest request,
-                                                StreamObserver<BatchEntityResponse>
-                                                        responseObserver) {
+                                                StreamObserver<BatchEntityResponse> responseObserver) {
                                             responseObserver.onNext(batchEntities(request, entitiesById));
+                                            responseObserver.onCompleted();
+                                        }
+
+                                        @Override
+                                        public void batchGetEmbeddings(
+                                                BatchGetEmbeddingsRequest request,
+                                                StreamObserver<BatchGetEmbeddingsResponse> responseObserver) {
+                                            responseObserver.onNext(embeddingsHandler.apply(request));
+                                            responseObserver.onCompleted();
+                                        }
+
+                                        @Override
+                                        public void embedText(
+                                                EmbedTextRequest request,
+                                                StreamObserver<EmbedTextResponse> responseObserver) {
+                                            responseObserver.onNext(embedTextHandler.apply(request));
+                                            responseObserver.onCompleted();
+                                        }
+
+                                        @Override
+                                        public void findEntitiesByText(
+                                                FindEntitiesByTextRequest request,
+                                                StreamObserver<FindEntitiesByTextResponse> responseObserver) {
+                                            responseObserver.onNext(findEntitiesByTextHandler.apply(request));
                                             responseObserver.onCompleted();
                                         }
                                     })
@@ -434,10 +729,8 @@ class BrowserFacadeServiceTest {
                                     new GraphServiceGrpc.GraphServiceImplBase() {
                                         @Override
                                         public void getRelatedTechnologies(
-                                                com.techpulse.proto.graph.GetRelatedTechnologiesRequest
-                                                        request,
-                                                StreamObserver<GetRelatedTechnologiesResponse>
-                                                        responseObserver) {
+                                                GetRelatedTechnologiesRequest request,
+                                                StreamObserver<GetRelatedTechnologiesResponse> responseObserver) {
                                             responseObserver.onNext(graphHandler.apply(request));
                                             responseObserver.onCompleted();
                                         }
@@ -446,14 +739,10 @@ class BrowserFacadeServiceTest {
                                     new RecommendationServiceGrpc.RecommendationServiceImplBase() {
                                         @Override
                                         public void discoverTechnologies(
-                                                com.techpulse.proto.recommendation
-                                                                .DiscoverTechnologiesRequest
-                                                        request,
-                                                StreamObserver<DiscoverTechnologiesResponse>
-                                                        responseObserver) {
+                                                com.techpulse.proto.recommendation.DiscoverTechnologiesRequest request,
+                                                StreamObserver<DiscoverTechnologiesResponse> responseObserver) {
                                             responseObserver.onNext(
-                                                    DiscoverTechnologiesResponse
-                                                            .getDefaultInstance());
+                                                    DiscoverTechnologiesResponse.getDefaultInstance());
                                             responseObserver.onCompleted();
                                         }
                                     })

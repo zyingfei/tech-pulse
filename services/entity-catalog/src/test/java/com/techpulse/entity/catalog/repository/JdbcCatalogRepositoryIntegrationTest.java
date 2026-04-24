@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.techpulse.proto.catalog.Entity;
+import com.techpulse.proto.catalog.EntitySimilarity;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -61,6 +62,84 @@ class JdbcCatalogRepositoryIntegrationTest {
 
             List<Entity> entities = repository.batchGetEntities(List.of("kubernetes", "java"));
             assertThat(entities).extracting(Entity::getId).containsExactly("kubernetes", "java");
+        }
+    }
+
+    @Test
+    void nearestEntitiesReturnsExpectedNearestNeighborAboveThreshold() throws Exception {
+        assumeTrue(
+                DockerClientFactory.instance().isDockerAvailable(),
+                "Docker is required for this integration test");
+
+        try (PostgreSQLContainer<?> postgres = startPostgres()) {
+            JdbcTemplate jdbcTemplate = migrateAndCreateJdbcTemplate(postgres);
+            JdbcCatalogRepository repository =
+                    new JdbcCatalogRepository(
+                            new NamedParameterJdbcTemplate(createDataSource(postgres)));
+
+            jdbcTemplate.update(
+                    """
+                    INSERT INTO technology_embedding (tech_id, embedding, version, updated_at)
+                    VALUES (?, CAST(? AS vector), ?, now())
+                    ON CONFLICT (tech_id) DO UPDATE
+                    SET embedding = EXCLUDED.embedding,
+                        version = EXCLUDED.version,
+                        updated_at = EXCLUDED.updated_at
+                    """,
+                    "docker",
+                    vectorLiteral(0),
+                    "all-MiniLM-L6-v2");
+            jdbcTemplate.update(
+                    """
+                    INSERT INTO technology_embedding (tech_id, embedding, version, updated_at)
+                    VALUES (?, CAST(? AS vector), ?, now())
+                    ON CONFLICT (tech_id) DO UPDATE
+                    SET embedding = EXCLUDED.embedding,
+                        version = EXCLUDED.version,
+                        updated_at = EXCLUDED.updated_at
+                    """,
+                    "java",
+                    vectorLiteral(1),
+                    "all-MiniLM-L6-v2");
+
+            List<EntitySimilarity> matches =
+                    repository.nearestEntities(unitVector(0), 5, 0.35f);
+
+            assertThat(matches).isNotEmpty();
+            assertThat(matches.get(0).getEntityId()).isEqualTo("docker");
+            assertThat(matches.get(0).getSimilarity()).isGreaterThan(0.99f);
+        }
+    }
+
+    @Test
+    void nearestEntitiesHonorsSimilarityThreshold() throws Exception {
+        assumeTrue(
+                DockerClientFactory.instance().isDockerAvailable(),
+                "Docker is required for this integration test");
+
+        try (PostgreSQLContainer<?> postgres = startPostgres()) {
+            JdbcTemplate jdbcTemplate = migrateAndCreateJdbcTemplate(postgres);
+            JdbcCatalogRepository repository =
+                    new JdbcCatalogRepository(
+                            new NamedParameterJdbcTemplate(createDataSource(postgres)));
+
+            jdbcTemplate.update(
+                    """
+                    INSERT INTO technology_embedding (tech_id, embedding, version, updated_at)
+                    VALUES (?, CAST(? AS vector), ?, now())
+                    ON CONFLICT (tech_id) DO UPDATE
+                    SET embedding = EXCLUDED.embedding,
+                        version = EXCLUDED.version,
+                        updated_at = EXCLUDED.updated_at
+                    """,
+                    "docker",
+                    vectorLiteral(0),
+                    "all-MiniLM-L6-v2");
+
+            List<EntitySimilarity> matches =
+                    repository.nearestEntities(unitVector(1), 5, 0.95f);
+
+            assertThat(matches).isEmpty();
         }
     }
 
@@ -235,6 +314,25 @@ class JdbcCatalogRepositoryIntegrationTest {
                         Integer.class,
                         tableName);
         return count != null && count == 1;
+    }
+
+    private static float[] unitVector(int index) {
+        float[] vector = new float[384];
+        vector[index] = 1.0f;
+        return vector;
+    }
+
+    private static String vectorLiteral(int index) {
+        StringBuilder builder = new StringBuilder(768);
+        builder.append('[');
+        for (int i = 0; i < 384; i++) {
+            if (i > 0) {
+                builder.append(',');
+            }
+            builder.append(i == index ? '1' : '0');
+        }
+        builder.append(']');
+        return builder.toString();
     }
 
     private static String resolveFlywayMigrationDir() throws Exception {
