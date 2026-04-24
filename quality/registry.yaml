@@ -79,14 +79,23 @@ suites:
     artifacts:
       - mention-classifier-sweep.json
 
-  curated_aliases_invariant:
+  catalog_gates:
     owner: pipeline
     tier: 1
-    command: cd pipeline && uv run pytest tests/test_curated_aliases_invariant.py -q
+    command: scripts/quality/run.sh --suite catalog_gates
     fixtureGlob: data/seeds/curated_*.yaml
     tags: [data, invariant]
     artifacts:
-      - curated-aliases-invariant.txt
+      - catalog-gates.json
+
+  index_gates:
+    owner: pipeline
+    tier: 1
+    command: scripts/quality/run.sh --suite index_gates
+    fixtureGlob: data/seeds/curated_*.yaml
+    tags: [data, search, invariant]
+    artifacts:
+      - index-gates.json
 
   # Placeholder — implemented by workstream D.
   browser_capture_replay:
