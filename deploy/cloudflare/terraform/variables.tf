@@ -6,21 +6,60 @@ variable "account_id" {
 variable "zone_id" {
   description = "Cloudflare zone ID for the parent domain (e.g. techpulse.example.com)."
   type        = string
+  default     = ""
 }
 
 variable "domain" {
   description = "Parent domain that hosts the alpha cluster. Hostnames are <prefix>.techpulse.<domain>."
   type        = string
+  default     = ""
 }
 
 variable "alpha_hostname" {
   description = "Public hostname for the standard alpha surface (gateway + extension)."
   type        = string
+  default     = ""
 }
 
 variable "admin_hostname" {
   description = "Public hostname for the stricter admin surface."
   type        = string
+  default     = ""
+}
+
+variable "backend_mode" {
+  description = "Which external topology to provision. custom-domain = proxied DNS CNAMEs on a user-owned zone -> tunnel (original path, requires var.zone_id + var.domain + hostnames). pages-worker = Workers script acting as proxy on *.workers.dev -> tunnel via cfargotunnel.com (zero-domain-cost path). Default preserves original behavior."
+  type        = string
+  default     = "custom-domain"
+
+  validation {
+    condition     = contains(["custom-domain", "pages-worker"], var.backend_mode)
+    error_message = "backend_mode must be one of: custom-domain, pages-worker."
+  }
+}
+
+variable "workers_subdomain" {
+  description = "Workers.dev subdomain for pages-worker mode, from Cloudflare dashboard: Workers & Pages -> Overview -> the <your-account>.workers.dev line. Required only when backend_mode = \"pages-worker\"."
+  type        = string
+  default     = null
+}
+
+variable "alpha_worker_script_name" {
+  description = "Workers script name for the standard alpha proxy in pages-worker mode."
+  type        = string
+  default     = "techpulse-alpha-proxy"
+}
+
+variable "admin_worker_script_name" {
+  description = "Workers script name for the admin alpha proxy in pages-worker mode."
+  type        = string
+  default     = "techpulse-admin-alpha-proxy"
+}
+
+variable "worker_compatibility_date" {
+  description = "Cloudflare Workers runtime compatibility date for pages-worker proxy scripts."
+  type        = string
+  default     = "2026-04-01"
 }
 
 variable "gateway_origin" {

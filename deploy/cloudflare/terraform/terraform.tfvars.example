@@ -29,3 +29,10 @@ admin_allowed_emails = [
 
 extension_id = "REPLACE_WITH_CHROME_EXTENSION_ID"
 # extension_request_id_header = "X-TechPulse-Request-Id"
+
+# --- Optional: pages-worker mode (zero domain cost) ---
+# backend_mode = "pages-worker"
+# workers_subdomain = "your-account.workers.dev"   # from CF dashboard -> Workers & Pages -> Overview
+# alpha_worker_script_name = "techpulse-alpha-proxy"
+# admin_worker_script_name = "techpulse-admin-alpha-proxy"
+# When in pages-worker mode, you can leave zone_id / domain / alpha_hostname / admin_hostname blank.
