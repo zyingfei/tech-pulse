@@ -5,7 +5,7 @@
   "description": "Playwright-driven browser extension e2e fixture. Describes a page the extension will analyze + the expected side-panel outcome. Consumed by workstream D's npm run quality:e2e.",
   "type": "object",
   "required": ["id", "kind", "url", "labels", "input", "expect"],
-  "additionalProperties": true,
+  "additionalProperties": false,
   "properties": {
     "id": { "type": "string", "minLength": 1 },
     "kind": { "const": "ui_e2e" },

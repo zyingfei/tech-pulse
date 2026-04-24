@@ -31,7 +31,7 @@ concurrency:
 jobs:
   tier0-java:
     name: Tier 0 Java (${{ matrix.service }})
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     strategy:
       fail-fast: false
       matrix:
@@ -53,7 +53,7 @@ jobs:
 
   tier0-pipeline:
     name: Tier 0 Pipeline
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v4
 
@@ -73,7 +73,7 @@ jobs:
 
   tier0-companion:
     name: Tier 0 Browser Companion
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v4
 
@@ -94,7 +94,7 @@ jobs:
 
   tier0-fixtures:
     name: Tier 0 Fixture Schemas
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v4
 
@@ -103,7 +103,7 @@ jobs:
 
   tier1-replay:
     name: Tier 1 Offline Replay
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     env:
       QUALITY_RUN_ID: quality-gate-${{ github.run_id }}-${{ github.run_attempt }}
       QUALITY_REPORT_DIR: quality/reports/quality-gate-${{ github.run_id }}-${{ github.run_attempt }}
