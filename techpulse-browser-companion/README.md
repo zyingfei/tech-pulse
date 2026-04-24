@@ -61,6 +61,8 @@ This extension only calls:
 
 No internal GraphQL/gRPC calls are made from the extension.
 
+For alpha builds, all three endpoints route through the Cloudflare Workers VPC proxy (`techpulse-alpha-proxy.zyingfei.workers.dev`). The Worker preserves the extension's `Origin`, `Cookie`, and `Cf-Access-Jwt-Assertion` headers as it fetches the in-cluster gateway via the VPC service. Gateway-side tracing (OTel → Tempo) captures the full `techpulse.browser.annotate*` span tree including upstream catalog / graph / recommendation gRPC calls — see [`docs/architecture/browser-qualityops-v1.md`](../docs/architecture/browser-qualityops-v1.md) for the observability + replay wiring.
+
 ## Privacy and extraction guardrails
 
 - No full DOM capture
@@ -83,36 +85,50 @@ Use `.env` variables prefixed with `WXT_PUBLIC_` (or project env equivalent):
 - `WXT_PUBLIC_TECHPULSE_BACKEND_BASE`: base URL for backend façade
 - `WXT_PUBLIC_TECHPULSE_BACKEND_HOSTS`: comma-separated host allow-list for `host_permissions`
 - `WXT_PUBLIC_TECHPULSE_BUILD_TARGET=alpha` to use the alpha backend default
-- `WXT_PUBLIC_TECHPULSE_ALPHA_DOMAIN`: domain suffix for the alpha default (`https://alpha.techpulse.<domain>`)
+- `WXT_PUBLIC_TECHPULSE_ALPHA_DOMAIN`: domain suffix for the alpha default
 - `WXT_PUBLIC_TECHPULSE_ALPHA_HOST_BASE`: full alpha host override when needed
 - `WXT_PUBLIC_TECHPULSE_USER_EXCLUDED_DOMAINS`: comma-separated domain allow list to exclude
 - `WXT_PUBLIC_TECHPULSE_BROWSER_DEBUG=1` to enable internal debug signal in UI
 
-An example file is available as [`.env.example`](.env.example).
+Two env files ship:
+
+- [`.env.example`](.env.example) — template for new contributors.
+- [`.env.local`](.env.local) — local dev against the homelab LAN NodePort (`http://192.168.10.133:30080`).
+- [`.env.alpha`](.env.alpha) — alpha build targeting the Cloudflare Workers VPC proxy at `https://techpulse-alpha-proxy.zyingfei.workers.dev`. Used by `npm run build:alpha` for the alpha tester distribution. See [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 
 ## Security
 
 The extension must never bundle Cloudflare Access service credentials. Do not add
 `CF-Access-Client-Id`, `CF-Access-Client-Secret`, `CLIENT_ID`, or `CLIENT_SECRET`
-to source, build env, or generated bundles. Alpha auth is user-session based:
-gateway requests use `credentials: "include"` so the browser sends the
-`CF_Authorization` cookie after the user signs in through Cloudflare Access.
+to source, build env, or generated bundles.
 
-`npm run build` runs `guard:no-secrets`, which greps the built Chrome bundle for
-Cloudflare Access client credential markers and fails if any are present.
+Current state: the alpha Workers VPC tunnel is live ([CF Step 1](../deploy/cloudflare/README.md)); Cloudflare Access JWT validation on the gateway is a follow-up (bd `tech-pulse-2c5o`). Until Access is activated, the alpha build hits the Workers proxy unauthenticated. Once Step 4 lands, gateway requests will use `credentials: "include"` so the browser sends the `CF_Authorization` cookie after the user signs in through Cloudflare Access.
+
+`npm run build` (and `npm run build:alpha`) runs `guard:no-secrets`, which greps the built Chrome bundle for Cloudflare Access client credential markers and fails if any are present.
 
 ## Local development
 
 - `npm install`
 - `npm run dev` for watch build
-- `npm run build` for release-like output
+- `npm run build` for release-like output (writes to `.output/chrome-mv3/`)
+- `npm run build:alpha` for the alpha tester distribution targeting the Workers VPC proxy (writes to `.output-alpha/chrome-mv3/`)
 - `npm run compile` for strict TypeScript check
 - `npm test` for unit tests
 - `npm run validate:fixtures` to run fixture/schema contract check
 
+### Quality loops (QualityOps v1)
+
+Workstream D wires the companion into the repo's QualityOps spine — see [`docs/architecture/browser-qualityops-v1.md`](../docs/architecture/browser-qualityops-v1.md) and [`quality/README.md`](../quality/README.md).
+
+- `npm run quality:capture` — Playwright refresh of golden snapshots from `quality/fixtures/browser-capture/`
+- `npm run quality:replay:browser` — offline replay against captured snapshots, emits `quality-run/v1` JSON
+- `npm run quality:e2e` — Playwright extension e2e loading ui-e2e fixtures
+
+Cross-repo commands `npm run quality:fast` / `quality:replay` / `quality:report` delegate to `scripts/quality/*.sh` at the repo root.
+
 ## Loading unpacked locally
 
-Build first, then load `.output/chrome-mv3` in Chrome Extensions (Developer mode).
+Build first, then load `.output/chrome-mv3` (or `.output-alpha/chrome-mv3` for the alpha build) in Chrome Extensions (Developer mode).
 
 ## Notes
 

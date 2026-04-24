@@ -7,13 +7,16 @@ This directory contains the design, API, and operations documentation for the Te
 ```
 docs/
 ├── README.md              # This file
+├── testing.md             # Four-tier testing methodology + eval loop + QualityOps pointer
 ├── architecture/          # System design and architecture
 │   ├── prd.md             # Product Requirements Document
 │   ├── system-architecture.md  # Overall system architecture and service specs
 │   ├── contract-first.md  # Contract-first development rules
 │   ├── data-plane.md      # Data-plane services and responsibilities
 │   ├── control-plane.md   # Control-plane services and governance
-│   └── *.mermaid          # Architecture diagrams (rendered via Mermaid)
+│   ├── browser-qualityops-v1.md  # QualityOps spine — registry, schema, CLI, alpha promotion
+│   ├── adr-0005-entity-linking-architecture.md  # Mention → candidate → anchor
+│   └── adrs/              # Additional ADRs (alpha Cloudflare Access, etc.)
 │
 ├── api/                   # API contracts
 │   ├── public-graphql.md  # Public GraphQL schema (DGS Federation)
@@ -21,9 +24,17 @@ docs/
 │   └── admin-control-api.md  # Admin REST API for control plane
 │
 ├── operations/            # Operational guides and planning
-│   └── bootstrap-plan.md  # MVP build plan with milestones
+│   ├── bootstrap-plan.md      # MVP build plan with milestones
+│   ├── environments.md        # Local / hosted / non-local execution pathways
+│   ├── mac-compose-deploy.md  # macOS local Docker-Compose deploy
+│   └── shared-cache.md        # TECHPULSE_CACHE_ROOT discipline
 │
-└── (legacy)               # Old flat structure files have been moved
+├── security/              # Perimeter + auth
+│   ├── alpha-access.md    # Alpha access + Cloudflare Access overview
+│   └── extension-cors.md  # Browser extension CORS contract
+│
+└── eval/                  # Disciplined offline eval loop
+    └── README.md          # Eval protocol (held-out test invariant, etc.)
 ```
 
 ## Guiding Principles
@@ -45,11 +56,19 @@ docs/
 | [`contract-first.md`](architecture/contract-first.md) | Source-of-truth rules for GraphQL, proto, OpenAPI, and Flyway | Engineers, agents |
 | [`data-plane.md`](architecture/data-plane.md) | Data-plane service design | Service owners |
 | [`control-plane.md`](architecture/control-plane.md) | Control-plane governance | Platform team |
+| [`browser-qualityops-v1.md`](architecture/browser-qualityops-v1.md) | QualityOps spine — one registry, one report schema, tiered validation, alpha promotion | Browser-stack owners |
+| [`adr-0005-entity-linking-architecture.md`](architecture/adr-0005-entity-linking-architecture.md) | Mention → candidate → anchor pipeline | Gateway + pipeline owners |
+| [`testing.md`](testing.md) | Four-tier testing (unit → Mac compose → Mac pipeline → alpha) + eval loop | All engineers |
 | [`public-graphql.md`](api/public-graphql.md) | GraphQL schema reference | Frontend, gateway |
 | [`internal-grpc.md`](api/internal-grpc.md) | gRPC contracts | Service developers |
 | [`admin-control-api.md`](api/admin-control-api.md) | Admin/ops REST API | Operators |
-| [`bootstrap-plan.md`](operations/bootstrap-plan.md) | Implementation milestones | Builders |
-| [`mac-compose-deploy.md`](operations/mac-compose-deploy.md) | Step-by-step macOS local deploy (Docker Compose), including HTTP-proxy setups | Local dev, on-call |
+| [`security/alpha-access.md`](security/alpha-access.md) | Cloudflare Access perimeter + alpha SSH/kubectl | Operators, on-call |
+| [`security/extension-cors.md`](security/extension-cors.md) | Extension CORS contract | Companion + gateway |
+| [`operations/bootstrap-plan.md`](operations/bootstrap-plan.md) | Implementation milestones | Builders |
+| [`operations/environments.md`](operations/environments.md) | Local / hosted / non-local execution pathways | All engineers |
+| [`operations/mac-compose-deploy.md`](operations/mac-compose-deploy.md) | Step-by-step macOS local deploy (Docker Compose), including HTTP-proxy setups | Local dev, on-call |
+| [`operations/shared-cache.md`](operations/shared-cache.md) | TECHPULSE_CACHE_ROOT discipline — one download per source across all contexts | Pipeline owners |
+| [`eval/README.md`](eval/README.md) | Disciplined offline eval loop — locked test set, iteration on train+val only | Ranking owners |
 
 ## Diagrams
 
