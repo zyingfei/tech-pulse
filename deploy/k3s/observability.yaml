@@ -291,6 +291,20 @@ data:
   OTEL_METRICS_EXPORTER: "none"
   OTEL_LOGS_EXPORTER: "none"
   OTEL_PROPAGATORS: "tracecontext,baggage"
+  # --- Spring Boot Micrometer Observation → OTel exporter ------------------
+  # The OTel javaagent and Spring Boot's OpenTelemetryAutoConfiguration
+  # both initialize a Tracer inside the app, but on separate code paths:
+  # the javaagent auto-instruments HTTP/gRPC/JDBC and exports via its own
+  # SDK (OTEL_EXPORTER_OTLP_ENDPOINT above). Spring's manual Observations
+  # (BrowserFacadeService#annotate, infer_entities, fetch_related, etc.)
+  # route through Spring's OpenTelemetry bean, which uses a SEPARATE
+  # exporter configured by management.otlp.tracing.endpoint (default
+  # http://localhost:4318/v1/traces — nobody listens there).
+  #
+  # Point Spring's exporter at the same collector, and widen Spring's
+  # sampler from the 0.1 default to 1.0 for alpha visibility.
+  MANAGEMENT_OTLP_TRACING_ENDPOINT: "http://otel-collector:4318/v1/traces"
+  MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "1.0"
 ---
 # Tempo monolithic — single binary with local block storage. Good enough for
 # alpha visibility; swap to distributed mode later if ingest volume demands it.
