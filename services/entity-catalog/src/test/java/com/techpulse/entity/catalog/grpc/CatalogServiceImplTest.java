@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.techpulse.entity.catalog.repository.CatalogRepository;
 import com.techpulse.entity.catalog.repository.CatalogSearchResult;
+import com.techpulse.proto.catalog.AliasEnrichment;
 import com.techpulse.proto.catalog.Entity;
+import com.techpulse.proto.catalog.GetAliasEnrichmentRequest;
+import com.techpulse.proto.catalog.GetAliasEnrichmentResponse;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
 import com.techpulse.proto.catalog.SearchEntitiesResponse;
 import io.grpc.stub.StreamObserver;
@@ -76,6 +79,27 @@ class CatalogServiceImplTest {
         assertThat(response.getTotalCount()).isEqualTo(2);
     }
 
+    @Test
+    void getAliasEnrichmentReturnsRepositoryRows() {
+        AliasEnrichment alias =
+                AliasEnrichment.newBuilder()
+                        .setEntityId("aws")
+                        .setAliasText("cloud")
+                        .setMatchPolicy("title_heading_only")
+                        .setAliasKind("common_word")
+                        .setSurfaceable(true)
+                        .setAmbiguityScore(0.9f)
+                        .build();
+        CatalogServiceImpl service =
+                new CatalogServiceImpl(
+                        new StubCatalogRepository(List.of(), Map.of(), List.of(alias)));
+        RecordingObserver<GetAliasEnrichmentResponse> observer = new RecordingObserver<>();
+
+        service.getAliasEnrichment(GetAliasEnrichmentRequest.getDefaultInstance(), observer);
+
+        assertThat(observer.value.get().getAliasesList()).containsExactly(alias);
+    }
+
     private static Entity entity(String id, String canonicalName, float qualityScore, String... aliases) {
         return Entity.newBuilder()
                 .setId(id)
@@ -88,10 +112,19 @@ class CatalogServiceImplTest {
     private static final class StubCatalogRepository implements CatalogRepository {
         private final List<Entity> entities;
         private final Map<String, Double> semanticMap;
+        private final List<AliasEnrichment> aliasEnrichment;
 
         private StubCatalogRepository(List<Entity> entities, Map<String, Double> semanticMap) {
+            this(entities, semanticMap, List.of());
+        }
+
+        private StubCatalogRepository(
+                List<Entity> entities,
+                Map<String, Double> semanticMap,
+                List<AliasEnrichment> aliasEnrichment) {
             this.entities = List.copyOf(entities);
             this.semanticMap = Map.copyOf(semanticMap);
+            this.aliasEnrichment = List.copyOf(aliasEnrichment);
         }
 
         @Override
@@ -112,6 +145,11 @@ class CatalogServiceImplTest {
         @Override
         public List<Entity> batchGetEntities(List<String> ids) {
             return entities.stream().filter(entity -> ids.contains(entity.getId())).toList();
+        }
+
+        @Override
+        public List<AliasEnrichment> listAliasEnrichment() {
+            return aliasEnrichment;
         }
 
         @Override

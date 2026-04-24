@@ -30,6 +30,7 @@ public class BrowserFacadeProperties {
     private final int meiliPerSignalLimit;
     private final int acDictionaryRefreshSeconds;
     private final int acMinTermChars;
+    private final boolean aliasGovernanceEnabled;
     private final boolean debug;
     private final String frontendBaseUrl;
     private final List<String> userExcludedDomains;
@@ -63,6 +64,9 @@ public class BrowserFacadeProperties {
             @Value("${techpulse.browser.ac.dictionary-refresh-seconds:3600}")
                     int acDictionaryRefreshSeconds,
             @Value("${techpulse.browser.ac.min-term-chars:3}") int acMinTermChars,
+            @Value("${techpulse.browser.ac.alias-governance-enabled:true}")
+                    @DefaultValue("true")
+                    boolean aliasGovernanceEnabled,
             @Value("${techpulse.browser.features.debug}") boolean debug,
             @Value("${techpulse.browser.frontend-base-url:}") String frontendBaseUrl,
             @Value("${techpulse.browser.user-excluded-domains:}") String userExcludedDomainsCsv,
@@ -88,6 +92,7 @@ public class BrowserFacadeProperties {
         this.meiliPerSignalLimit = meiliPerSignalLimit;
         this.acDictionaryRefreshSeconds = acDictionaryRefreshSeconds;
         this.acMinTermChars = acMinTermChars;
+        this.aliasGovernanceEnabled = aliasGovernanceEnabled;
         this.debug = debug;
         this.frontendBaseUrl = frontendBaseUrl == null ? "" : frontendBaseUrl.trim();
         this.userExcludedDomains = parseCsv(userExcludedDomainsCsv);
@@ -173,6 +178,10 @@ public class BrowserFacadeProperties {
 
     public int acMinTermChars() {
         return acMinTermChars;
+    }
+
+    public boolean aliasGovernanceEnabled() {
+        return aliasGovernanceEnabled;
     }
 
     public boolean debug() {

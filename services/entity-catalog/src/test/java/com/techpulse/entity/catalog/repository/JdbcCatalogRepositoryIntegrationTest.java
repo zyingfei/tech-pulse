@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import com.techpulse.proto.catalog.AliasEnrichment;
 import com.techpulse.proto.catalog.Entity;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -45,6 +46,7 @@ class JdbcCatalogRepositoryIntegrationTest {
                             postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
             JdbcCatalogRepository repository =
                     new JdbcCatalogRepository(new NamedParameterJdbcTemplate(dataSource));
+            JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
 
             CatalogSearchResult searchResult = repository.searchEntities("kubernetes", 10, 0);
             assertThat(searchResult.totalCount()).isEqualTo(1);
@@ -61,6 +63,29 @@ class JdbcCatalogRepositoryIntegrationTest {
 
             List<Entity> entities = repository.batchGetEntities(List.of("kubernetes", "java"));
             assertThat(entities).extracting(Entity::getId).containsExactly("kubernetes", "java");
+
+            List<AliasEnrichment> aliases = repository.listAliasEnrichment();
+            assertThat(aliases)
+                    .filteredOn(alias -> alias.getAliasText().equals("k8s"))
+                    .singleElement()
+                    .satisfies(
+                            alias -> {
+                                assertThat(alias.getEntityId()).isEqualTo("kubernetes");
+                                assertThat(alias.getMatchPolicy()).isEqualTo("body_allowed");
+                                assertThat(alias.getAliasKind()).isEqualTo("unknown");
+                                assertThat(alias.getSurfaceable()).isTrue();
+                                assertThat(alias.getAmbiguityScore()).isEqualTo(0.0f);
+                            });
+            assertThat(
+                            jdbcTemplate.queryForObject(
+                                    """
+                                    SELECT COUNT(*)
+                                      FROM information_schema.columns
+                                     WHERE table_name = 'technology_alias'
+                                       AND column_name = 'match_policy'
+                                    """,
+                                    Integer.class))
+                    .isEqualTo(1);
         }
     }
 

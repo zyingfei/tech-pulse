@@ -1,5 +1,6 @@
 package com.techpulse.entity.catalog.repository;
 
+import com.techpulse.proto.catalog.AliasEnrichment;
 import com.techpulse.proto.catalog.Entity;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +14,10 @@ public interface CatalogRepository {
     Optional<Entity> getEntity(String id);
 
     List<Entity> batchGetEntities(List<String> ids);
+
+    default List<AliasEnrichment> listAliasEnrichment() {
+        return List.of();
+    }
 
     /**
      * Compute cosine similarity between a seed entity's stored embedding and each candidate's

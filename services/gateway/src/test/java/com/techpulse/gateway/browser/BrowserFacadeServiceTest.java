@@ -107,7 +107,8 @@ class BrowserFacadeServiceTest {
             AliasDictionaryService dictionary = mock(AliasDictionaryService.class);
             Trie trie =
                     Trie.builder().ignoreCase().onlyWholeWords().ignoreOverlaps().addKeyword("cloud").build();
-            when(dictionary.currentTrie()).thenReturn(java.util.Optional.of(trie));
+            when(dictionary.bodyTrie()).thenReturn(trie);
+            when(dictionary.titleHeadingTrie()).thenReturn(trie);
             when(dictionary.patternToEntityId()).thenReturn(Map.of("cloud", "aws_cloud_services"));
 
             BrowserFacadeProperties properties = properties("meili_ac");
@@ -171,7 +172,8 @@ class BrowserFacadeServiceTest {
             AliasDictionaryService dictionary = mock(AliasDictionaryService.class);
             Trie trie =
                     Trie.builder().ignoreCase().onlyWholeWords().ignoreOverlaps().addKeyword("cloud").build();
-            when(dictionary.currentTrie()).thenReturn(java.util.Optional.of(trie));
+            when(dictionary.bodyTrie()).thenReturn(trie);
+            when(dictionary.titleHeadingTrie()).thenReturn(trie);
             when(dictionary.patternToEntityId()).thenReturn(Map.of("cloud", "aws_cloud_services"));
 
             BrowserFacadeProperties properties = properties("meili_ac");
@@ -258,6 +260,70 @@ class BrowserFacadeServiceTest {
         }
     }
 
+    @Test
+    void inferEntities_meiliAcStrategy_bodyOnlyTitleHeadingAlias_isNotPromoted() throws Exception {
+        Entity cloud = entity("aws_cloud_services", "AWS Cloud Services", "Cloud platform");
+        try (GrpcFixture grpcFixture =
+                grpcFixture(
+                        Map.of(cloud.getId(), cloud),
+                        request -> SearchEntitiesResponse.getDefaultInstance(),
+                        request -> ResolveAliasResponse.newBuilder().setFound(false).build())) {
+            InternalGrpcClients grpcClients = grpcFixture.grpcClients();
+
+            Client client = mock(Client.class);
+            Index index = mock(Index.class);
+            Searchable searchable = mock(Searchable.class);
+            when(client.index("technologies")).thenReturn(index);
+            when(index.search(any(SearchRequest.class))).thenReturn(searchable);
+            when(searchable.getHits()).thenReturn(new java.util.ArrayList<>());
+
+            AliasDictionaryService dictionary = mock(AliasDictionaryService.class);
+            when(dictionary.bodyTrie())
+                    .thenReturn(Trie.builder().ignoreCase().onlyWholeWords().ignoreOverlaps().build());
+            when(dictionary.titleHeadingTrie())
+                    .thenReturn(
+                            Trie.builder()
+                                    .ignoreCase()
+                                    .onlyWholeWords()
+                                    .ignoreOverlaps()
+                                    .addKeyword("cloud")
+                                    .build());
+            when(dictionary.patternToEntityId()).thenReturn(Map.of("cloud", "aws_cloud_services"));
+
+            BrowserFacadeProperties properties = properties("meili_ac");
+            BrowserFacadeService service =
+                    new BrowserFacadeService(
+                            grpcClients,
+                            requestContextFactory(),
+                            properties,
+                            corroborationProperties(),
+                            new ObjectMapper(),
+                            Map.of(
+                                    "meili_ac",
+                                    new MeiliAcExtractionStrategy(properties, dictionary, client),
+                                    "token_frequency",
+                                    new TokenFrequencyExtractionStrategy(
+                                            grpcClients, properties("token_frequency"))));
+
+            BrowserAnnotationResponse response =
+                    service.annotatePage(
+                            request(
+                                    new BrowserAnnotateRequest.PageSnapshot(
+                                            "https://example.com/cloud",
+                                            "https://example.com/cloud",
+                                            "example.com",
+                                            "General article",
+                                            "This body mentions cloud several times without any title anchor.",
+                                            List.of(),
+                                            List.of(),
+                                            "",
+                                            "hash-body-only",
+                                            null)));
+
+            assertThat(response.pageEntities()).isEmpty();
+        }
+    }
+
     private static RequestContextFactory requestContextFactory() {
         RequestContextFactory factory = mock(RequestContextFactory.class);
         when(factory.create()).thenReturn(RequestContext.newBuilder().setRequestId("req-1").build());
@@ -282,6 +348,11 @@ class BrowserFacadeServiceTest {
     }
 
     private static BrowserFacadeProperties properties(String strategy) {
+        return properties(strategy, true);
+    }
+
+    private static BrowserFacadeProperties properties(
+            String strategy, boolean aliasGovernanceEnabled) {
         return new BrowserFacadeProperties(
                 40_000,
                 5_000,
@@ -303,6 +374,7 @@ class BrowserFacadeServiceTest {
                 10,
                 3600,
                 3,
+                aliasGovernanceEnabled,
                 false,
                 "",
                 "",
