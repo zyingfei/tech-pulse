@@ -920,7 +920,13 @@ public class BrowserFacadeService {
                     "company",
                     "service",
                     "tool");
-    private static final float BRIDGE_TECH_RELEVANCE_MIN = 0.6f;
+    // Tech-relevance threshold for the bridge positive-signal gate. 0.8
+    // leaves room for the curated_bootstrap floor (0.85, V23 backfill) and
+    // future catalog-observable boosts (registered package with real-world
+    // downloads, hot GitHub repos, etc.) while dropping the generic
+    // wikidata/github defaults (0.65) that otherwise rescued common-word
+    // aliases like "With" and "Make" via weak backfill alone.
+    private static final float BRIDGE_TECH_RELEVANCE_MIN = 0.8f;
 
     boolean isBridgeSurfaceable(Entity entity, List<AliasEnrichment> enrichment) {
         if (!bridgeSurfaceProperties.enabled()) {
