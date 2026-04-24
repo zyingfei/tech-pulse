@@ -1,0 +1,204 @@
+name: Quality Gate
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "docs/**"
+      - ".claude/**"
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+    paths-ignore:
+      - "docs/**"
+      - ".claude/**"
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tier0-java:
+    name: Tier 0 Java (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - gateway
+          - admin-service
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Run ${{ matrix.service }} contract tests
+        run: ./gradlew :services:${{ matrix.service }}:test
+
+  tier0-pipeline:
+    name: Tier 0 Pipeline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Run pipeline contract tests
+        working-directory: pipeline
+        run: uv run pytest tests/
+
+  tier0-companion:
+    name: Tier 0 Browser Companion
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: techpulse-browser-companion/package-lock.json
+
+      - name: Install companion dependencies
+        working-directory: techpulse-browser-companion
+        run: npm ci
+
+      - name: Run companion contract tests
+        working-directory: techpulse-browser-companion
+        run: npm test
+
+  tier0-fixtures:
+    name: Tier 0 Fixture Schemas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate quality fixtures
+        run: bash scripts/quality/validate_fixtures.sh
+
+  tier1-replay:
+    name: Tier 1 Offline Replay
+    runs-on: ubuntu-latest
+    env:
+      QUALITY_RUN_ID: quality-gate-${{ github.run_id }}-${{ github.run_attempt }}
+      QUALITY_REPORT_DIR: quality/reports/quality-gate-${{ github.run_id }}-${{ github.run_attempt }}
+      QUALITY_SUMMARY: quality/reports/quality-gate-${{ github.run_id }}-${{ github.run_attempt }}/summary.md
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Initialize quality summary
+        run: |
+          mkdir -p "${QUALITY_REPORT_DIR}"
+          {
+            echo "## QualityOps Report"
+            echo
+            echo "- Run: \`${QUALITY_RUN_ID}\`"
+            echo "- Verdict: \`not_completed\`"
+            echo "- Reasons: Tier 1 workflow did not reach report generation."
+          } >"${QUALITY_SUMMARY}"
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: techpulse-browser-companion/package-lock.json
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install companion dependencies
+        working-directory: techpulse-browser-companion
+        run: npm ci
+
+      - name: Run Tier 1 suites and check regressions
+        run: |
+          set +e
+          scripts/quality/run.sh --tier 1 --run-id "${QUALITY_RUN_ID}"
+          run_status=$?
+          set -e
+
+          report_path="${QUALITY_REPORT_DIR}/report.json"
+          if [ ! -f "${report_path}" ]; then
+            mkdir -p "${QUALITY_REPORT_DIR}"
+            {
+              echo "## QualityOps Report"
+              echo
+              echo "- Run: \`${QUALITY_RUN_ID}\`"
+              echo "- Verdict: \`missing_report\`"
+              echo "- Reasons: Tier 1 runner exited ${run_status} before writing ${report_path}"
+            } >"${QUALITY_SUMMARY}"
+            echo "::error::Tier 1 did not write ${report_path}"
+            exit 1
+          fi
+
+          scripts/quality/report.sh --report "${report_path}" >"${QUALITY_SUMMARY}"
+          {
+            echo
+            echo "- Report artifact: [quality-run/v1](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})"
+          } >>"${QUALITY_SUMMARY}"
+
+          regression_count=$(ruby -rjson -e 'puts Array(JSON.parse(File.read(ARGV.fetch(0)))["regressions"]).length' "${report_path}")
+          if [ "${regression_count}" -ne 0 ]; then
+            echo "::error::Tier 1 reported ${regression_count} regression(s); see ${report_path}"
+            exit 1
+          fi
+
+          if [ "${run_status}" -ne 0 ]; then
+            echo "::error::Tier 1 runner exited ${run_status}; see ${report_path}"
+            exit "${run_status}"
+          fi
+
+      - name: Upload quality-run/v1 report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-run-v1
+          path: quality/reports/${{ env.QUALITY_RUN_ID }}/
+          if-no-files-found: warn
+
+      - name: Comment PR quality summary
+        if: always() && github.event_name == 'pull_request' && hashFiles(format('quality/reports/{0}/summary.md', env.QUALITY_RUN_ID)) != ''
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          header: quality-gate
+          path: ${{ env.QUALITY_SUMMARY }}
