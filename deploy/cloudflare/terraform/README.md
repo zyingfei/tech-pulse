@@ -2,23 +2,43 @@
 
 Manages the alpha external perimeter as code: one Cloudflare Tunnel,
 two Access applications (alpha + admin), one access policy each, and
-the proxied DNS records that point at the tunnel.
+either proxied DNS records or Workers scripts that point at the tunnel.
 
 This is the IaC alternative to the click-through runbook in
 [../README.md](../README.md). Pick one — running both diverges the live
 state from one source of truth.
 
+## Backend modes: custom-domain vs pages-worker
+
+`backend_mode = "custom-domain"` is the default and preserves the
+original topology exactly: Cloudflare Access protects hostnames on a
+zone you own, proxied DNS CNAMEs point at the tunnel, and cloudflared
+routes those hostnames to the gateway. Pick this when you already own a
+domain or want alpha to live on stable branded hostnames. Expect roughly
+`$1-10/yr` for the domain, depending on registrar and TLD.
+
+`backend_mode = "pages-worker"` provisions standalone Workers scripts
+on `<script_name>.<workers_subdomain>` and has each Worker proxy through
+the same tunnel edge hostname. Pick this when the operator does not own
+a domain and wants the zero-domain-cost path on `*.workers.dev`. This
+adds one Worker hop of latency, uses the Workers free-tier quota
+(`100k` requests/day), and requires the account's workers.dev subdomain
+to be enabled. Find that value in Cloudflare dashboard: Workers & Pages
+→ Overview → the `<your-account>.workers.dev` line.
+
 ## What this module owns
 
-| Resource                                                    | Purpose                                                          |
-|-------------------------------------------------------------|------------------------------------------------------------------|
-| `cloudflare_zero_trust_tunnel_cloudflared.alpha`            | The tunnel itself.                                               |
-| `cloudflare_zero_trust_tunnel_cloudflared_config.alpha`     | Remotely-managed ingress (alpha + admin + 404 catch-all).        |
-| `cloudflare_zero_trust_access_application.{alpha,admin}`    | Two self-hosted Access apps. Alpha carries CORS for the extension.|
-| `cloudflare_zero_trust_access_policy.{alpha_testers,admin_only}` | Email allowlists; admin requires MFA.                       |
-| `cloudflare_zero_trust_device_posture_rule.firewall_enabled` | Admin posture check requiring firewall enabled on macOS + Windows. |
-| `cloudflare_zero_trust_device_posture_rule.os_version_{mac,windows}` | Admin posture checks for minimum OS versions.             |
-| `cloudflare_dns_record.{alpha,admin}`                       | Proxied CNAMEs to `<tunnel-id>.cfargotunnel.com`.                |
+| Resource                                                    | Mode          | Purpose                                                          |
+|-------------------------------------------------------------|---------------|------------------------------------------------------------------|
+| `cloudflare_zero_trust_tunnel_cloudflared.alpha`            | both          | The tunnel itself.                                               |
+| `cloudflare_zero_trust_tunnel_cloudflared_config.alpha`     | both          | Remotely-managed ingress. Custom-domain uses alpha + admin hostnames; pages-worker uses a single gateway ingress plus 404 catch-all. |
+| `cloudflare_zero_trust_access_application.{alpha,admin}`    | both          | Two self-hosted Access apps. Alpha carries CORS for the extension.|
+| `cloudflare_zero_trust_access_policy.{alpha_testers,admin_only}` | both     | Email allowlists; admin requires MFA.                            |
+| `cloudflare_zero_trust_device_posture_rule.firewall_enabled` | both         | Admin posture check requiring firewall enabled on macOS + Windows. |
+| `cloudflare_zero_trust_device_posture_rule.os_version_{mac,windows}` | both | Admin posture checks for minimum OS versions.                    |
+| `cloudflare_dns_record.{alpha,admin}`                       | custom-domain | Proxied CNAMEs to `<tunnel-id>.cfargotunnel.com`.                |
+| `cloudflare_workers_script.{alpha_proxy,admin_proxy}`       | pages-worker  | Pass-through proxies that forward to `<tunnel-id>.cfargotunnel.com`. |
+| `cloudflare_workers_script_subdomain.{alpha_proxy,admin_proxy}` | pages-worker | Enables the scripts on `*.workers.dev`.                            |
 
 ## Device posture
 

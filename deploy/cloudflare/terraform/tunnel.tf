@@ -10,6 +10,26 @@ resource "cloudflare_zero_trust_tunnel_cloudflared" "alpha" {
   name          = var.tunnel_name
   tunnel_secret = var.tunnel_secret
   config_src    = "cloudflare"
+
+  lifecycle {
+    precondition {
+      condition = (
+        var.backend_mode != "custom-domain" ||
+        alltrue([
+          trimspace(var.zone_id) != "",
+          trimspace(var.domain) != "",
+          trimspace(var.alpha_hostname) != "",
+          trimspace(var.admin_hostname) != "",
+        ])
+      )
+      error_message = "custom-domain mode requires zone_id, domain, alpha_hostname, and admin_hostname."
+    }
+
+    precondition {
+      condition     = var.backend_mode != "pages-worker" || trimspace(coalesce(var.workers_subdomain, "")) != ""
+      error_message = "pages-worker mode requires workers_subdomain."
+    }
+  }
 }
 
 resource "cloudflare_zero_trust_tunnel_cloudflared_config" "alpha" {
@@ -17,20 +37,7 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "alpha" {
   tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.alpha.id
 
   config = {
-    ingress = [
-      {
-        hostname = var.alpha_hostname
-        service  = var.gateway_origin
-      },
-      {
-        hostname = var.admin_hostname
-        service  = var.gateway_origin
-      },
-      # Catch-all is mandatory and must be last.
-      {
-        service = "http_status:404"
-      },
-    ]
+    ingress = local.tunnel_ingress
 
     origin_request = {
       connect_timeout        = 10
@@ -49,6 +56,8 @@ data "cloudflare_zero_trust_tunnel_cloudflared_token" "alpha" {
 
 # DNS records — proxied CNAMEs pointing at the tunnel's argo edge hostname.
 resource "cloudflare_dns_record" "alpha" {
+  count = var.backend_mode == "custom-domain" ? 1 : 0
+
   zone_id = var.zone_id
   name    = var.alpha_hostname
   type    = "CNAME"
@@ -58,6 +67,8 @@ resource "cloudflare_dns_record" "alpha" {
 }
 
 resource "cloudflare_dns_record" "admin" {
+  count = var.backend_mode == "custom-domain" ? 1 : 0
+
   zone_id = var.zone_id
   name    = var.admin_hostname
   type    = "CNAME"

@@ -8,7 +8,7 @@
 resource "cloudflare_zero_trust_access_application" "alpha" {
   account_id                = var.account_id
   name                      = "TechPulse alpha"
-  domain                    = var.alpha_hostname
+  domain                    = local.alpha_public_domain
   type                      = "self_hosted"
   session_duration          = var.alpha_session_duration
   auto_redirect_to_identity = false
