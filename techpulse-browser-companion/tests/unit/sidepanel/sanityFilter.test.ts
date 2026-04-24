@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applySanityFilter } from '../../../src/sidepanel/state/sanityFilter';
 import { DEFAULT_SANITY_FILTER_CONFIG } from '../../../src/shared/contracts/config';
 import type { BrowserAnnotationResponse } from '../../../src/shared/contracts/annotate';
+import type { CaptureDiagnostics } from '../../../src/shared/contracts/debug';
 
 const createResponse = (overrides: Partial<BrowserAnnotationResponse> = {}): BrowserAnnotationResponse => ({
   headStatus: 'complete',
@@ -21,6 +22,31 @@ const createResponse = (overrides: Partial<BrowserAnnotationResponse> = {}): Bro
     scorerFallback: false,
   },
   ...overrides,
+});
+
+const createCapture = (
+  kind: CaptureDiagnostics['kind'],
+  overrides: Partial<Omit<CaptureDiagnostics, 'kind' | 'signals'>> & {
+    signals?: Partial<CaptureDiagnostics['signals']>;
+  } = {},
+): CaptureDiagnostics => ({
+  kind,
+  reason: 'test_capture',
+  confidence: 0.9,
+  ...overrides,
+  signals: {
+    titleWordCount: 3,
+    visibleTextLength: 1800,
+    selectedTextLength: 0,
+    headingCount: 3,
+    linkCount: 4,
+    textPerLinkRatio: 450,
+    articleLength: 1500,
+    articleTextLength: 1800,
+    isProbablyReaderable: true,
+    parseSucceeded: true,
+    ...overrides.signals,
+  },
 });
 
 describe('applySanityFilter', () => {
@@ -58,6 +84,44 @@ describe('applySanityFilter', () => {
     expect(articleLike.suppressed).toBe(false);
     expect(listLike.suppressed).toBe(true);
     expect(listLike.appliedMinTopEntityScore).toBe(0.55);
+  });
+
+  it('uses a 0.30 floor for coherent article captures on article-like pages', () => {
+    const result = applySanityFilter(
+      createResponse({
+        pageEntities: [{ id: 'e1', label: 'React', score: 0.35, description: 'desc', source: 'backend' }],
+      }),
+      DEFAULT_SANITY_FILTER_CONFIG,
+      {
+        enabled: true,
+        shape: 'article_like',
+        capture: createCapture('coherent_article'),
+      },
+    );
+
+    expect(result.suppressed).toBe(false);
+    expect(result.reason).toBe('none');
+    expect(result.appliedMinTopEntityScore).toBe(0.3);
+    expect(result.captureKind).toBe('coherent_article');
+  });
+
+  it('keeps the 0.40 floor for thin captures on article-like pages', () => {
+    const result = applySanityFilter(
+      createResponse({
+        pageEntities: [{ id: 'e1', label: 'React', score: 0.35, description: 'desc', source: 'backend' }],
+      }),
+      DEFAULT_SANITY_FILTER_CONFIG,
+      {
+        enabled: true,
+        shape: 'article_like',
+        capture: createCapture('thin_capture'),
+      },
+    );
+
+    expect(result.suppressed).toBe(true);
+    expect(result.reason).toBe('thin_capture_uncorroborated');
+    expect(result.appliedMinTopEntityScore).toBe(0.4);
+    expect(result.captureKind).toBe('thin_capture');
   });
 
   it('bypasses suppression when the feature flag is disabled', () => {
