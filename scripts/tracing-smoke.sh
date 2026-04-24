@@ -269,11 +269,11 @@ EOM
 fi
 
 EXPECTED_SPANS=(
-    "annotate"
-    "infer_entities"
-    "fetch_related"
-    "fetch_recommendations"
-    "assemble_response"
+    "techpulse.browser.annotate"
+    "techpulse.browser.annotate.infer_entities"
+    "techpulse.browser.annotate.fetch_related"
+    "techpulse.browser.annotate.fetch_recommendations"
+    "techpulse.browser.annotate.assemble_response"
 )
 
 echo
