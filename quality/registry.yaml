@@ -145,6 +145,26 @@ suites:
     artifacts:
       - tracing-smoke.json
 
+  # Live pipeline+GraphQL smoke against alpha. Pre-existing script,
+  # surfaced by the registry audit — was not yet discoverable here.
+  pipeline_smoke_live:
+    owner: pipeline
+    tier: 3
+    command: cd pipeline && uv run python tests/smoke_pipeline.py
+    tags: [alpha, e2e, data]
+    artifacts:
+      - pipeline-smoke-live.txt
+
+  # Pre-existing docker-compose smoke. Local alternative to alpha
+  # when infrastructure changes need a quick validation loop.
+  smoke_compose_local:
+    owner: qualityops
+    tier: 2
+    command: scripts/smoke_compose.sh
+    tags: [smoke, compose]
+    artifacts:
+      - smoke-compose.txt
+
   # Implemented by workstream H.
   alpha_api_replay:
     owner: gateway
@@ -165,6 +185,20 @@ suites:
     tags: [alpha, ui, e2e]
     artifacts:
       - alpha-browser-e2e.json
+
+  # Pre-existing companion replay suite surfaced by the registry
+  # audit. 7 JSON fixtures already live at
+  # techpulse-browser-companion/fixtures/quality/ (distinct from
+  # workstream C's 13 fixtures under quality/fixtures/). Workstream D
+  # consolidates both corpora; this entry is a bridge until then.
+  browser_e2e_acceptance:
+    owner: browser-companion
+    tier: 4
+    command: cd techpulse-browser-companion && npm run eval:quality
+    fixtureGlob: techpulse-browser-companion/fixtures/quality/**/*.json
+    tags: [alpha, ui, e2e, capture]
+    artifacts:
+      - browser-e2e-acceptance.json
       - alpha-browser-e2e.mp4
 
   # --- Tier 5: alpha canary / shadow --------------------------------
