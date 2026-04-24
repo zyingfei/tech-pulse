@@ -1,0 +1,128 @@
+{
+  "schemaVersion": "quality-run/v1",
+  "runId": "sample-tier0",
+  "artifactVersions": {
+  },
+  "suites": [
+    {
+      "name": "companion_unit",
+      "owner": "browser-companion",
+      "tier": 0,
+      "command": "cd techpulse-browser-companion && npm test",
+      "status": "pass",
+      "metrics": {
+        "exitCode": 0,
+        "durationSeconds": 5
+      },
+      "regressions": [
+
+      ],
+      "artifacts": [
+        {
+          "path": "quality/reports/sample-tier0/suites/companion_unit/stdout.log",
+          "kind": "stdout"
+        },
+        {
+          "path": "quality/reports/sample-tier0/suites/companion_unit/stderr.log",
+          "kind": "stderr"
+        },
+        {
+          "path": "quality/reports/sample-tier0/companion-unit.txt",
+          "kind": "declared"
+        }
+      ]
+    },
+    {
+      "name": "fixture_schemas",
+      "owner": "qualityops",
+      "tier": 0,
+      "command": "scripts/quality/validate_fixtures.sh",
+      "status": "pass",
+      "metrics": {
+        "exitCode": 0,
+        "durationSeconds": 0
+      },
+      "regressions": [
+
+      ],
+      "artifacts": [
+        {
+          "path": "quality/reports/sample-tier0/suites/fixture_schemas/stdout.log",
+          "kind": "stdout"
+        },
+        {
+          "path": "quality/reports/sample-tier0/suites/fixture_schemas/stderr.log",
+          "kind": "stderr"
+        },
+        {
+          "path": "quality/reports/sample-tier0/fixture-validation.json",
+          "kind": "declared"
+        }
+      ]
+    },
+    {
+      "name": "gateway_unit",
+      "owner": "gateway",
+      "tier": 0,
+      "command": "./gradlew :services:gateway:test",
+      "status": "pass",
+      "metrics": {
+        "exitCode": 0,
+        "durationSeconds": 1
+      },
+      "regressions": [
+
+      ],
+      "artifacts": [
+        {
+          "path": "quality/reports/sample-tier0/suites/gateway_unit/stdout.log",
+          "kind": "stdout"
+        },
+        {
+          "path": "quality/reports/sample-tier0/suites/gateway_unit/stderr.log",
+          "kind": "stderr"
+        }
+      ]
+    },
+    {
+      "name": "pipeline_unit",
+      "owner": "pipeline",
+      "tier": 0,
+      "command": "cd pipeline && uv run pytest tests/ --ignore=tests/smoke_pipeline.py --ignore=tests/bdd -q",
+      "status": "pass",
+      "metrics": {
+        "exitCode": 0,
+        "durationSeconds": 6
+      },
+      "regressions": [
+
+      ],
+      "artifacts": [
+        {
+          "path": "quality/reports/sample-tier0/suites/pipeline_unit/stdout.log",
+          "kind": "stdout"
+        },
+        {
+          "path": "quality/reports/sample-tier0/suites/pipeline_unit/stderr.log",
+          "kind": "stderr"
+        },
+        {
+          "path": "quality/reports/sample-tier0/pipeline-unit.txt",
+          "kind": "declared"
+        }
+      ]
+    }
+  ],
+  "regressions": [
+
+  ],
+  "decision": {
+    "verdict": "promote",
+    "reasons": [
+      "all suites passed"
+    ]
+  },
+  "generatedAt": "2026-04-24T23:28:12Z",
+  "baselineRef": "main",
+  "candidateRef": "HEAD"
+}

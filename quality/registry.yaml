@@ -79,10 +79,14 @@ suites:
     artifacts:
       - mention-classifier-sweep.json
 
+  # NB: command is the leaf invocation (python module entrypoint), not
+  # `scripts/quality/run.sh --suite catalog_gates` — self-referential
+  # re-invocation was causing the dispatcher to infinite-loop when
+  # running Tier 1.
   catalog_gates:
     owner: pipeline
     tier: 1
-    command: scripts/quality/run.sh --suite catalog_gates
+    command: cd pipeline && ${QUALITY_PYTHON:-uv run python} src/quality/catalog_gates.py catalog
     fixtureGlob: data/seeds/curated_*.yaml
     tags: [data, invariant]
     artifacts:
@@ -91,7 +95,7 @@ suites:
   index_gates:
     owner: pipeline
     tier: 1
-    command: scripts/quality/run.sh --suite index_gates
+    command: scripts/quality/index_gates.sh
     fixtureGlob: data/seeds/curated_*.yaml
     tags: [data, search, invariant]
     artifacts:

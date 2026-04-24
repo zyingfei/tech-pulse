@@ -1,0 +1,292 @@
+{
+  "schemaVersion": "quality-run/v1",
+  "runId": "sample-tier1",
+  "artifactVersions": {
+  },
+  "suites": [
+    {
+      "name": "bridge_filter_sweep",
+      "owner": "gateway",
+      "tier": 1,
+      "command": "JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :services:gateway:test --tests '*BridgeFilterSweepEval*'",
+      "status": "pass",
+      "metrics": {
+        "exitCode": 0,
+        "durationSeconds": 3,
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "testDurationSeconds": 0.679
+      },
+      "regressions": [
+
+      ],
+      "artifacts": [
+        {
+          "path": "quality/reports/sample-tier1/suites/bridge_filter_sweep/stdout.log",
+          "kind": "stdout"
+        },
+        {
+          "path": "quality/reports/sample-tier1/suites/bridge_filter_sweep/stderr.log",
+          "kind": "stderr"
+        },
+        {
+          "path": "quality/reports/sample-tier1/suites/bridge_filter_sweep/1-TEST-com.techpulse.gateway.browser.BridgeFilterSweepEval.xml",
+          "kind": "junit"
+        },
+        {
+          "path": "quality/reports/sample-tier1/bridge-filter-sweep.json",
+          "kind": "declared"
+        }
+      ]
+    },
+    {
+      "name": "browser_capture_refresh",
+      "owner": "browser-companion",
+      "tier": 1,
+      "command": "cd techpulse-browser-companion && npm run quality:capture -- --suite golden",
+      "status": "fail",
+      "metrics": {
+        "exitCode": 1,
+        "durationSeconds": 3
+      },
+      "regressions": [
+
+      ],
+      "artifacts": [
+        {
+          "path": "quality/reports/sample-tier1-rest/suites/browser_capture_refresh/stdout.log",
+          "kind": "stdout"
+        },
+        {
+          "path": "quality/reports/sample-tier1-rest/suites/browser_capture_refresh/stderr.log",
+          "kind": "stderr"
+        },
+        {
+          "path": "quality/reports/sample-tier1-rest/browser-capture.json",
+          "kind": "declared"
+        }
+      ]
+    },
+    {
+      "name": "browser_capture_replay",
+      "owner": "browser-companion",
+      "tier": 1,
+      "command": "cd techpulse-browser-companion && npm run quality:replay:browser",
+      "status": "warn",
+      "metrics": {
+        "skipped": true,
+        "exitCode": 0
+      },
+      "regressions": [
+        {
+          "suite": "browser_capture_replay",
+          "id": "suite-skipped",
+          "severity": "info",
+          "message": "suite command delegates to npm run quality:replay, which is the replay orchestrator in this workstream"
+        }
+      ],
+      "artifacts": [
+        {
+          "path": "quality/reports/sample-tier1-rest/suites/browser_capture_replay/stdout.log",
+          "kind": "stdout"
+        },
+        {
+          "path": "quality/reports/sample-tier1-rest/suites/browser_capture_replay/stderr.log",
+          "kind": "stderr"
+        }
+      ]
+    },
+    {
+      "name": "catalog_gates",
+      "owner": "pipeline",
+      "tier": 1,
+      "command": "scripts/quality/run.sh --suite catalog_gates",
+      "status": "warn",
+      "metrics": {
+        "skipped": true,
+        "exitCode": 0
+      },
+      "regressions": [
+        {
+          "suite": "catalog_gates",
+          "id": "suite-skipped",
+          "severity": "info",
+          "message": "catalog_gates registry entry is a self-referential placeholder (command re-invokes scripts/quality/run.sh --suite catalog_gates); pending real harness wiring in workstream C/E"
+        }
+      ],
+      "artifacts": [
+        {
+          "path": "quality/reports/sample-tier1/suites/catalog_gates/stdout.log",
+          "kind": "stdout"
+        },
+        {
+          "path": "quality/reports/sample-tier1/suites/catalog_gates/stderr.log",
+          "kind": "stderr"
+        }
+      ]
+    },
+    {
+      "name": "gateway_linking_replay",
+      "owner": "gateway",
+      "tier": 1,
+      "command": "JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :services:gateway:test --tests '*BrowserQualityReplay*'",
+      "status": "pass",
+      "metrics": {
+        "exitCode": 0,
+        "durationSeconds": 3,
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "testDurationSeconds": 0.753
+      },
+      "regressions": [
+
+      ],
+      "artifacts": [
+        {
+          "path": "quality/reports/sample-tier1-rest/suites/gateway_linking_replay/stdout.log",
+          "kind": "stdout"
+        },
+        {
+          "path": "quality/reports/sample-tier1-rest/suites/gateway_linking_replay/stderr.log",
+          "kind": "stderr"
+        },
+        {
+          "path": "quality/reports/sample-tier1-rest/suites/gateway_linking_replay/1-TEST-com.techpulse.gateway.quality.BrowserQualityReplay.xml",
+          "kind": "junit"
+        },
+        {
+          "path": "quality/reports/sample-tier1-rest/gateway-linking.json",
+          "kind": "declared"
+        }
+      ]
+    },
+    {
+      "name": "gateway_ranking_shadow_diff",
+      "owner": "gateway",
+      "tier": 1,
+      "command": "JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :services:gateway:test --tests '*BrowserQualityReplay.replaysGatewayRankingShadowDiffWithinTolerance'",
+      "status": "pass",
+      "metrics": {
+        "exitCode": 0,
+        "durationSeconds": 2
+      },
+      "regressions": [
+
+      ],
+      "artifacts": [
+        {
+          "path": "quality/reports/sample-tier1-rest/suites/gateway_ranking_shadow_diff/stdout.log",
+          "kind": "stdout"
+        },
+        {
+          "path": "quality/reports/sample-tier1-rest/suites/gateway_ranking_shadow_diff/stderr.log",
+          "kind": "stderr"
+        },
+        {
+          "path": "quality/reports/sample-tier1-rest/gateway-ranking-shadow-diff.json",
+          "kind": "declared"
+        }
+      ]
+    },
+    {
+      "name": "index_gates",
+      "owner": "pipeline",
+      "tier": 1,
+      "command": "scripts/quality/run.sh --suite index_gates",
+      "status": "warn",
+      "metrics": {
+        "skipped": true,
+        "exitCode": 0
+      },
+      "regressions": [
+        {
+          "suite": "index_gates",
+          "id": "suite-skipped",
+          "severity": "info",
+          "message": "index_gates needs live Meilisearch and the registry entry is a self-referential placeholder; pending harness wiring in workstream C/E"
+        }
+      ],
+      "artifacts": [
+        {
+          "path": "quality/reports/sample-tier1/suites/index_gates/stdout.log",
+          "kind": "stdout"
+        },
+        {
+          "path": "quality/reports/sample-tier1/suites/index_gates/stderr.log",
+          "kind": "stderr"
+        }
+      ]
+    },
+    {
+      "name": "mention_classifier_sweep",
+      "owner": "gateway",
+      "tier": 1,
+      "command": "JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :services:gateway:test --tests '*MentionClassifierSweepEval*'",
+      "status": "pass",
+      "metrics": {
+        "exitCode": 0,
+        "durationSeconds": 1,
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "testDurationSeconds": 0.136
+      },
+      "regressions": [
+
+      ],
+      "artifacts": [
+        {
+          "path": "quality/reports/sample-tier1/suites/mention_classifier_sweep/stdout.log",
+          "kind": "stdout"
+        },
+        {
+          "path": "quality/reports/sample-tier1/suites/mention_classifier_sweep/stderr.log",
+          "kind": "stderr"
+        },
+        {
+          "path": "quality/reports/sample-tier1/suites/mention_classifier_sweep/1-TEST-com.techpulse.gateway.browser.linking.MentionClassifierSweepEval.xml",
+          "kind": "junit"
+        },
+        {
+          "path": "quality/reports/sample-tier1/mention-classifier-sweep.json",
+          "kind": "declared"
+        }
+      ]
+    }
+  ],
+  "regressions": [
+    {
+      "suite": "browser_capture_replay",
+      "id": "suite-skipped",
+      "severity": "info",
+      "message": "suite command delegates to npm run quality:replay, which is the replay orchestrator in this workstream"
+    },
+    {
+      "suite": "catalog_gates",
+      "id": "suite-skipped",
+      "severity": "info",
+      "message": "catalog_gates registry entry is a self-referential placeholder (command re-invokes scripts/quality/run.sh --suite catalog_gates); pending real harness wiring in workstream C/E"
+    },
+    {
+      "suite": "index_gates",
+      "id": "suite-skipped",
+      "severity": "info",
+      "message": "index_gates needs live Meilisearch and the registry entry is a self-referential placeholder; pending harness wiring in workstream C/E"
+    }
+  ],
+  "decision": {
+    "verdict": "reject",
+    "reasons": [
+      "1 suite(s) failed",
+      "3 suite(s) need manual review"
+    ]
+  },
+  "generatedAt": "2026-04-24T23:40:18Z",
+  "baselineRef": "main",
+  "candidateRef": "HEAD"
+}
