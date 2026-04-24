@@ -19,6 +19,7 @@ import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy;
 import com.techpulse.gateway.browser.extraction.NerSidecarClient;
 import com.techpulse.gateway.config.RequestContextFactory;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
+import com.techpulse.gateway.quality.QualityRunReport;
 import com.techpulse.proto.catalog.AliasEnrichment;
 import com.techpulse.proto.catalog.Entity;
 import com.techpulse.proto.common.RequestContext;
@@ -26,6 +27,7 @@ import io.micrometer.observation.ObservationRegistry;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -50,6 +52,9 @@ import org.junit.jupiter.api.Test;
  * regression class appears in live alpha probes.
  */
 class BridgeFilterSweepEval {
+    private static final String COMMAND =
+            "JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :services:gateway:test "
+                    + "--tests '*BridgeFilterSweepEval*'";
 
     @Test
     void sweepThresholds_printsScoreMatrix() throws IOException {
@@ -104,6 +109,43 @@ class BridgeFilterSweepEval {
         System.out.printf(
                 "Baseline (config '%s'): %d/%d = %.1f%%%n",
                 configs.get(baselineIdx).name, baselineScore, fixtures.size(), baselinePct);
+        Map<String, Object> scores = new LinkedHashMap<>();
+        for (int i = 0; i < configs.size(); i++) {
+            scores.put(configs.get(i).name, configScores[i]);
+        }
+        List<Map<String, Object>> regressions =
+                baselinePct >= 80.0
+                        ? List.of()
+                        : List.of(
+                                Map.of(
+                                        "suite",
+                                        "bridge_filter_sweep",
+                                        "id",
+                                        "baseline_accuracy",
+                                        "severity",
+                                        "high",
+                                        "message",
+                                        "Baseline bridge-filter accuracy "
+                                                + baselinePct
+                                                + " below 80.0"));
+        QualityRunReport.write(
+                "bridge_filter_sweep",
+                "gateway",
+                1,
+                COMMAND,
+                Map.of(
+                        "fixtures",
+                        fixtures.size(),
+                        "configs",
+                        configs.size(),
+                        "baselineScore",
+                        baselineScore,
+                        "baselineAccuracyPct",
+                        baselinePct,
+                        "scoresByConfig",
+                        scores),
+                regressions,
+                QualityRunReport.reportPath("bridge-filter-sweep.json"));
         assertThat(baselinePct)
                 .as("baseline bridge-filter accuracy")
                 .isGreaterThanOrEqualTo(80.0);

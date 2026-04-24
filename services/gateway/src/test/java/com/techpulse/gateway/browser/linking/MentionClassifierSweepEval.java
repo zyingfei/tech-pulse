@@ -6,9 +6,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.LinkingProperties;
 import com.techpulse.gateway.browser.linking.Candidate.Decision;
+import com.techpulse.gateway.quality.QualityRunReport;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -30,6 +32,8 @@ import org.junit.jupiter.api.Test;
 class MentionClassifierSweepEval {
 
   private static final double DEFAULT_TOPIC_FIT_WEIGHT = 0.20d;
+  private static final String COMMAND =
+      "JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :services:gateway:test --tests '*MentionClassifierSweepEval*'";
 
   @Test
   void sweepThresholds_printsScoreMatrix() throws IOException {
@@ -92,6 +96,41 @@ class MentionClassifierSweepEval {
     System.out.printf(
         "Baseline (config '%s'): %d/%d = %.1f%%%n",
         configs.get(baselineIdx).name, baselineScore, fixtures.size(), baselinePct);
+    Map<String, Object> scores = new LinkedHashMap<>();
+    for (int i = 0; i < configs.size(); i++) {
+      scores.put(configs.get(i).name, configScores[i]);
+    }
+    List<Map<String, Object>> regressions =
+        baselinePct >= 80.0d
+            ? List.of()
+            : List.of(
+                Map.of(
+                    "suite",
+                    "mention_classifier_sweep",
+                    "id",
+                    "baseline_accuracy",
+                    "severity",
+                    "high",
+                    "message",
+                    "Baseline mention-classifier accuracy " + baselinePct + " below 80.0"));
+    QualityRunReport.write(
+        "mention_classifier_sweep",
+        "gateway",
+        1,
+        COMMAND,
+        Map.of(
+            "fixtures",
+            fixtures.size(),
+            "configs",
+            configs.size(),
+            "baselineScore",
+            baselineScore,
+            "baselineAccuracyPct",
+            baselinePct,
+            "scoresByConfig",
+            scores),
+        regressions,
+        QualityRunReport.reportPath("mention-classifier-sweep.json"));
     assertThat(baselinePct)
         .as("baseline mention-classifier accuracy")
         .isGreaterThanOrEqualTo(80.0d);
