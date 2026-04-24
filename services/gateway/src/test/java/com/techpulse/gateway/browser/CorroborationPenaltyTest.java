@@ -122,6 +122,7 @@ class CorroborationPenaltyTest {
                 10,
                 3600,
                 3,
+                true,
                 false,
                 "",
                 "",

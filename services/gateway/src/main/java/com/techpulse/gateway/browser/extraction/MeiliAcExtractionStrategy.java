@@ -14,16 +14,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import com.meilisearch.sdk.model.Searchable;
 import org.ahocorasick.trie.Emit;
 import org.ahocorasick.trie.Trie;
-import com.meilisearch.sdk.model.Searchable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -107,18 +106,16 @@ public class MeiliAcExtractionStrategy implements EntityExtractionStrategy {
     private void extractDictionaryMatches(
             BrowserAnnotateRequest.PageSnapshot snapshot,
             Map<String, CandidateAccumulator> accumulators) {
-        Optional<Trie> trie = dictionary.currentTrie();
-        if (trie.isEmpty()) {
-            return;
-        }
-        scanAcSignal(accumulators, trie.get(), "ac_title", snapshot.title(), 1.0d);
-        scanAcSignal(accumulators, trie.get(), "ac_selection", snapshot.selectedText(), 1.0d);
+        Trie titleHeadingTrie = dictionary.titleHeadingTrie();
+        Trie bodyTrie = dictionary.bodyTrie();
+        scanAcSignal(accumulators, titleHeadingTrie, "ac_title", snapshot.title(), 1.0d);
+        scanAcSignal(accumulators, titleHeadingTrie, "ac_selection", snapshot.selectedText(), 1.0d);
         if (snapshot.headings() != null) {
             for (BrowserAnnotateRequest.PageHeading heading : snapshot.headings()) {
-                scanAcSignal(accumulators, trie.get(), "ac_heading", heading.text(), 1.0d);
+                scanAcSignal(accumulators, titleHeadingTrie, "ac_heading", heading.text(), 1.0d);
             }
         }
-        scanBodyAcSignal(accumulators, trie.get(), "ac_body", snapshot.visibleText(), 0.3d);
+        scanBodyAcSignal(accumulators, bodyTrie, "ac_body", snapshot.visibleText(), 0.3d);
     }
 
     private void scanAcSignal(
