@@ -135,7 +135,9 @@ class AliasDictionaryServiceTest {
     void canonicalNameWithoutEnrichmentStaysPermissive() throws Exception {
         // A newly-added catalog entity without any enrichment row should
         // still populate both tries — the fix must not silently demote
-        // entities whose enrichment hasn't run yet.
+        // entities whose enrichment hasn't run yet. Long canonical (>=5
+        // chars) is distinctive enough that the structural default falls
+        // on the permissive side.
         Entity fresh = entity("langchain", "LangChain");
         try (GrpcFixture grpcFixture = new GrpcFixture(List.of(fresh), List.of())) {
             AliasDictionaryService service =
@@ -147,6 +149,61 @@ class AliasDictionaryServiceTest {
                         .containsExactlyInAnyOrder("langchain");
                 assertThat(keywords(service.titleHeadingTrie(), "langchain"))
                         .containsExactlyInAnyOrder("langchain");
+            } finally {
+                service.shutdown();
+            }
+        }
+    }
+
+    @Test
+    void shortCanonicalWithoutEnrichmentDefaultsToTitleHeadingOnly() throws Exception {
+        // The observed alpha regression: entity "Make" (build tool) is in the
+        // catalog with canonical_name "Make" but has no matching alias row.
+        // The enrichment pipeline therefore produces no governance row to
+        // consult, and the gateway used to default canonical-name patterns
+        // to body_allowed, letting "make" match in body text on every page.
+        // The structural default now pushes length-<=4 canonicals into the
+        // title/heading trie only — body scans ignore them until the catalog
+        // provides a positive body_allowed signal (package/repo/url/acronym).
+        Entity make = entity("make", "Make");
+        Entity react = entity("react", "React"); // length 5, stays permissive
+        try (GrpcFixture grpcFixture = new GrpcFixture(List.of(make, react), List.of())) {
+            AliasDictionaryService service =
+                    new AliasDictionaryService(grpcFixture.grpcClients(), properties(true));
+            try {
+                service.scheduledRefresh();
+
+                assertThat(keywords(service.bodyTrie(), "make react"))
+                        .as("short canonical 'make' must not match in body without a positive signal")
+                        .containsExactlyInAnyOrder("react");
+                assertThat(keywords(service.titleHeadingTrie(), "make react"))
+                        .as("both canonicals stay in title/heading trie so ac_title still fires")
+                        .containsExactlyInAnyOrder("make", "react");
+            } finally {
+                service.shutdown();
+            }
+        }
+    }
+
+    @Test
+    void shortCanonicalWithBodyAllowedEnrichmentStaysPermissive() throws Exception {
+        // When the enrichment pipeline HAS positively tagged a short
+        // canonical as body_allowed (e.g. it has a package or repo proof),
+        // the structural default must step aside. This is the regression
+        // guard for legit short tech: "Vue" / "Go" / "npm" / "Rx" etc.
+        Entity vue = entity("vue", "Vue");
+        try (GrpcFixture grpcFixture =
+                new GrpcFixture(
+                        List.of(vue),
+                        List.of(alias("vue", "vue", "body_allowed", true)))) {
+            AliasDictionaryService service =
+                    new AliasDictionaryService(grpcFixture.grpcClients(), properties(true));
+            try {
+                service.scheduledRefresh();
+
+                assertThat(keywords(service.bodyTrie(), "vue"))
+                        .as("positive body_allowed enrichment beats the structural length default")
+                        .containsExactlyInAnyOrder("vue");
             } finally {
                 service.shutdown();
             }

@@ -131,12 +131,15 @@ public class AliasDictionaryService {
         Map<String, String> titleHeadingPatterns = new LinkedHashMap<>();
         for (SearchHit hit : catalogStub.searchEntities(allEntitiesRequest()).getResultsList()) {
             Entity entity = hit.getEntity();
-            // Canonical name, deprecated name, and id are routed through the
-            // same alias-governance lookup as user-facing aliases. A short or
-            // ambiguous canonical like "Make" / "WEB" / "Text" must honor its
-            // match_policy / surfaceable / ambiguity_score metadata from the
-            // catalog enrichment pipeline — previously these bypassed governance.
-            addAliasPattern(
+            // Canonical name, deprecated name, and id go through a
+            // canonical-specific helper. When no technology_alias row exists
+            // for the canonical text (common — not every catalog has a self-
+            // alias row), there is no enrichment signal to consult. In that
+            // case we fall back to a structural default: short canonicals
+            // (<=4 chars) are suspicious by shape (could collide with common
+            // English like "With" / "Make" / "Text") and default to
+            // title_heading_only. Longer canonicals remain body_allowed.
+            addCanonicalPattern(
                     patterns,
                     bodyPatterns,
                     titleHeadingPatterns,
@@ -144,7 +147,7 @@ public class AliasDictionaryService {
                     entity.getId(),
                     enrichmentByAlias.get(
                             new AliasKey(entity.getId(), normalize(entity.getCanonicalName()))));
-            addAliasPattern(
+            addCanonicalPattern(
                     patterns,
                     bodyPatterns,
                     titleHeadingPatterns,
@@ -152,7 +155,7 @@ public class AliasDictionaryService {
                     entity.getId(),
                     enrichmentByAlias.get(
                             new AliasKey(entity.getId(), normalize(entity.getName()))));
-            addAliasPattern(
+            addCanonicalPattern(
                     patterns,
                     bodyPatterns,
                     titleHeadingPatterns,
@@ -183,6 +186,43 @@ public class AliasDictionaryService {
                 .setLimit(Integer.MAX_VALUE)
                 .setContext(RequestContext.getDefaultInstance())
                 .build();
+    }
+
+    private static final int CANONICAL_BODY_SAFE_MIN_LENGTH = 5;
+
+    /**
+     * Entry point for the three catalog-identity strings (canonical name,
+     * deprecated name, entity id). Differs from {@link #addAliasPattern} in
+     * how it handles missing enrichment: when no technology_alias row matches
+     * this canonical text, we apply a structural default driven by length
+     * rather than silently adding to the body trie. Short canonicals (<5
+     * chars) like "Make" / "Text" / "COM" / "With" are common-English-word-
+     * shaped and default to title_heading_only until the enrichment pipeline
+     * (or a manual edit) produces a positive signal.
+     */
+    private void addCanonicalPattern(
+            Map<String, String> patterns,
+            Map<String, String> bodyPatterns,
+            Map<String, String> titleHeadingPatterns,
+            String value,
+            String entityId,
+            AliasEnrichment enrichment) {
+        if (enrichment != null || !properties.aliasGovernanceEnabled()) {
+            addAliasPattern(patterns, bodyPatterns, titleHeadingPatterns, value, entityId, enrichment);
+            return;
+        }
+        String normalized = normalize(value);
+        if (normalized.length() < properties.acMinTermChars()) {
+            return;
+        }
+        if (normalized.length() < CANONICAL_BODY_SAFE_MIN_LENGTH) {
+            patterns.putIfAbsent(normalized, entityId);
+            titleHeadingPatterns.putIfAbsent(normalized, entityId);
+            return;
+        }
+        patterns.putIfAbsent(normalized, entityId);
+        bodyPatterns.putIfAbsent(normalized, entityId);
+        titleHeadingPatterns.putIfAbsent(normalized, entityId);
     }
 
     private void addAliasPattern(
