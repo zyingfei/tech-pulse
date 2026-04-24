@@ -11,8 +11,11 @@ import com.techpulse.proto.catalog.SearchHit;
 import com.techpulse.proto.common.RequestContext;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -41,7 +44,7 @@ public class AliasDictionaryService {
                     });
 
     private volatile DictionarySnapshot snapshot =
-            new DictionarySnapshot(emptyTrie(), emptyTrie(), Map.of());
+            new DictionarySnapshot(emptyTrie(), emptyTrie(), Map.of(), Map.of());
 
     public AliasDictionaryService(
             InternalGrpcClients grpcClients, BrowserFacadeProperties properties) {
@@ -75,6 +78,10 @@ public class AliasDictionaryService {
         return snapshot.patternToEntityId();
     }
 
+    public Map<String, List<AliasEnrichment>> aliasEnrichmentByEntityId() {
+        return snapshot.enrichmentByEntityId();
+    }
+
     @PreDestroy
     void shutdown() {
         loaderExecutor.shutdownNow();
@@ -99,6 +106,7 @@ public class AliasDictionaryService {
         }
 
         Map<AliasKey, AliasEnrichment> enrichmentByAlias = new HashMap<>();
+        Map<String, List<AliasEnrichment>> enrichmentByEntityId = new HashMap<>();
         for (AliasEnrichment alias :
                 catalogStub
                         .getAliasEnrichment(
@@ -108,6 +116,14 @@ public class AliasDictionaryService {
                         .getAliasesList()) {
             enrichmentByAlias.put(
                     new AliasKey(alias.getEntityId(), normalize(alias.getAliasText())), alias);
+            enrichmentByEntityId
+                    .computeIfAbsent(alias.getEntityId(), id -> new ArrayList<>())
+                    .add(alias);
+        }
+        Map<String, List<AliasEnrichment>> immutableEnrichmentByEntityId = new HashMap<>();
+        for (Map.Entry<String, List<AliasEnrichment>> entry : enrichmentByEntityId.entrySet()) {
+            immutableEnrichmentByEntityId.put(
+                    entry.getKey(), Collections.unmodifiableList(entry.getValue()));
         }
 
         Map<String, String> patterns = new LinkedHashMap<>();
@@ -131,7 +147,8 @@ public class AliasDictionaryService {
         return new DictionarySnapshot(
                 buildTrie(bodyPatterns),
                 buildTrie(titleHeadingPatterns),
-                Map.copyOf(patterns));
+                Map.copyOf(patterns),
+                Map.copyOf(immutableEnrichmentByEntityId));
     }
 
     private SearchEntitiesRequest allEntitiesRequest() {
@@ -215,7 +232,10 @@ public class AliasDictionaryService {
     }
 
     private record DictionarySnapshot(
-            Trie bodyTrie, Trie titleHeadingTrie, Map<String, String> patternToEntityId) {}
+            Trie bodyTrie,
+            Trie titleHeadingTrie,
+            Map<String, String> patternToEntityId,
+            Map<String, List<AliasEnrichment>> enrichmentByEntityId) {}
 
     private record AliasKey(String entityId, String aliasText) {}
 }

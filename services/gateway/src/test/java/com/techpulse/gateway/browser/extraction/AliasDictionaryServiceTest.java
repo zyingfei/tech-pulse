@@ -52,6 +52,30 @@ class AliasDictionaryServiceTest {
     }
 
     @Test
+    void enrichmentByEntityIdCollectsAllAliasRowsPerEntity() throws Exception {
+        Entity entity = entity("react", "React", "react", "reactjs");
+        try (GrpcFixture grpcFixture =
+                new GrpcFixture(
+                        List.of(entity),
+                        List.of(
+                                alias("react", "react", "body_allowed", true),
+                                alias("react", "reactjs", "body_allowed", true)))) {
+            AliasDictionaryService service =
+                    new AliasDictionaryService(grpcFixture.grpcClients(), properties(true));
+            try {
+                service.scheduledRefresh();
+
+                assertThat(service.aliasEnrichmentByEntityId().get("react"))
+                        .hasSize(2)
+                        .extracting(AliasEnrichment::getAliasText)
+                        .containsExactlyInAnyOrder("react", "reactjs");
+            } finally {
+                service.shutdown();
+            }
+        }
+    }
+
+    @Test
     void disabledGovernanceFallsBackToSinglePermissiveTrie() throws Exception {
         Entity cloud = entity("aws_cloud_services", "AWS Cloud Services", "cloud");
         try (GrpcFixture grpcFixture =

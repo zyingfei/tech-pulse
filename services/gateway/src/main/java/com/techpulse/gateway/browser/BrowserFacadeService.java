@@ -2,6 +2,7 @@ package com.techpulse.gateway.browser;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.BridgeSurfaceProperties;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.CorroborationProperties;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.DenseRetrievalProperties;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.NerSidecarProperties;
@@ -18,6 +19,7 @@ import com.techpulse.gateway.rest.dto.BrowserAnnotationResponse;
 import com.techpulse.gateway.rest.dto.BrowserConfigResponse;
 import com.techpulse.gateway.rest.dto.BrowserEventsBatchRequest;
 import com.techpulse.gateway.rest.dto.BrowserEventsBatchResponse;
+import com.techpulse.proto.catalog.AliasEnrichment;
 import com.techpulse.proto.catalog.BatchEntityResponse;
 import com.techpulse.proto.catalog.BatchGetEntitiesRequest;
 import com.techpulse.proto.catalog.Entity;
@@ -87,6 +89,7 @@ public class BrowserFacadeService {
     private final TopicFitProperties topicFitProperties;
     private final DenseRetrievalProperties denseRetrievalProperties;
     private final NerSidecarProperties nerSidecarProperties;
+    private final BridgeSurfaceProperties bridgeSurfaceProperties;
     private final TopicFitService topicFitService;
     private final ObjectMapper objectMapper;
     private final Map<String, EntityExtractionStrategy> strategies;
@@ -103,6 +106,7 @@ public class BrowserFacadeService {
             TopicFitProperties topicFitProperties,
             DenseRetrievalProperties denseRetrievalProperties,
             NerSidecarProperties nerSidecarProperties,
+            BridgeSurfaceProperties bridgeSurfaceProperties,
             TopicFitService topicFitService,
             ObjectMapper objectMapper,
             Map<String, EntityExtractionStrategy> strategies,
@@ -116,6 +120,7 @@ public class BrowserFacadeService {
         this.topicFitProperties = topicFitProperties;
         this.denseRetrievalProperties = denseRetrievalProperties;
         this.nerSidecarProperties = nerSidecarProperties;
+        this.bridgeSurfaceProperties = bridgeSurfaceProperties;
         this.topicFitService = topicFitService;
         this.objectMapper = objectMapper;
         this.strategies = strategies;
@@ -147,6 +152,7 @@ public class BrowserFacadeService {
                 topicFitProperties,
                 denseRetrievalProperties,
                 defaultNerSidecarProperties(),
+                defaultBridgeSurfaceProperties(),
                 topicFitService,
                 objectMapper,
                 strategies,
@@ -750,13 +756,24 @@ public class BrowserFacadeService {
             return List.of();
         }
 
+        Map<String, List<AliasEnrichment>> enrichmentByEntityId =
+                aliasDictionaryService == null
+                        ? Map.of()
+                        : aliasDictionaryService.aliasEnrichmentByEntityId();
+
         List<BrowserAnnotationResponse.AnnotationBridgeSuggestion> results = new ArrayList<>();
+        int droppedByGovernance = 0;
         for (Recommendation recommendation : response.getRecommendationsList()) {
             if (pageEntityIds.contains(recommendation.getEntityId())) {
                 continue;
             }
             Entity entity = entitiesById.get(recommendation.getEntityId());
             if (entity == null) {
+                continue;
+            }
+            if (!isBridgeSurfaceable(
+                    entity, enrichmentByEntityId.getOrDefault(entity.getId(), List.of()))) {
+                droppedByGovernance++;
                 continue;
             }
             results.add(
@@ -768,7 +785,49 @@ public class BrowserFacadeService {
                                     : "",
                             normalizeScore(recommendation.getScore())));
         }
+        if (droppedByGovernance > 0) {
+            log.debug(
+                    "browser bridge governance filter dropped {} recommendations", droppedByGovernance);
+        }
         return results;
+    }
+
+    boolean isBridgeSurfaceable(Entity entity, List<AliasEnrichment> enrichment) {
+        if (!bridgeSurfaceProperties.enabled()) {
+            return true;
+        }
+        // Primary: if the catalog has classified any of this entity's aliases,
+        // require at least one that's body-allowed + surfaceable + not of an
+        // excluded kind, with ambiguity within bounds. This is the path that
+        // drops canonical-name-only entities like "With" / "Make" / "COM" once
+        // the offline enrichment pipeline has tagged them as common_word.
+        if (enrichment != null && !enrichment.isEmpty()) {
+            boolean hasPrincipledSurfaceableAlias =
+                    enrichment.stream()
+                            .anyMatch(
+                                    e ->
+                                            e.getSurfaceable()
+                                                    && !bridgeSurfaceProperties
+                                                            .excludedMatchPolicies()
+                                                            .contains(e.getMatchPolicy())
+                                                    && !bridgeSurfaceProperties
+                                                            .excludedAliasKinds()
+                                                            .contains(e.getAliasKind())
+                                                    && e.getAmbiguityScore()
+                                                            < bridgeSurfaceProperties
+                                                                    .maxAmbiguityScore());
+            if (!hasPrincipledSurfaceableAlias) {
+                return false;
+            }
+        }
+        // Secondary: quality_score floor. Default 0.0 == no filter; operators
+        // can dial this up via /actuator/refresh when enrichment hasn't run yet
+        // to conservatively drop near-zero-quality catalog entries.
+        if (bridgeSurfaceProperties.qualityScoreFloor() > 0.0f
+                && entity.getQualityScore() < bridgeSurfaceProperties.qualityScoreFloor()) {
+            return false;
+        }
+        return true;
     }
 
     private List<BrowserAnnotationResponse.Recommendation> toRecommendations(
@@ -1344,6 +1403,15 @@ public class BrowserFacadeService {
                         "programming language",
                         "database",
                         "infrastructure tool"));
+    }
+
+    private static BridgeSurfaceProperties defaultBridgeSurfaceProperties() {
+        return new BridgeSurfaceProperties(
+                true,
+                0.0f,
+                0.8f,
+                Set.of("common_word", "generated"),
+                Set.of("never_surface", "debug_only", "title_heading_only"));
     }
 
     private record AdjacencyWithSource(

@@ -1,0 +1,253 @@
+package com.techpulse.gateway.browser;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.BridgeSurfaceProperties;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.CorroborationProperties;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.DenseRetrievalProperties;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.NerSidecarProperties;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.TopicFitProperties;
+import com.techpulse.gateway.browser.extraction.AliasDictionaryService;
+import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy;
+import com.techpulse.gateway.browser.extraction.NerSidecarClient;
+import com.techpulse.gateway.config.RequestContextFactory;
+import com.techpulse.gateway.grpc.InternalGrpcClients;
+import com.techpulse.proto.catalog.AliasEnrichment;
+import com.techpulse.proto.catalog.Entity;
+import com.techpulse.proto.common.RequestContext;
+import io.micrometer.observation.ObservationRegistry;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+class BridgeSurfaceFilterTest {
+
+    @Test
+    void filterDisabledAllowsAnyEntity() {
+        BrowserFacadeService service = service(new BridgeSurfaceProperties(
+                false, 0.0f, 0.8f, Set.of("common_word"), Set.of("title_heading_only")));
+        Entity junk = Entity.newBuilder().setId("with").setCanonicalName("With").build();
+        AliasEnrichment enrichedAsCommonWord = AliasEnrichment.newBuilder()
+                .setEntityId("with")
+                .setAliasText("with")
+                .setMatchPolicy("body_allowed")
+                .setAliasKind("common_word")
+                .setSurfaceable(true)
+                .setAmbiguityScore(0.0f)
+                .build();
+
+        assertThat(service.isBridgeSurfaceable(junk, List.of(enrichedAsCommonWord))).isTrue();
+    }
+
+    @Test
+    void missingEnrichmentDefaultsToPassThrough() {
+        BrowserFacadeService service = service(defaultProps());
+        Entity pnpm = Entity.newBuilder()
+                .setId("pnpm")
+                .setCanonicalName("Pnpm")
+                .setQualityScore(0.6f)
+                .build();
+
+        assertThat(service.isBridgeSurfaceable(pnpm, List.of())).isTrue();
+    }
+
+    @Test
+    void commonWordAliasKindIsDropped() {
+        BrowserFacadeService service = service(defaultProps());
+        Entity junk = Entity.newBuilder()
+                .setId("with")
+                .setCanonicalName("With")
+                .setQualityScore(1.0f)
+                .build();
+        AliasEnrichment onlyCommonWord = AliasEnrichment.newBuilder()
+                .setEntityId("with")
+                .setAliasText("with")
+                .setMatchPolicy("body_allowed")
+                .setAliasKind("common_word")
+                .setSurfaceable(true)
+                .setAmbiguityScore(0.1f)
+                .build();
+
+        assertThat(service.isBridgeSurfaceable(junk, List.of(onlyCommonWord))).isFalse();
+    }
+
+    @Test
+    void titleHeadingOnlyPolicyIsDroppedWhenItIsTheOnlyAlias() {
+        BrowserFacadeService service = service(defaultProps());
+        Entity ambiguous = Entity.newBuilder()
+                .setId("cmd")
+                .setCanonicalName("cmd")
+                .setQualityScore(0.5f)
+                .build();
+        AliasEnrichment titleOnly = AliasEnrichment.newBuilder()
+                .setEntityId("cmd")
+                .setAliasText("cmd")
+                .setMatchPolicy("title_heading_only")
+                .setAliasKind("acronym")
+                .setSurfaceable(true)
+                .setAmbiguityScore(0.5f)
+                .build();
+
+        assertThat(service.isBridgeSurfaceable(ambiguous, List.of(titleOnly))).isFalse();
+    }
+
+    @Test
+    void principledAliasKeepsEntityEvenAlongsideNoisyOnes() {
+        BrowserFacadeService service = service(defaultProps());
+        Entity react = Entity.newBuilder()
+                .setId("react")
+                .setCanonicalName("React")
+                .setQualityScore(0.9f)
+                .build();
+        AliasEnrichment package_ = AliasEnrichment.newBuilder()
+                .setEntityId("react")
+                .setAliasText("react")
+                .setMatchPolicy("body_allowed")
+                .setAliasKind("package")
+                .setSurfaceable(true)
+                .setAmbiguityScore(0.0f)
+                .build();
+        AliasEnrichment noisy = AliasEnrichment.newBuilder()
+                .setEntityId("react")
+                .setAliasText("re")
+                .setMatchPolicy("title_heading_only")
+                .setAliasKind("acronym")
+                .setSurfaceable(false)
+                .setAmbiguityScore(0.9f)
+                .build();
+
+        assertThat(service.isBridgeSurfaceable(react, List.of(package_, noisy))).isTrue();
+    }
+
+    @Test
+    void highAmbiguityIsDroppedEvenWhenBodyAllowed() {
+        BrowserFacadeService service = service(defaultProps());
+        Entity ambiguous = Entity.newBuilder()
+                .setId("make")
+                .setCanonicalName("Make")
+                .setQualityScore(0.7f)
+                .build();
+        AliasEnrichment highAmbiguity = AliasEnrichment.newBuilder()
+                .setEntityId("make")
+                .setAliasText("make")
+                .setMatchPolicy("body_allowed")
+                .setAliasKind("canonical")
+                .setSurfaceable(true)
+                .setAmbiguityScore(0.95f)
+                .build();
+
+        assertThat(service.isBridgeSurfaceable(ambiguous, List.of(highAmbiguity))).isFalse();
+    }
+
+    @Test
+    void qualityScoreFloorDropsLowQualityWhenNoEnrichment() {
+        BrowserFacadeService service = service(new BridgeSurfaceProperties(
+                true,
+                0.2f,
+                0.8f,
+                Set.of("common_word", "generated"),
+                Set.of("never_surface", "debug_only", "title_heading_only")));
+        Entity tinyJunk = Entity.newBuilder()
+                .setId("long")
+                .setCanonicalName("Long")
+                .setQualityScore(0.05f)
+                .build();
+
+        assertThat(service.isBridgeSurfaceable(tinyJunk, List.of())).isFalse();
+    }
+
+    @Test
+    void qualityScoreFloorDoesNotDropHighQualityEntityWithoutEnrichment() {
+        BrowserFacadeService service = service(new BridgeSurfaceProperties(
+                true,
+                0.2f,
+                0.8f,
+                Set.of("common_word", "generated"),
+                Set.of("never_surface", "debug_only", "title_heading_only")));
+        Entity solidEntity = Entity.newBuilder()
+                .setId("istio")
+                .setCanonicalName("Istio")
+                .setQualityScore(0.6f)
+                .build();
+
+        assertThat(service.isBridgeSurfaceable(solidEntity, List.of())).isTrue();
+    }
+
+    private static BridgeSurfaceProperties defaultProps() {
+        return new BridgeSurfaceProperties(
+                true,
+                0.0f,
+                0.8f,
+                Set.of("common_word", "generated"),
+                Set.of("never_surface", "debug_only", "title_heading_only"));
+    }
+
+    private static BrowserFacadeService service(BridgeSurfaceProperties bridgeProps) {
+        RequestContextFactory factory = mock(RequestContextFactory.class);
+        when(factory.create()).thenReturn(RequestContext.getDefaultInstance());
+        return new BrowserFacadeService(
+                mock(InternalGrpcClients.class),
+                factory,
+                minimalProperties(),
+                corroboration(),
+                topicFit(),
+                denseRetrieval(),
+                ner(),
+                bridgeProps,
+                mock(TopicFitService.class),
+                new ObjectMapper(),
+                Map.<String, EntityExtractionStrategy>of(),
+                mock(AliasDictionaryService.class),
+                (text, labels) -> new NerSidecarClient.SpanResponse(List.of(), false),
+                ObservationRegistry.NOOP);
+    }
+
+    private static BrowserFacadeProperties minimalProperties() {
+        return new BrowserFacadeProperties(
+                40_000, 5_000, 50, 100, 100, 6, 8, 6, 4, 5, 60, 4_000,
+                "token_frequency",
+                "http://meilisearch:7700",
+                "",
+                "technologies",
+                500,
+                10,
+                3600,
+                3,
+                true,
+                false,
+                "",
+                "",
+                false,
+                1.5d);
+    }
+
+    private static CorroborationProperties corroboration() {
+        return new CorroborationProperties(
+                1.0d, 0.2d, 0.25d, 1,
+                Set.of("meili_title", "ac_title"),
+                Set.of("meili_body", "ac_body"),
+                true);
+    }
+
+    private static TopicFitProperties topicFit() {
+        return new TopicFitProperties(false, 0.5d, 0.35d, 150, 4000, 0.7d);
+    }
+
+    private static DenseRetrievalProperties denseRetrieval() {
+        return new DenseRetrievalProperties(false, 0.35d, 25, 250, 4000);
+    }
+
+    private static NerSidecarProperties ner() {
+        return new NerSidecarProperties(
+                false,
+                "",
+                500,
+                4000,
+                0.3d,
+                List.of("software tool", "programming language"));
+    }
+}
