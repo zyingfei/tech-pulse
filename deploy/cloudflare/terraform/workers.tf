@@ -1,3 +1,19 @@
+resource "cloudflare_connectivity_directory_service" "alpha_gateway" {
+  count = var.backend_mode == "pages-worker" ? 1 : 0
+
+  account_id = var.account_id
+  name       = var.gateway_vpc_service_name
+  type       = "http"
+  http_port  = var.gateway_vpc_http_port
+
+  host = {
+    hostname = var.gateway_vpc_hostname
+    resolver_network = {
+      tunnel_id = cloudflare_zero_trust_tunnel_cloudflared.alpha.id
+    }
+  }
+}
+
 resource "cloudflare_workers_script" "alpha_proxy" {
   count = var.backend_mode == "pages-worker" ? 1 : 0
 
@@ -8,6 +24,7 @@ resource "cloudflare_workers_script" "alpha_proxy" {
   content_type       = "application/javascript+module"
   main_module        = "alpha_proxy.js"
   compatibility_date = var.worker_compatibility_date
+  keep_bindings      = ["vpc_service"]
 
   bindings = [
     {
@@ -28,6 +45,7 @@ resource "cloudflare_workers_script" "admin_proxy" {
   content_type       = "application/javascript+module"
   main_module        = "alpha_proxy.js"
   compatibility_date = var.worker_compatibility_date
+  keep_bindings      = ["vpc_service"]
 
   bindings = [
     {

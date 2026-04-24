@@ -35,4 +35,7 @@ extension_id = "REPLACE_WITH_CHROME_EXTENSION_ID"
 # workers_subdomain = "your-account.workers.dev"   # from CF dashboard -> Workers & Pages -> Overview
 # alpha_worker_script_name = "techpulse-alpha-proxy"
 # admin_worker_script_name = "techpulse-admin-alpha-proxy"
+# gateway_vpc_service_name = "techpulse-alpha-gateway"
+# gateway_vpc_hostname = "gateway"
+# gateway_vpc_http_port = 8080
 # When in pages-worker mode, you can leave zone_id / domain / alpha_hostname / admin_hostname blank.

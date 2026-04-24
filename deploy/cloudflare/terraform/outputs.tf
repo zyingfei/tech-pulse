@@ -8,6 +8,11 @@ output "tunnel_cname_target" {
   value       = "${cloudflare_zero_trust_tunnel_cloudflared.alpha.id}.cfargotunnel.com"
 }
 
+output "gateway_vpc_service_id" {
+  description = "Workers VPC service ID for the alpha gateway when backend_mode = pages-worker."
+  value       = try(cloudflare_connectivity_directory_service.alpha_gateway[0].service_id, null)
+}
+
 output "tunnel_token" {
   description = <<-EOT
     cloudflared --token value. Inject into the cloudflared Deployment as a Secret:
