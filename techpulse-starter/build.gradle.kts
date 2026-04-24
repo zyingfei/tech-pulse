@@ -45,5 +45,6 @@ dependencies {
     testImplementation(libs.spring.boot.starter.security)
     testImplementation(libs.spring.boot.starter.oauth2.resource.server)
     testImplementation(libs.spring.security.test)
+    testImplementation("io.grpc:grpc-inprocess:${libs.versions.grpc.get()}")
     testImplementation("jakarta.servlet:jakarta.servlet-api:6.0.0")
 }

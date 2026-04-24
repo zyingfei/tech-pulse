@@ -1,0 +1,30 @@
+techpulse:
+  security:
+    authorization:
+      matrix:
+        recommendation:
+          allowed-callers:
+            gateway: [recommendation:read]
+            insight: [recommendation:read]
+        entity-catalog:
+          allowed-callers:
+            gateway: [entity:read]
+            insight: [entity:read]
+            recommendation: [entity:read]
+        graph-adjacency:
+          allowed-callers:
+            gateway: [graph:read]
+            insight: [graph:read]
+        trend-signal:
+          allowed-callers:
+            gateway: [trend:read]
+            insight: [trend:read]
+        streaming-signal:
+          allowed-callers:
+            gateway: [event:write]
+        insight:
+          allowed-callers:
+            gateway: [insight:read]
+        admin-service:
+          allowed-callers:
+            admin-service: [admin:write]

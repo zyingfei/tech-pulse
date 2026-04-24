@@ -1,7 +1,22 @@
 package com.techpulse.starter.security;
 
+import com.techpulse.starter.security.internal.ComponentAuthorizationInterceptor;
+import com.techpulse.starter.security.internal.ComponentAuthorizationPolicy;
+import com.techpulse.starter.security.internal.GrpcInternalAuthClientInterceptor;
+import com.techpulse.starter.security.internal.GrpcInternalAuthServerInterceptor;
+import com.techpulse.starter.security.internal.HttpInternalAuthClientFilter;
+import com.techpulse.starter.security.internal.InternalServiceJwtAuthenticationConverter;
+import com.techpulse.starter.security.internal.InternalServiceJwtDecoderFactory;
+import com.techpulse.starter.security.internal.InternalServiceJwtProperties;
+import com.techpulse.starter.security.internal.InternalServiceJwtSigner;
+import com.techpulse.starter.security.internal.InternalServiceScopeRegistry;
+import com.techpulse.starter.security.internal.YamlPropertySourceFactory;
+import io.grpc.ClientInterceptor;
+import io.grpc.ServerInterceptor;
 import java.util.List;
+import net.devh.boot.grpc.server.interceptor.GlobalServerInterceptorConfigurer;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -9,6 +24,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.PropertySource;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
@@ -50,7 +66,11 @@ import org.springframework.security.web.authentication.HttpStatusEntryPoint;
  */
 @AutoConfiguration
 @ConditionalOnClass({SecurityFilterChain.class, NimbusJwtDecoder.class})
-@EnableConfigurationProperties(CloudflareAccessProperties.class)
+@EnableConfigurationProperties({
+    CloudflareAccessProperties.class,
+    InternalServiceJwtProperties.class,
+    ComponentAuthorizationPolicy.class
+})
 public class TechPulseSecurityAutoConfiguration implements InitializingBean {
 
     private final CloudflareAccessProperties properties;
@@ -214,6 +234,95 @@ public class TechPulseSecurityAutoConfiguration implements InitializingBean {
                             session ->
                                     session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
             return http.build();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnProperty(
+            prefix = "techpulse.security.internal",
+            name = "enabled",
+            havingValue = "true")
+    @PropertySource(
+            value = "classpath:component-policy.alpha.yml",
+            factory = YamlPropertySourceFactory.class)
+    static class InternalServiceConfiguration {
+
+        @Bean
+        InternalServiceJwtSigner internalServiceJwtSigner(
+                InternalServiceJwtProperties properties, Environment environment) {
+            return new InternalServiceJwtSigner(properties, environment);
+        }
+
+        @Bean
+        InternalServiceJwtDecoderFactory internalServiceJwtDecoderFactory(
+                InternalServiceJwtProperties properties) {
+            return new InternalServiceJwtDecoderFactory(properties);
+        }
+
+        @Bean
+        @Qualifier("internalJwtDecoder")
+        JwtDecoder internalJwtDecoder(InternalServiceJwtDecoderFactory factory) {
+            return factory.internalJwtDecoder();
+        }
+
+        @Bean
+        InternalServiceScopeRegistry internalServiceScopeRegistry(
+                InternalServiceJwtProperties properties) {
+            return new InternalServiceScopeRegistry(
+                    properties.getGrpcScopes(), properties.getHttpScopes());
+        }
+
+        @Bean
+        GrpcInternalAuthClientInterceptor grpcInternalAuthClientInterceptor(
+                InternalServiceJwtProperties properties, InternalServiceJwtSigner signer) {
+            return new GrpcInternalAuthClientInterceptor(properties, signer);
+        }
+
+        @Bean
+        GrpcInternalAuthServerInterceptor grpcInternalAuthServerInterceptor(
+                InternalServiceJwtProperties properties,
+                @Qualifier("internalJwtDecoder") JwtDecoder decoder) {
+            return new GrpcInternalAuthServerInterceptor(
+                    properties,
+                    decoder,
+                    new InternalServiceJwtAuthenticationConverter(properties.getAudiencePrefix()));
+        }
+
+        @Bean
+        ComponentAuthorizationInterceptor componentAuthorizationInterceptor(
+                InternalServiceJwtProperties properties,
+                ComponentAuthorizationPolicy policy,
+                InternalServiceScopeRegistry scopeRegistry) {
+            return new ComponentAuthorizationInterceptor(properties, policy, scopeRegistry);
+        }
+
+        @Bean
+        HttpInternalAuthClientFilter httpInternalAuthClientFilter(
+                InternalServiceJwtProperties properties, InternalServiceJwtSigner signer) {
+            return new HttpInternalAuthClientFilter(properties, signer);
+        }
+
+        @Bean
+        org.springframework.web.reactive.function.client.ExchangeFilterFunction
+                internalAuthExchangeFilterFunction(HttpInternalAuthClientFilter filter) {
+            return filter.exchangeFilterFunction();
+        }
+
+        @Bean
+        @ConditionalOnClass({GlobalServerInterceptorConfigurer.class, ServerInterceptor.class})
+        GlobalServerInterceptorConfigurer internalAuthGlobalServerInterceptorConfigurer(
+                GrpcInternalAuthServerInterceptor authInterceptor,
+                ComponentAuthorizationInterceptor authorizationInterceptor) {
+            return interceptors -> {
+                interceptors.add(authInterceptor);
+                interceptors.add(authorizationInterceptor);
+            };
+        }
+
+        @Bean
+        ClientInterceptor internalAuthClientInterceptor(
+                GrpcInternalAuthClientInterceptor interceptor) {
+            return interceptor;
         }
     }
 }
