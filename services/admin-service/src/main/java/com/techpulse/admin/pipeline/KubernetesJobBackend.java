@@ -202,6 +202,17 @@ public class KubernetesJobBackend implements PipelineBackend {
                         .withName("MEILI_URL")
                         .withValue("http://meilisearch:7700")
                         .build());
+        // Must match MEILI_MASTER_KEY in deploy/k3s/meilisearch.yaml (the
+        // value Meili initialized its data dir with) and the gateway env.
+        // Omitting the key makes Build Search Index fail with
+        // `invalid_api_key` as soon as it tries to write the technology
+        // index. A follow-up will source all three from a shared Secret;
+        // until then, this literal is the cross-service contract.
+        envVars.add(
+                new EnvVarBuilder()
+                        .withName("MEILI_MASTER_KEY")
+                        .withValue("techpulse-alpha-master-key")
+                        .build());
 
         // Point all caches at the shared host-path mount so downloads (Wikidata
         // SPARQL, HF datasets, GH Archive, deps.dev) happen strictly once per
