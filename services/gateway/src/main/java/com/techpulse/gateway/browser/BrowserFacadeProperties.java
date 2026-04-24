@@ -227,4 +227,21 @@ public class BrowserFacadeProperties {
             bodyOnlyKinds = Set.copyOf(bodyOnlyKinds == null ? Set.of() : bodyOnlyKinds);
         }
     }
+
+    @ConfigurationProperties(prefix = "techpulse.browser.topic-fit")
+    public record TopicFitProperties(
+            @DefaultValue("true") boolean enabled,
+            @DefaultValue("0.5") double minConfidentScore,
+            @DefaultValue("0.35") double topicFitThreshold,
+            @DefaultValue("150") int timeoutMs,
+            @DefaultValue("4000") int pageTextCharBudget,
+            @DefaultValue("0.7") double rescueCeiling) {}
+
+    @ConfigurationProperties(prefix = "techpulse.browser.dense-retrieval")
+    public record DenseRetrievalProperties(
+            @DefaultValue("false") boolean active,
+            @DefaultValue("0.35") double minSimilarity,
+            @DefaultValue("25") int topK,
+            @DefaultValue("250") int timeoutMs,
+            @DefaultValue("4000") int pageTextCharBudget) {}
 }

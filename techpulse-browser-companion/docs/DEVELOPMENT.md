@@ -135,6 +135,10 @@ Useful when reporting issues: paste the JSON and someone reading the
 log can usually tell you what blocked from the `result` and `diagnostics`
 fields alone.
 
+Dense retrieval candidate generation is shadowed by default; use
+`techpulse.browser.dense-retrieval.*` in the gateway config to tune its
+thresholds or promote it into active ranking.
+
 ## Common commands
 
 - `npm run compile` – strict `tsc` check

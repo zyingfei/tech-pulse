@@ -1,13 +1,21 @@
 package com.techpulse.entity.catalog.grpc;
 
+import com.techpulse.entity.catalog.embedding.TextEmbeddingService;
 import com.techpulse.entity.catalog.repository.CatalogRepository;
 import com.techpulse.entity.catalog.repository.CatalogSearchResult;
+import com.techpulse.proto.catalog.BatchGetEmbeddingsRequest;
+import com.techpulse.proto.catalog.BatchGetEmbeddingsResponse;
 import com.techpulse.proto.catalog.GetAliasEnrichmentRequest;
 import com.techpulse.proto.catalog.GetAliasEnrichmentResponse;
 import com.techpulse.proto.catalog.BatchEntityResponse;
 import com.techpulse.proto.catalog.CatalogServiceGrpc;
+import com.techpulse.proto.catalog.EmbedTextRequest;
+import com.techpulse.proto.catalog.EmbedTextResponse;
 import com.techpulse.proto.catalog.Entity;
 import com.techpulse.proto.catalog.EntityResponse;
+import com.techpulse.proto.catalog.EntityEmbedding;
+import com.techpulse.proto.catalog.FindEntitiesByTextRequest;
+import com.techpulse.proto.catalog.FindEntitiesByTextResponse;
 import com.techpulse.proto.catalog.GetEntityRequest;
 import com.techpulse.proto.catalog.ResolveAliasRequest;
 import com.techpulse.proto.catalog.ResolveAliasResponse;
@@ -28,9 +36,12 @@ import net.devh.boot.grpc.server.service.GrpcService;
 @GrpcService
 public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBase {
     private final CatalogRepository catalogRepository;
+    private final TextEmbeddingService textEmbeddingService;
 
-    public CatalogServiceImpl(CatalogRepository catalogRepository) {
+    public CatalogServiceImpl(
+            CatalogRepository catalogRepository, TextEmbeddingService textEmbeddingService) {
         this.catalogRepository = catalogRepository;
+        this.textEmbeddingService = textEmbeddingService;
     }
 
     @Override
@@ -63,6 +74,16 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
                 BatchEntityResponse.newBuilder()
                         .addAllEntities(catalogRepository.batchGetEntities(request.getIdsList()))
                         .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void batchGetEmbeddings(
+            BatchGetEmbeddingsRequest request,
+            StreamObserver<BatchGetEmbeddingsResponse> responseObserver) {
+        List<EntityEmbedding> embeddings = catalogRepository.batchGetEmbeddings(request.getIdsList());
+        responseObserver.onNext(
+                BatchGetEmbeddingsResponse.newBuilder().addAllEmbeddings(embeddings).build());
         responseObserver.onCompleted();
     }
 
@@ -189,6 +210,55 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
         responseObserver.onCompleted();
     }
 
+    @Override
+    public void embedText(
+            EmbedTextRequest request, StreamObserver<EmbedTextResponse> responseObserver) {
+        TextEmbeddingService.EmbeddingResult result = textEmbeddingService.embed(request.getText());
+        responseObserver.onNext(
+                EmbedTextResponse.newBuilder()
+                        .addAllEmbedding(toFloatList(result.embedding()))
+                        .setModelVersion(result.modelVersion())
+                        .setDegraded(result.degraded())
+                        .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void findEntitiesByText(
+            FindEntitiesByTextRequest request,
+            StreamObserver<FindEntitiesByTextResponse> responseObserver) {
+        TextEmbeddingService.EmbeddingResult pageVector = textEmbeddingService.embed(request.getText());
+        if (pageVector.degraded() || pageVector.embedding().length == 0) {
+            responseObserver.onNext(
+                    FindEntitiesByTextResponse.newBuilder()
+                            .setDegraded(true)
+                            .setModelVersion(pageVector.modelVersion())
+                            .build());
+            responseObserver.onCompleted();
+            return;
+        }
+
+        try {
+            int topK = request.getTopK() > 0 ? request.getTopK() : 25;
+            float minSimilarity = request.getMinSimilarity() > 0f ? request.getMinSimilarity() : 0.35f;
+            responseObserver.onNext(
+                    FindEntitiesByTextResponse.newBuilder()
+                            .addAllMatches(
+                                    catalogRepository.nearestEntities(
+                                            pageVector.embedding(), topK, minSimilarity))
+                            .setModelVersion(pageVector.modelVersion())
+                            .build());
+            responseObserver.onCompleted();
+        } catch (Exception e) {
+            responseObserver.onNext(
+                    FindEntitiesByTextResponse.newBuilder()
+                            .setDegraded(true)
+                            .setModelVersion(pageVector.modelVersion())
+                            .build());
+            responseObserver.onCompleted();
+        }
+    }
+
     /** Score: 1.0 exact name/id, 0.9 exact alias, 0.75 prefix, 0.5 substring, 0.0 empty query. */
     private static float computeLexicalScore(Entity entity, String query) {
         if (query.isEmpty()) return 0.0f;
@@ -243,5 +313,13 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
             return 2;
         }
         return 3;
+    }
+
+    private static List<Float> toFloatList(float[] values) {
+        List<Float> floats = new ArrayList<>(values.length);
+        for (float value : values) {
+            floats.add(value);
+        }
+        return floats;
     }
 }
