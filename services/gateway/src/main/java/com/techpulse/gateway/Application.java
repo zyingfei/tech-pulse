@@ -10,6 +10,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 @EnableConfigurationProperties({
     ControlPlaneProperties.class,
     BrowserFacadeProperties.CorroborationProperties.class,
+    BrowserFacadeProperties.LinkingProperties.class,
     BrowserFacadeProperties.TopicFitProperties.class,
     BrowserFacadeProperties.DenseRetrievalProperties.class,
     BrowserFacadeProperties.NerSidecarProperties.class,

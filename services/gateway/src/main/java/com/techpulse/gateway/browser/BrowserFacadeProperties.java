@@ -238,6 +238,15 @@ public class BrowserFacadeProperties {
         }
     }
 
+    @ConfigurationProperties(prefix = "techpulse.browser.linking")
+    public record LinkingProperties(
+            @DefaultValue("true") boolean enabled,
+            @DefaultValue("0.55") double linkScoreFloor,
+            @DefaultValue("0.45") double linkScoreCeiling,
+            @DefaultValue("0.50") double anchorConfidenceFloor,
+            @DefaultValue("0.65") double anchorConfidenceFloorBodyOnly,
+            @DefaultValue("5") int topKCandidatesPerMention) {}
+
     @ConfigurationProperties(prefix = "techpulse.browser.topic-fit")
     public record TopicFitProperties(
             @DefaultValue("true") boolean enabled,
