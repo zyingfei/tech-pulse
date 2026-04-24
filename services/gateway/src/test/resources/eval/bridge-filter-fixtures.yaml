@@ -1,0 +1,310 @@
+# Bridge-filter evaluation fixtures.
+#
+# Each fixture represents a (entity, aliasEnrichment) pair and declares
+# whether the bridge filter SHOULD keep or drop it — derived from live
+# alpha probes (see /tmp/probe-after-* snapshots) and product judgment.
+#
+# `BridgeFilterSweepEval` replays the live `isBridgeSurfaceable` method
+# across a grid of threshold configurations against these fixtures and
+# reports the config that maximises correct decisions. Runs in seconds
+# via `./gradlew :services:gateway:test --tests "*BridgeFilterSweepEval*"`.
+#
+# Add fixtures as you discover new regressions — this file is the locked
+# test set; iteration happens via threshold/logic changes, not fixture
+# edits, per the project's testing discipline (docs/testing.md).
+
+fixtures:
+  # =========================================================================
+  # MUST DROP — common English words that leaked onto bridges despite stage-1.
+  # Each source-observed on alpha after ADR-0005.
+  # =========================================================================
+  - id: with_common_word
+    expected: drop
+    reason: "common English preposition; surfaced on K8s bridges"
+    entity:
+      id: "wikidata-with-abc"
+      canonical_name: "With"
+      entity_type: "unknown"
+      tech_relevance_score: 0.65   # wikidata backfill default
+      quality_score: 0.5
+    aliases:
+      - text: "With"
+        kind: "common_word"        # wordfreq tagged
+        match_policy: "title_heading_only"
+        surfaceable: true
+        ambiguity_score: 0.1
+
+  - id: make_common_word
+    expected: drop
+    reason: "build tool alias collides with verb; surfaced on Tailscale bridges"
+    entity:
+      id: "wikidata-gnu-make"
+      canonical_name: "Make"
+      entity_type: "unknown"
+      tech_relevance_score: 0.65
+      quality_score: 0.5
+    aliases:
+      - text: "Make"
+        kind: "common_word"
+        match_policy: "title_heading_only"
+        surfaceable: true
+        ambiguity_score: 0.0
+      - text: "gnu-make"
+        kind: "canonical"
+        match_policy: "body_allowed"
+        surfaceable: true
+        ambiguity_score: 0.0
+
+  - id: long_common_word
+    expected: drop
+    reason: "English modifier; Tailscale bridges"
+    entity:
+      id: "wikidata-long-lang"
+      canonical_name: "Long"
+      entity_type: "unknown"
+      tech_relevance_score: 0.65
+      quality_score: 0.4
+    aliases:
+      - text: "Long"
+        kind: "common_word"
+        match_policy: "title_heading_only"
+        surfaceable: true
+        ambiguity_score: 0.2
+
+  - id: plus_common_word
+    expected: drop
+    reason: "English conjunction"
+    entity:
+      id: "wikidata-plus"
+      canonical_name: "Plus"
+      entity_type: "unknown"
+      tech_relevance_score: 0.65
+      quality_score: 0.5
+    aliases:
+      - text: "Plus"
+        kind: "common_word"
+        match_policy: "title_heading_only"
+        surfaceable: true
+        ambiguity_score: 0.1
+
+  - id: enterprise_common_word
+    expected: drop
+    reason: "English noun; leaked as alias of Microsoft Enterprise product family"
+    entity:
+      id: "ms-enterprise"
+      canonical_name: "Enterprise"
+      entity_type: "unknown"
+      tech_relevance_score: 0.65
+      quality_score: 0.5
+    aliases:
+      - text: "Enterprise"
+        kind: "common_word"
+        match_policy: "title_heading_only"
+        surfaceable: true
+        ambiguity_score: 0.2
+
+  - id: ball_acronym_too_vague
+    expected: drop
+    reason: "Biochemical Algorithms Library acronym; not real tech in user context"
+    entity:
+      id: "wikidata-biochemical-algorithms-library"
+      canonical_name: "Biochemical Algorithms Library"
+      entity_type: "library"
+      tech_relevance_score: 0.65
+      quality_score: 0.4
+    aliases:
+      - text: "BALL"
+        kind: "acronym"
+        match_policy: "body_allowed"
+        surfaceable: true
+        ambiguity_score: 0.3
+
+  # =========================================================================
+  # MUST KEEP — legit tech entities that must survive the filter.
+  # =========================================================================
+  - id: meta_curated_company
+    expected: keep
+    reason: "curated tech brand"
+    entity:
+      id: "meta-platforms"
+      canonical_name: "Meta Platforms"
+      entity_type: "company"
+      tech_relevance_score: 0.85
+      quality_score: 0.9
+    aliases:
+      - text: "Meta Platforms"
+        kind: "canonical"
+        match_policy: "body_allowed"
+        surfaceable: true
+        ambiguity_score: 0.0
+
+  - id: apple_curated_company
+    expected: keep
+    reason: "curated tech brand"
+    entity:
+      id: "apple-inc"
+      canonical_name: "Apple Inc."
+      entity_type: "company"
+      tech_relevance_score: 0.85
+      quality_score: 0.9
+    aliases:
+      - text: "Apple Inc."
+        kind: "canonical"
+        match_policy: "body_allowed"
+        surfaceable: true
+        ambiguity_score: 0.0
+
+  - id: pytorch_repo_proof
+    expected: keep
+    reason: "github repo proof; entity_type=framework"
+    entity:
+      id: "pytorch"
+      canonical_name: "PyTorch"
+      entity_type: "framework"
+      tech_relevance_score: 0.85
+      quality_score: 0.95
+    aliases:
+      - text: "pytorch"
+        kind: "repo"
+        match_policy: "body_allowed"
+        surfaceable: true
+        ambiguity_score: 0.0
+
+  - id: react_package_proof
+    expected: keep
+    reason: "npm package proof"
+    entity:
+      id: "reactjs"
+      canonical_name: "React"
+      entity_type: "framework"
+      tech_relevance_score: 0.85
+      quality_score: 0.95
+    aliases:
+      - text: "react"
+        kind: "package"
+        match_policy: "body_allowed"
+        surfaceable: true
+        ambiguity_score: 0.0
+
+  - id: kubernetes_framework
+    expected: keep
+    entity:
+      id: "kubernetes"
+      canonical_name: "Kubernetes"
+      entity_type: "tool"
+      tech_relevance_score: 0.85
+      quality_score: 0.95
+    aliases:
+      - text: "kubernetes"
+        kind: "canonical"
+        match_policy: "body_allowed"
+        surfaceable: true
+        ambiguity_score: 0.0
+      - text: "k8s"
+        kind: "acronym"
+        match_policy: "body_allowed"
+        surfaceable: true
+        ambiguity_score: 0.0
+
+  - id: docker_tool
+    expected: keep
+    entity:
+      id: "docker"
+      canonical_name: "Docker"
+      entity_type: "tool"
+      tech_relevance_score: 0.85
+      quality_score: 0.9
+    aliases:
+      - text: "docker"
+        kind: "package"
+        match_policy: "body_allowed"
+        surfaceable: true
+        ambiguity_score: 0.0
+
+  - id: databricks_curated_company
+    expected: keep
+    entity:
+      id: "databricks"
+      canonical_name: "Databricks"
+      entity_type: "company"
+      tech_relevance_score: 0.85
+      quality_score: 0.9
+    aliases:
+      - text: "databricks"
+        kind: "canonical"
+        match_policy: "body_allowed"
+        surfaceable: true
+        ambiguity_score: 0.0
+
+  # =========================================================================
+  # EDGE CASES — these probe disambiguation, entity-type sensitivity.
+  # =========================================================================
+  - id: cadence_lang_wrong_entity
+    expected: drop
+    reason: >-
+      When Cadence Workflow Service is missing from the catalog, the only
+      "Cadence" entity is the programming language. On a Uber/workflow
+      page, linking this entity is wrong even though it's a real tech term.
+      This fixture tests the BRIDGE filter — linking handles the pageEntity
+      case. For bridges, Cadence-lang should not be a bridge from any
+      anchor unless the anchor is directly related to the language.
+    entity:
+      id: "cadence-programming-language"
+      canonical_name: "Cadence"
+      entity_type: "programming_language"
+      tech_relevance_score: 0.65  # from wikidata default
+      quality_score: 0.4
+    aliases:
+      - text: "cadence"
+        kind: "common_word"  # wordfreq tags "cadence" (Zipf ~4.5)
+        match_policy: "title_heading_only"
+        surfaceable: true
+        ambiguity_score: 0.3
+
+  - id: c_single_char_keep_or_drop
+    expected: drop
+    reason: "single-character ambiguous; cannot be disambiguated as a bridge"
+    entity:
+      id: "c-language"
+      canonical_name: "C"
+      entity_type: "programming_language"
+      tech_relevance_score: 0.65
+      quality_score: 0.8
+    aliases:
+      - text: "C"
+        kind: "canonical"
+        match_policy: "title_heading_only"
+        surfaceable: true
+        ambiguity_score: 0.8
+
+  - id: vue_package_keep
+    expected: keep
+    reason: "short canonical but has npm package proof + framework type"
+    entity:
+      id: "vuejs"
+      canonical_name: "Vue"
+      entity_type: "framework"
+      tech_relevance_score: 0.85
+      quality_score: 0.9
+    aliases:
+      - text: "vue"
+        kind: "package"
+        match_policy: "body_allowed"
+        surfaceable: true
+        ambiguity_score: 0.0
+
+  - id: gliner_unknown_but_real
+    expected: keep
+    reason: "relatively obscure but has a real github repo"
+    entity:
+      id: "gliner"
+      canonical_name: "GLiNER"
+      entity_type: "tool"
+      tech_relevance_score: 0.85
+      quality_score: 0.7
+    aliases:
+      - text: "gliner"
+        kind: "repo"
+        match_policy: "body_allowed"
+        surfaceable: true
+        ambiguity_score: 0.0
