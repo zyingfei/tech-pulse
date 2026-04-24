@@ -523,7 +523,12 @@ spec:
     spec:
       containers:
         - name: otel-collector
-          image: otel/opentelemetry-collector-contrib:0.115.0
+          # 0.115.0 was never on Docker Hub — pod ImagePullBackOff'd for
+          # 17h after #102 shipped. Tags below 0.143 have since been
+          # purged; 0.150.1 is the latest stable (2026-04-24) and uses
+          # the same receivers/processors/connectors/exporters schema as
+          # the #102 config. Bump when newer stable releases land.
+          image: otel/opentelemetry-collector-contrib:0.150.1
           args:
             - --config=/etc/otelcol/config.yaml
           ports:
