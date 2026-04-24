@@ -29,7 +29,7 @@ else
     DC := DOCKER_HOST="ssh://$(TEST_ENV_USER)@$(TEST_ENV_HOST)" docker compose
 endif
 
-.PHONY: help infra dev clean build test fmt pipeline pipeline-trigger pipeline-status seed-postgres load-postgres deploy smoke ui-preview
+.PHONY: help infra dev clean build test fmt pipeline pipeline-trigger pipeline-status seed-postgres load-postgres deploy smoke ui-preview quality-fast quality-replay
 
 help: ## Show this help message
 	@echo "TechPulse Make Commands"
@@ -84,3 +84,9 @@ deploy: ## Apply the K3s bootstrap manifests
 
 ui-preview: ## Start the local docker-compose frontend preview
 	VITE_GRAPHQL_ENDPOINT="$(UI_PREVIEW_GRAPHQL_ENDPOINT)" TECHPULSE_FRONTEND_ALLOWED_ORIGIN_PATTERNS="$(UI_PREVIEW_ALLOWED_ORIGIN_PATTERNS)" $(DC) -f deploy/docker-compose.infra.yml -f deploy/docker-compose.yml --profile ui-preview up -d --build frontend-preview
+
+quality-fast: ## Run the local QualityOps fast loop
+	./scripts/quality/run.sh --tier 0
+
+quality-replay: ## Compare QualityOps baseline and candidate refs
+	./scripts/quality/replay.sh --baseline $${BASELINE:-main} --candidate $${CANDIDATE:-HEAD}
