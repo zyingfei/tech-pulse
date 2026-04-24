@@ -866,9 +866,9 @@ def _load_curated_aliases(cur, loaded_ids: set) -> None:
     """Read data/seeds/curated_aliases.yaml and insert (tech_id, alias) rows.
 
     Matches each YAML canonical name against technology.name (display) or
-    technology.canonical_name (slug) case-insensitively.  Silently skips
-    entries whose canonical isn't in the loaded technology set — resolution
-    may have merged or dropped it.
+    technology.canonical_name (slug) case-insensitively. Raises if any
+    curated alias canonical is absent from the loaded technology set so seed
+    coverage regressions cannot pass silently.
     """
     import yaml  # lazy import — only needed here
     from pathlib import Path
@@ -934,6 +934,13 @@ def _load_curated_aliases(cur, loaded_ids: set) -> None:
             if alias and alias.strip():
                 rows.append((tech_id, alias.strip()))
 
+    if missed:
+        raise RuntimeError(
+            f"curated_aliases.yaml references {len(missed)} canonical(s) not in "
+            f"the loaded technology catalog (examples: {missed[:5]}). Add matching "
+            "entries to curated_technologies.yaml or fix the alias canonical names."
+        )
+
     if rows:
         execute_values(
             cur,
@@ -941,10 +948,6 @@ def _load_curated_aliases(cur, loaded_ids: set) -> None:
             rows,
         )
         print(f"[load] inserted {len(rows)} curated alias rows from {curated_path.name}")
-
-    if missed:
-        print(f"[load] curated_aliases: {len(missed)} canonicals didn't match "
-              f"(examples: {missed[:5]})")
 
 
 def main(argv: list[str] | None = None) -> int:

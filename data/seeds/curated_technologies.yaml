@@ -4,8 +4,7 @@
 # Wikidata ingestion scope. Load-path adds missing rows with
 # source='curated_bootstrap'. Aliases from this file AND from
 # curated_aliases.yaml both resolve against the same technology id.
-# Optional entity_type feeds the mention-level classifier. Current values
-# in this seed are company or framework.
+# Optional entity_type feeds the mention-level classifier.
 technologies:
   - canonical_name: "Meta Platforms"
     entity_type: company
@@ -192,3 +191,318 @@ technologies:
     description: "Cloud data platform for data warehousing, analytics, data sharing, and AI workloads."
     homepage_url: "https://www.snowflake.com/"
     aliases: ["snowflake"]
+  - canonical_name: "Amazon Web Services"
+    entity_type: service
+    description: "Amazon's cloud computing platform for compute, storage, databases, networking, and managed services."
+    homepage_url: "https://aws.amazon.com/"
+    aliases: ["AWS", "aws"]
+  - canonical_name: "Google Cloud Platform"
+    entity_type: service
+    description: "Google's cloud computing platform for infrastructure, data analytics, machine learning, and developer services."
+    homepage_url: "https://cloud.google.com/"
+    aliases: ["GCP", "gcp", "Google Cloud"]
+  - canonical_name: "Microsoft Azure"
+    entity_type: service
+    description: "Microsoft's cloud computing platform for infrastructure, application hosting, data, AI, and developer services."
+    homepage_url: "https://azure.microsoft.com/"
+    aliases: ["Azure", "azure"]
+  - canonical_name: "Kubernetes"
+    entity_type: tool
+    description: "Open-source system for automating deployment, scaling, and management of containerized applications."
+    homepage_url: "https://kubernetes.io/"
+    aliases: ["k8s", "K8s"]
+  - canonical_name: "PostgreSQL"
+    entity_type: database
+    description: "Open-source object-relational database system with strong SQL, extensibility, and reliability features."
+    homepage_url: "https://www.postgresql.org/"
+    aliases: ["postgres", "Postgres", "psql"]
+  - canonical_name: "Node.js"
+    entity_type: framework
+    description: "JavaScript runtime built on Chrome's V8 engine for server-side and command-line applications."
+    homepage_url: "https://nodejs.org/"
+    aliases: ["nodejs", "node"]
+  - canonical_name: "TypeScript"
+    entity_type: programming_language
+    description: "Typed superset of JavaScript that compiles to plain JavaScript."
+    homepage_url: "https://www.typescriptlang.org/"
+    aliases: ["TS", "ts"]
+  - canonical_name: "JavaScript"
+    entity_type: programming_language
+    description: "Programming language for web browsers, servers, tooling, and application development."
+    homepage_url: "https://developer.mozilla.org/en-US/docs/Web/JavaScript"
+    aliases: ["JS", "js"]
+  - canonical_name: "Amazon S3"
+    entity_type: service
+    description: "AWS object storage service for buckets, static assets, backups, data lakes, and application storage."
+    homepage_url: "https://aws.amazon.com/s3/"
+    aliases: ["s3", "S3"]
+  - canonical_name: "Amazon EC2"
+    entity_type: service
+    description: "AWS elastic compute service for virtual machines, instances, and scalable cloud compute capacity."
+    homepage_url: "https://aws.amazon.com/ec2/"
+    aliases: ["ec2", "EC2"]
+  - canonical_name: "Amazon RDS"
+    entity_type: service
+    description: "AWS managed relational database service for PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, and Aurora."
+    homepage_url: "https://aws.amazon.com/rds/"
+    aliases: ["rds", "RDS"]
+  - canonical_name: "CUDA"
+    entity_type: framework
+    description: "NVIDIA parallel computing platform and programming model for GPU-accelerated applications."
+    homepage_url: "https://developer.nvidia.com/cuda-zone"
+    aliases: ["cuda", "NVIDIA CUDA"]
+  - canonical_name: "C++"
+    entity_type: programming_language
+    description: "General-purpose systems programming language widely used for performance-sensitive software."
+    homepage_url: "https://isocpp.org/"
+    aliases: ["cpp", "cxx", "c++"]
+  - canonical_name: "C#"
+    entity_type: programming_language
+    description: "Microsoft-designed programming language for .NET applications, services, games, and tools."
+    homepage_url: "https://learn.microsoft.com/dotnet/csharp/"
+    aliases: ["csharp", "c-sharp"]
+  - canonical_name: "Go"
+    entity_type: programming_language
+    description: "Open-source programming language designed at Google for simple, reliable, concurrent software."
+    homepage_url: "https://go.dev/"
+    aliases: ["golang"]
+  - canonical_name: "Ruby on Rails"
+    entity_type: framework
+    description: "Server-side web application framework written in Ruby using convention over configuration."
+    homepage_url: "https://rubyonrails.org/"
+    aliases: ["rails", "ror"]
+  - canonical_name: "Laravel"
+    entity_type: framework
+    description: "PHP web application framework for expressive, full-stack application development."
+    homepage_url: "https://laravel.com/"
+    aliases: ["laravel"]
+  - canonical_name: "Django"
+    entity_type: framework
+    description: "Python web framework for rapid development of secure and maintainable web applications."
+    homepage_url: "https://www.djangoproject.com/"
+    aliases: ["django"]
+  - canonical_name: "React"
+    entity_type: framework
+    description: "JavaScript library for building component-based user interfaces."
+    homepage_url: "https://react.dev/"
+    aliases: ["reactjs"]
+  - canonical_name: "Vue.js"
+    entity_type: framework
+    description: "Progressive JavaScript framework for building user interfaces and single-page applications."
+    homepage_url: "https://vuejs.org/"
+    aliases: ["vue", "vuejs"]
+  - canonical_name: "Angular"
+    entity_type: framework
+    description: "TypeScript-based web application framework maintained by Google."
+    homepage_url: "https://angular.dev/"
+    aliases: ["angularjs"]
+  - canonical_name: "Firebase"
+    entity_type: service
+    description: "Google application development platform for hosting, authentication, databases, messaging, and analytics."
+    homepage_url: "https://firebase.google.com/"
+    aliases: ["firebase", "fir"]
+  - canonical_name: "Docker"
+    entity_type: tool
+    description: "Platform and tooling for building, packaging, distributing, and running containers."
+    homepage_url: "https://www.docker.com/"
+    aliases: ["docker"]
+  - canonical_name: "Terraform"
+    entity_type: tool
+    description: "Infrastructure as code tool for provisioning and managing cloud and platform resources."
+    homepage_url: "https://www.terraform.io/"
+    aliases: ["terraform", "tf"]
+  - canonical_name: "Spring Boot"
+    entity_type: framework
+    description: "Java framework for building production-ready Spring applications with minimal configuration."
+    homepage_url: "https://spring.io/projects/spring-boot"
+    aliases: ["springboot", "spring-boot"]
+  - canonical_name: "Apache Kafka"
+    entity_type: tool
+    description: "Distributed event streaming platform for high-throughput data pipelines and streaming applications."
+    homepage_url: "https://kafka.apache.org/"
+    aliases: ["kafka"]
+  - canonical_name: "Flask"
+    entity_type: framework
+    description: "Lightweight Python web framework for services and applications."
+    homepage_url: "https://flask.palletsprojects.com/"
+    aliases: ["flask"]
+  - canonical_name: "FastAPI"
+    entity_type: framework
+    description: "Python web framework for building APIs with type hints and automatic OpenAPI documentation."
+    homepage_url: "https://fastapi.tiangolo.com/"
+    aliases: ["fastapi"]
+  - canonical_name: "NumPy"
+    entity_type: library
+    description: "Python library for multidimensional arrays, numerical computing, and scientific programming."
+    homepage_url: "https://numpy.org/"
+    aliases: ["numpy", "np"]
+  - canonical_name: "Pandas"
+    entity_type: library
+    description: "Python data analysis library with DataFrame and time series tools."
+    homepage_url: "https://pandas.pydata.org/"
+    aliases: ["pandas", "pd"]
+  - canonical_name: "scikit-learn"
+    entity_type: library
+    description: "Python machine learning library for classical models, preprocessing, metrics, and pipelines."
+    homepage_url: "https://scikit-learn.org/"
+    aliases: ["sklearn", "scikit"]
+  - canonical_name: "Keras"
+    entity_type: framework
+    description: "High-level neural networks API for building and training deep learning models."
+    homepage_url: "https://keras.io/"
+    aliases: ["keras"]
+  - canonical_name: "MLflow"
+    entity_type: tool
+    description: "Open-source platform for managing machine learning experiments, models, and deployment workflows."
+    homepage_url: "https://mlflow.org/"
+    aliases: ["mlflow"]
+  - canonical_name: "MongoDB"
+    entity_type: database
+    description: "Document-oriented NoSQL database for flexible JSON-like data models."
+    homepage_url: "https://www.mongodb.com/"
+    aliases: ["mongodb", "mongo"]
+  - canonical_name: "MySQL"
+    entity_type: database
+    description: "Open-source relational database management system widely used for web applications."
+    homepage_url: "https://www.mysql.com/"
+    aliases: ["mysql"]
+  - canonical_name: "SQLite"
+    entity_type: database
+    description: "Embedded SQL database engine used in applications, mobile devices, and local storage."
+    homepage_url: "https://www.sqlite.org/"
+    aliases: ["sqlite"]
+  - canonical_name: "Neo4j"
+    entity_type: database
+    description: "Graph database platform for connected data, graph analytics, and graph applications."
+    homepage_url: "https://neo4j.com/"
+    aliases: ["neo4j"]
+  - canonical_name: "Cassandra"
+    entity_type: database
+    description: "Distributed wide-column database designed for high availability and large-scale workloads."
+    homepage_url: "https://cassandra.apache.org/"
+    aliases: ["cassandra"]
+  - canonical_name: "BigQuery"
+    entity_type: service
+    description: "Google Cloud serverless data warehouse for analytics over large datasets."
+    homepage_url: "https://cloud.google.com/bigquery"
+    aliases: ["bigquery", "bq"]
+  - canonical_name: "Elasticsearch"
+    entity_type: database
+    description: "Distributed search and analytics engine built on Apache Lucene."
+    homepage_url: "https://www.elastic.co/elasticsearch"
+    aliases: ["elasticsearch", "es"]
+  - canonical_name: "IBM DB2"
+    entity_type: database
+    description: "IBM relational database family for enterprise transactional and analytical workloads."
+    homepage_url: "https://www.ibm.com/products/db2"
+    aliases: ["db2"]
+  - canonical_name: "Hadoop"
+    entity_type: framework
+    description: "Apache framework for distributed storage and processing of large datasets."
+    homepage_url: "https://hadoop.apache.org/"
+    aliases: ["hadoop"]
+  - canonical_name: "Apache Spark"
+    entity_type: framework
+    description: "Unified analytics engine for large-scale data processing, SQL, streaming, and machine learning."
+    homepage_url: "https://spark.apache.org/"
+    aliases: ["spark"]
+  - canonical_name: "Cosmos DB"
+    entity_type: service
+    description: "Microsoft Azure globally distributed multi-model database service."
+    homepage_url: "https://azure.microsoft.com/products/cosmos-db"
+    aliases: ["cosmosdb"]
+  - canonical_name: "OpenGL"
+    entity_type: framework
+    description: "Cross-language graphics API for rendering 2D and 3D vector graphics."
+    homepage_url: "https://www.opengl.org/"
+    aliases: ["opengl"]
+  - canonical_name: "DirectX"
+    entity_type: framework
+    description: "Microsoft collection of APIs for graphics, games, multimedia, and hardware acceleration."
+    homepage_url: "https://developer.microsoft.com/windows/"
+    aliases: ["directx"]
+  - canonical_name: "Metal"
+    entity_type: framework
+    description: "Apple graphics and compute API for GPU-accelerated applications on Apple platforms."
+    homepage_url: "https://developer.apple.com/metal/"
+    aliases: ["metal"]
+  - canonical_name: "GLSL"
+    entity_type: programming_language
+    description: "OpenGL Shading Language used to write shaders for graphics pipelines."
+    homepage_url: "https://www.khronos.org/opengl/wiki/OpenGL_Shading_Language"
+    aliases: ["glsl"]
+  - canonical_name: "gRPC"
+    entity_type: framework
+    description: "High-performance RPC framework using protocol buffers and HTTP/2."
+    homepage_url: "https://grpc.io/"
+    aliases: ["grpc"]
+  - canonical_name: "GraphQL"
+    entity_type: framework
+    description: "Query language and runtime for APIs with typed schemas."
+    homepage_url: "https://graphql.org/"
+    aliases: ["graphql"]
+  - canonical_name: "WebAssembly"
+    entity_type: framework
+    description: "Portable binary instruction format for running high-performance code on the web and beyond."
+    homepage_url: "https://webassembly.org/"
+    aliases: ["wasm", "webassembly"]
+  - canonical_name: "NGINX"
+    entity_type: tool
+    description: "Web server, reverse proxy, load balancer, and HTTP cache."
+    homepage_url: "https://nginx.org/"
+    aliases: ["nginx"]
+  - canonical_name: "OpenShift"
+    entity_type: service
+    description: "Red Hat Kubernetes platform for enterprise container application deployment and operations."
+    homepage_url: "https://www.redhat.com/en/technologies/cloud-computing/openshift"
+    aliases: ["openshift"]
+  - canonical_name: "Oracle Cloud Infrastructure"
+    entity_type: service
+    description: "Oracle cloud platform for compute, networking, storage, databases, and enterprise workloads."
+    homepage_url: "https://www.oracle.com/cloud/"
+    aliases: ["oci"]
+  - canonical_name: "Supabase"
+    entity_type: service
+    description: "Open-source backend platform built around PostgreSQL, authentication, storage, edge functions, and realtime APIs."
+    homepage_url: "https://supabase.com/"
+    aliases: ["supabase"]
+  - canonical_name: "SQLAlchemy"
+    entity_type: library
+    description: "Python SQL toolkit and object-relational mapper."
+    homepage_url: "https://www.sqlalchemy.org/"
+    aliases: ["sqlalchemy"]
+  - canonical_name: "OpenAPI"
+    entity_type: framework
+    description: "Specification for describing HTTP APIs in a machine-readable format."
+    homepage_url: "https://www.openapis.org/"
+    aliases: ["openapi"]
+  - canonical_name: "Istio"
+    entity_type: tool
+    description: "Service mesh for traffic management, security, observability, and policy across microservices."
+    homepage_url: "https://istio.io/"
+    aliases: ["istio"]
+  - canonical_name: "Envoy"
+    entity_type: tool
+    description: "Cloud-native edge and service proxy used in service meshes and API infrastructure."
+    homepage_url: "https://www.envoyproxy.io/"
+    aliases: ["envoy"]
+  - canonical_name: "Prometheus"
+    entity_type: tool
+    description: "Open-source monitoring and alerting toolkit with a time series database and query language."
+    homepage_url: "https://prometheus.io/"
+    aliases: ["prometheus"]
+  - canonical_name: "CNCF"
+    entity_type: company
+    description: "Cloud Native Computing Foundation, home to Kubernetes and many cloud-native open-source projects."
+    homepage_url: "https://www.cncf.io/"
+    aliases: ["cncf", "Cloud Native Computing Foundation"]
+  - canonical_name: "Argo CD"
+    entity_type: tool
+    description: "Declarative GitOps continuous delivery tool for Kubernetes."
+    homepage_url: "https://argo-cd.readthedocs.io/"
+    aliases: ["argocd", "argo-cd"]
+  - canonical_name: "containerd"
+    entity_type: tool
+    description: "Industry-standard container runtime for managing container lifecycle on Linux and Windows."
+    homepage_url: "https://containerd.io/"
+    aliases: ["containerd"]
