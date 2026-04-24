@@ -144,6 +144,14 @@ suites:
 
   # --- Tier 3: alpha API replay -------------------------------------
 
+  alpha_deploy:
+    owner: qualityops
+    tier: 3
+    command: scripts/quality/alpha_deploy.sh --auto --run-id "$QUALITY_RUN_ID"
+    tags: [alpha, deploy]
+    artifacts:
+      - alpha-deploy.json
+
   alpha_tracing_smoke:
     owner: qualityops
     tier: 3
@@ -172,7 +180,6 @@ suites:
     artifacts:
       - smoke-compose.txt
 
-  # Implemented by workstream H.
   alpha_api_replay:
     owner: gateway
     tier: 3
@@ -214,10 +221,19 @@ suites:
   alpha_baseline_vs_candidate:
     owner: qualityops
     tier: 5
-    command: scripts/quality/alpha_compare.sh
+    command: scripts/quality/alpha_compare.sh --baseline "$QUALITY_ALPHA_BASELINE_URL" --candidate "$QUALITY_ALPHA_CANDIDATE_URL"
+    fixtureGlob: quality/fixtures/browser-capture/**/snapshot.json
     tags: [alpha, ranking, shadow]
     artifacts:
       - alpha-compare.json
+
+  alpha_report:
+    owner: qualityops
+    tier: 5
+    command: scripts/quality/alpha_report.sh
+    tags: [alpha, report]
+    artifacts:
+      - alpha-summary.md
 
 # Suites that exist elsewhere and are pending migration:
 # - services/gateway/src/test/java/.../BrowserFacadeControllerTest.java
