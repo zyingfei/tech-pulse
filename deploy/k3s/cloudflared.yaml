@@ -35,13 +35,14 @@ spec:
     spec:
       containers:
         - name: cloudflared
-          image: cloudflare/cloudflared:2024.12.2
+          image: cloudflare/cloudflared:2025.7.0
           args:
             - tunnel
             - --no-autoupdate
             - run
           env:
-            # cloudflared 2024.12.2+ auto-consumes TUNNEL_TOKEN for
+            # cloudflared 2025.7.0+ is required for Workers VPC services and
+            # auto-consumes TUNNEL_TOKEN for
             # remotely-managed tunnels; no --token flag needed.
             - name: TUNNEL_TOKEN
               valueFrom:

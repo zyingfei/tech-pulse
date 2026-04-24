@@ -2,7 +2,8 @@
 
 Manages the alpha external perimeter as code: one Cloudflare Tunnel,
 two Access applications (alpha + admin), one access policy each, and
-either proxied DNS records or Workers scripts that point at the tunnel.
+either proxied DNS records or Workers scripts bound to a Workers VPC
+service for the in-cluster gateway.
 
 This is the IaC alternative to the click-through runbook in
 [../README.md](../README.md). Pick one — running both diverges the live
@@ -18,13 +19,15 @@ domain or want alpha to live on stable branded hostnames. Expect roughly
 `$1-10/yr` for the domain, depending on registrar and TLD.
 
 `backend_mode = "pages-worker"` provisions standalone Workers scripts
-on `<script_name>.<workers_subdomain>` and has each Worker proxy through
-the same tunnel edge hostname. Pick this when the operator does not own
-a domain and wants the zero-domain-cost path on `*.workers.dev`. This
-adds one Worker hop of latency, uses the Workers free-tier quota
-(`100k` requests/day), and requires the account's workers.dev subdomain
-to be enabled. Find that value in Cloudflare dashboard: Workers & Pages
-→ Overview → the `<your-account>.workers.dev` line.
+on `<script_name>.<workers_subdomain>`, a `techpulse-alpha-gateway`
+Workers VPC service that targets `http://gateway:8080` through the
+`techpulse-alpha` tunnel, and a `GATEWAY` binding on each Worker. Pick
+this when the operator does not own a domain and wants the
+zero-domain-cost path on `*.workers.dev`. This adds one Worker hop of
+latency, uses the Workers free-tier quota (`100k` requests/day), and
+requires the account's workers.dev subdomain to be enabled. Find that
+value in Cloudflare dashboard: Workers & Pages → Overview → the
+`<your-account>.workers.dev` line.
 
 ## What this module owns
 
@@ -37,8 +40,41 @@ to be enabled. Find that value in Cloudflare dashboard: Workers & Pages
 | `cloudflare_zero_trust_device_posture_rule.firewall_enabled` | both         | Admin posture check requiring firewall enabled on macOS + Windows. |
 | `cloudflare_zero_trust_device_posture_rule.os_version_{mac,windows}` | both | Admin posture checks for minimum OS versions.                    |
 | `cloudflare_dns_record.{alpha,admin}`                       | custom-domain | Proxied CNAMEs to `<tunnel-id>.cfargotunnel.com`.                |
-| `cloudflare_workers_script.{alpha_proxy,admin_proxy}`       | pages-worker  | Pass-through proxies that forward to `<tunnel-id>.cfargotunnel.com`. |
+| `cloudflare_connectivity_directory_service.alpha_gateway`   | pages-worker  | Workers VPC HTTP service for `gateway:8080` over the tunnel.          |
+| `cloudflare_workers_script.{alpha_proxy,admin_proxy}`       | pages-worker  | Pass-through proxies that forward via the `GATEWAY` VPC binding.      |
 | `cloudflare_workers_script_subdomain.{alpha_proxy,admin_proxy}` | pages-worker | Enables the scripts on `*.workers.dev`.                            |
+
+## Workers VPC apply order
+
+Workers VPC requires the live `cloudflared` connector behind the tunnel
+to run `cloudflare/cloudflared:2025.7.0` or newer. Roll the k3s
+`cloudflared` Deployment first, wait for the tunnel to reconnect as
+healthy, then apply this Terraform module. A direct API creation attempt
+on 2026-04-24 against `techpulse-alpha` failed while the connector still
+reported `2024.12.2`:
+
+```text
+Tunnel's cloudflared version 2024.12.2 is too old (requires >= 2025.7.0)
+```
+
+The Cloudflare Terraform provider version currently locked by this repo
+can manage `cloudflare_connectivity_directory_service.alpha_gateway`,
+but it does not yet validate `vpc_service` Worker bindings. The Worker
+resources therefore keep the legacy `TUNNEL_ORIGIN` binding and preserve
+any existing VPC service bindings with `keep_bindings = ["vpc_service"]`.
+After the tunnel connector is upgraded, bind the Worker scripts with the
+REST API helper:
+
+```bash
+export CLOUDFLARE_ACCOUNT_ID=...
+export CLOUDFLARE_API_TOKEN=...
+
+node ../bind-workers-vpc-service.mjs
+```
+
+The helper finds `techpulse-alpha`, ensures `techpulse-alpha-gateway`
+targets `gateway:8080`, and uploads both pages-worker scripts with a
+`GATEWAY` VPC binding plus the old `TUNNEL_ORIGIN` fallback.
 
 ## Device posture
 

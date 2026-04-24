@@ -68,6 +68,24 @@ variable "gateway_origin" {
   default     = "http://gateway:8080"
 }
 
+variable "gateway_vpc_service_name" {
+  description = "Workers VPC connectivity service name for the alpha gateway."
+  type        = string
+  default     = "techpulse-alpha-gateway"
+}
+
+variable "gateway_vpc_hostname" {
+  description = "Hostname cloudflared resolves inside the alpha network for the Workers VPC gateway service."
+  type        = string
+  default     = "gateway"
+}
+
+variable "gateway_vpc_http_port" {
+  description = "HTTP port exposed by the alpha gateway service for Workers VPC."
+  type        = number
+  default     = 8080
+}
+
 variable "tunnel_name" {
   description = "Cloudflare Tunnel name. Lower-case, hyphenated."
   type        = string

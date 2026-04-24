@@ -15,6 +15,8 @@ See the design docs:
 - Cloudflare account with Access and Tunnel entitlements.
 - A verified domain managed by Cloudflare (`<domain>` below).
 - `cloudflared` installed (≥ `2024.11.0`).
+- `cloudflared` ≥ `2025.7.0` in the k3s tunnel Deployment if using
+  Workers VPC / `backend_mode = "pages-worker"`.
 - `kubectl` access to the alpha k3s cluster.
 
 ## 1. Create the tunnel
