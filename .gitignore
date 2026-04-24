@@ -43,6 +43,7 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+!techpulse-browser-companion/.env.alpha
 .ssh/
 vault.yaml
 ansible/inventory/

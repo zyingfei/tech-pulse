@@ -9,6 +9,7 @@ lerna-debug.log*
 
 node_modules
 .output
+.output-alpha
 .cache
 playwright-report
 test-results
