@@ -136,6 +136,36 @@
         "scorerFallback": { "type": "boolean" }
       },
       "additionalProperties": false
+    },
+    "debug": {
+      "type": "object",
+      "properties": {
+        "candidateProvenance": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["kind", "score", "mentionCount", "distinctSentenceCount"],
+              "properties": {
+                "kind": { "type": "string" },
+                "score": { "type": "number" },
+                "mentionCount": { "type": "integer", "minimum": 1 },
+                "distinctSentenceCount": { "type": "integer", "minimum": 1 }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "candidateSources": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

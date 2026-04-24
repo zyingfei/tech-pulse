@@ -100,6 +100,13 @@ const normalizeReasonCodes = (value: unknown): string[] =>
     ? value.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
     : [];
 
+const normalizeCandidateSources = (value: unknown): string[] => {
+  const entries = Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
+    : [];
+  return [...new Set(entries)];
+};
+
 const getEntityReasonCodes = (
   analysis: BrowserAnnotationResponse,
   item: AnnotationEntity,
@@ -109,8 +116,23 @@ const getEntityReasonCodes = (
     return embeddedReasonCodes;
   }
 
+  const recommendations = Array.isArray(analysis.recommendations) ? analysis.recommendations : [];
   return normalizeReasonCodes(
-    analysis.recommendations.find((recommendation) => recommendation.entityId === item.id)?.reasonCodes,
+    recommendations.find((recommendation) => recommendation.entityId === item.id)?.reasonCodes,
+  );
+};
+
+const getEntityCandidateSources = (
+  analysis: BrowserAnnotationResponse,
+  item: AnnotationEntity,
+): string[] => {
+  const directSources = normalizeCandidateSources(analysis.debug?.candidateSources?.[item.id]);
+  if (directSources.length > 0) {
+    return directSources;
+  }
+
+  return normalizeCandidateSources(
+    analysis.debug?.candidateProvenance?.[item.id]?.map((signalSource) => signalSource.kind),
   );
 };
 
@@ -203,6 +225,7 @@ export const buildOverviewSections = (
       items: analysis.pageEntities.map((item) => ({
           ...createEntityCard(analysis.metadata?.requestId ?? null, item),
           reasonCodes: getEntityReasonCodes(analysis, item),
+          candidateSources: getEntityCandidateSources(analysis, item),
         })),
     },
     {
@@ -266,11 +289,13 @@ export const groupAnalysisCards = (
     anchorEntity: {
       ...createEntityCard(requestId, entity),
       reasonCodes: getEntityReasonCodes(analysis, entity),
+      candidateSources: getEntityCandidateSources(analysis, entity),
     },
     items: [
       {
         ...createEntityCard(requestId, entity),
         reasonCodes: getEntityReasonCodes(analysis, entity),
+        candidateSources: getEntityCandidateSources(analysis, entity),
       },
     ],
   }));
@@ -283,6 +308,7 @@ export const groupAnalysisCards = (
       .map((entity) => ({
         ...createEntityCard(requestId, entity),
         reasonCodes: getEntityReasonCodes(analysis, entity),
+        candidateSources: getEntityCandidateSources(analysis, entity),
       })),
     alternatives: [],
     bridgeSuggestions: analysis.bridgeSuggestions.map((item) => createBridgeCard(requestId, item)),

@@ -25,6 +25,7 @@ export interface QualityEvalFixture {
     focus: string[];
     expectedAnchors?: string[];
     forbiddenAnchors?: string[];
+    expectedCandidateSources?: Record<string, string[]>;
   };
 }
 
@@ -62,11 +63,13 @@ export interface QualityJudgePacket {
     focus: string[];
     expectedAnchors?: string[];
     forbiddenAnchors?: string[];
+    expectedCandidateSources?: Record<string, string[]>;
     page: {
       url: string;
       title: string;
       domain: string;
     };
+    backendDebug: BrowserAnnotationResponse['debug'] | null;
     snapshotExcerpt: {
       title: string;
       visibleTextPreview: string;
@@ -87,5 +90,11 @@ export interface AnchorCheckResult {
   mode: QualityMode;
   missingExpected: string[];
   unexpectedForbidden: string[];
+  passed: boolean;
+}
+
+export interface CandidateSourceCheckResult {
+  mode: QualityMode;
+  missingExpected: Record<string, string[]>;
   passed: boolean;
 }

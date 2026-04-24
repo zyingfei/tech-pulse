@@ -2,13 +2,16 @@ package com.techpulse.gateway.browser.extraction;
 
 import com.techpulse.gateway.browser.BrowserFacadeProperties;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
+import com.techpulse.proto.catalog.AliasEnrichment;
 import com.techpulse.proto.catalog.CatalogServiceGrpc;
+import com.techpulse.proto.catalog.GetAliasEnrichmentRequest;
 import com.techpulse.proto.catalog.Entity;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
 import com.techpulse.proto.catalog.SearchHit;
 import com.techpulse.proto.common.RequestContext;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -24,6 +27,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class AliasDictionaryService {
     private static final Logger log = LoggerFactory.getLogger(AliasDictionaryService.class);
+    private static final String BODY_ALLOWED = "body_allowed";
+    private static final String TITLE_HEADING_ONLY = "title_heading_only";
 
     private final InternalGrpcClients grpcClients;
     private final BrowserFacadeProperties properties;
@@ -35,7 +40,8 @@ public class AliasDictionaryService {
                         return thread;
                     });
 
-    private volatile DictionarySnapshot snapshot = new DictionarySnapshot(null, Map.of());
+    private volatile DictionarySnapshot snapshot =
+            new DictionarySnapshot(emptyTrie(), emptyTrie(), Map.of());
 
     public AliasDictionaryService(
             InternalGrpcClients grpcClients, BrowserFacadeProperties properties) {
@@ -48,18 +54,21 @@ public class AliasDictionaryService {
         loaderExecutor.submit(this::refreshDictionarySafely);
     }
 
-    /**
-     * The catalog protobuf surface has no dedicated "list all technologies" RPC. This loader
-     * reuses {@code SearchEntities(query="")} because the current catalog service implementation
-     * resolves that to the full unsuppressed catalog while still returning aliases on each entity.
-     */
     @Scheduled(fixedDelayString = "${techpulse.browser.ac.dictionary-refresh-seconds:3600}000")
     void scheduledRefresh() {
         refreshDictionarySafely();
     }
 
     public Optional<Trie> currentTrie() {
-        return Optional.ofNullable(snapshot.trie());
+        return Optional.of(titleHeadingTrie());
+    }
+
+    public Trie bodyTrie() {
+        return snapshot.bodyTrie();
+    }
+
+    public Trie titleHeadingTrie() {
+        return snapshot.titleHeadingTrie();
     }
 
     public Map<String, String> patternToEntityId() {
@@ -75,8 +84,9 @@ public class AliasDictionaryService {
         try {
             snapshot = buildSnapshot();
             log.info(
-                    "browser alias dictionary refreshed with {} patterns",
-                    snapshot.patternToEntityId().size());
+                    "browser alias dictionary refreshed with {} active patterns (governance={})",
+                    snapshot.patternToEntityId().size(),
+                    properties.aliasGovernanceEnabled());
         } catch (Exception e) {
             log.warn("browser alias dictionary refresh failed: {}", e.getMessage());
         }
@@ -88,20 +98,40 @@ public class AliasDictionaryService {
             throw new IllegalStateException("catalog service stub unavailable");
         }
 
-        Map<String, String> patterns = new LinkedHashMap<>();
-        for (SearchHit hit : catalogStub.searchEntities(allEntitiesRequest()).getResultsList()) {
-            Entity entity = hit.getEntity();
-            addPattern(patterns, entity.getCanonicalName(), entity.getId());
-            addPattern(patterns, entity.getName(), entity.getId());
-            addPattern(patterns, entity.getId(), entity.getId());
-            for (String alias : entity.getAliasesList()) {
-                addPattern(patterns, alias, entity.getId());
-            }
+        Map<AliasKey, AliasEnrichment> enrichmentByAlias = new HashMap<>();
+        for (AliasEnrichment alias :
+                catalogStub
+                        .getAliasEnrichment(
+                                GetAliasEnrichmentRequest.newBuilder()
+                                        .setContext(RequestContext.getDefaultInstance())
+                                        .build())
+                        .getAliasesList()) {
+            enrichmentByAlias.put(
+                    new AliasKey(alias.getEntityId(), normalize(alias.getAliasText())), alias);
         }
 
-        Trie.TrieBuilder builder = Trie.builder().ignoreCase().onlyWholeWords().ignoreOverlaps();
-        patterns.keySet().forEach(builder::addKeyword);
-        return new DictionarySnapshot(builder.build(), Map.copyOf(patterns));
+        Map<String, String> patterns = new LinkedHashMap<>();
+        Map<String, String> bodyPatterns = new LinkedHashMap<>();
+        Map<String, String> titleHeadingPatterns = new LinkedHashMap<>();
+        for (SearchHit hit : catalogStub.searchEntities(allEntitiesRequest()).getResultsList()) {
+            Entity entity = hit.getEntity();
+            addPattern(patterns, bodyPatterns, titleHeadingPatterns, entity.getCanonicalName(), entity.getId());
+            addPattern(patterns, bodyPatterns, titleHeadingPatterns, entity.getName(), entity.getId());
+            addPattern(patterns, bodyPatterns, titleHeadingPatterns, entity.getId(), entity.getId());
+            for (String alias : entity.getAliasesList()) {
+                addAliasPattern(
+                        patterns,
+                        bodyPatterns,
+                        titleHeadingPatterns,
+                        alias,
+                        entity.getId(),
+                        enrichmentByAlias.get(new AliasKey(entity.getId(), normalize(alias))));
+            }
+        }
+        return new DictionarySnapshot(
+                buildTrie(bodyPatterns),
+                buildTrie(titleHeadingPatterns),
+                Map.copyOf(patterns));
     }
 
     private SearchEntitiesRequest allEntitiesRequest() {
@@ -112,12 +142,70 @@ public class AliasDictionaryService {
                 .build();
     }
 
-    private void addPattern(Map<String, String> patterns, String value, String entityId) {
+    private void addPattern(
+            Map<String, String> patterns,
+            Map<String, String> bodyPatterns,
+            Map<String, String> titleHeadingPatterns,
+            String value,
+            String entityId) {
         String normalized = normalize(value);
         if (normalized.length() < properties.acMinTermChars()) {
             return;
         }
         patterns.putIfAbsent(normalized, entityId);
+        bodyPatterns.putIfAbsent(normalized, entityId);
+        titleHeadingPatterns.putIfAbsent(normalized, entityId);
+    }
+
+    private void addAliasPattern(
+            Map<String, String> patterns,
+            Map<String, String> bodyPatterns,
+            Map<String, String> titleHeadingPatterns,
+            String value,
+            String entityId,
+            AliasEnrichment enrichment) {
+        String normalized = normalize(value);
+        if (normalized.length() < properties.acMinTermChars()) {
+            return;
+        }
+
+        String matchPolicy =
+                enrichment == null || enrichment.getMatchPolicy().isBlank()
+                        ? BODY_ALLOWED
+                        : enrichment.getMatchPolicy();
+        boolean surfaceable = enrichment == null || enrichment.getSurfaceable();
+        if (!surfaceable) {
+            return;
+        }
+
+        if (!properties.aliasGovernanceEnabled()) {
+            patterns.putIfAbsent(normalized, entityId);
+            bodyPatterns.putIfAbsent(normalized, entityId);
+            titleHeadingPatterns.putIfAbsent(normalized, entityId);
+            return;
+        }
+
+        if (BODY_ALLOWED.equals(matchPolicy)) {
+            patterns.putIfAbsent(normalized, entityId);
+            bodyPatterns.putIfAbsent(normalized, entityId);
+            titleHeadingPatterns.putIfAbsent(normalized, entityId);
+            return;
+        }
+
+        if (TITLE_HEADING_ONLY.equals(matchPolicy)) {
+            patterns.putIfAbsent(normalized, entityId);
+            titleHeadingPatterns.putIfAbsent(normalized, entityId);
+        }
+    }
+
+    private static Trie buildTrie(Map<String, String> patterns) {
+        Trie.TrieBuilder builder = Trie.builder().ignoreCase().onlyWholeWords().ignoreOverlaps();
+        patterns.keySet().forEach(builder::addKeyword);
+        return builder.build();
+    }
+
+    private static Trie emptyTrie() {
+        return Trie.builder().ignoreCase().onlyWholeWords().ignoreOverlaps().build();
     }
 
     private String normalize(String value) {
@@ -126,5 +214,8 @@ public class AliasDictionaryService {
                 : value.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 
-    private record DictionarySnapshot(Trie trie, Map<String, String> patternToEntityId) {}
+    private record DictionarySnapshot(
+            Trie bodyTrie, Trie titleHeadingTrie, Map<String, String> patternToEntityId) {}
+
+    private record AliasKey(String entityId, String aliasText) {}
 }

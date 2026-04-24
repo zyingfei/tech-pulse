@@ -5,6 +5,8 @@ import com.techpulse.entity.catalog.repository.CatalogRepository;
 import com.techpulse.entity.catalog.repository.CatalogSearchResult;
 import com.techpulse.proto.catalog.BatchGetEmbeddingsRequest;
 import com.techpulse.proto.catalog.BatchGetEmbeddingsResponse;
+import com.techpulse.proto.catalog.GetAliasEnrichmentRequest;
+import com.techpulse.proto.catalog.GetAliasEnrichmentResponse;
 import com.techpulse.proto.catalog.BatchEntityResponse;
 import com.techpulse.proto.catalog.CatalogServiceGrpc;
 import com.techpulse.proto.catalog.EmbedTextRequest;
@@ -155,6 +157,17 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
                 SearchEntitiesResponse.newBuilder()
                         .addAllResults(rankedHits)
                         .setTotalCount(result.totalCount())
+                        .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void getAliasEnrichment(
+            GetAliasEnrichmentRequest request,
+            StreamObserver<GetAliasEnrichmentResponse> responseObserver) {
+        responseObserver.onNext(
+                GetAliasEnrichmentResponse.newBuilder()
+                        .addAllAliases(catalogRepository.listAliasEnrichment())
                         .build());
         responseObserver.onCompleted();
     }

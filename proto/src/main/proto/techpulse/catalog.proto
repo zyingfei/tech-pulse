@@ -19,6 +19,7 @@ service CatalogService {
   rpc BatchGetEntities(BatchGetEntitiesRequest) returns (BatchEntityResponse);
   rpc BatchGetEmbeddings(BatchGetEmbeddingsRequest) returns (BatchGetEmbeddingsResponse);
   rpc SearchEntities(SearchEntitiesRequest) returns (SearchEntitiesResponse);
+  rpc GetAliasEnrichment(GetAliasEnrichmentRequest) returns (GetAliasEnrichmentResponse);
   rpc SemanticNearestNeighbors(SemanticNearestNeighborsRequest) returns (SemanticNearestNeighborsResponse);
   rpc EmbedText(EmbedTextRequest) returns (EmbedTextResponse);
   rpc FindEntitiesByText(FindEntitiesByTextRequest) returns (FindEntitiesByTextResponse);
@@ -132,11 +133,29 @@ message SearchEntitiesResponse {
   techpulse.common.ResponseMetadata metadata = 10;
 }
 
+message GetAliasEnrichmentRequest {
+  techpulse.common.RequestContext context = 10;
+}
+
+message GetAliasEnrichmentResponse {
+  repeated AliasEnrichment aliases = 1;
+  techpulse.common.ResponseMetadata metadata = 10;
+}
+
 message SearchHit {
   Entity entity = 1;
   float lexical_score = 2;
   float semantic_score = 3;
   repeated string matched_aliases = 4;
+}
+
+message AliasEnrichment {
+  string entity_id = 1;
+  string alias_text = 2;
+  string match_policy = 3;
+  string alias_kind = 4;
+  bool surfaceable = 5;
+  float ambiguity_score = 6;
 }
 
 message SemanticNearestNeighborsRequest {

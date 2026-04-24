@@ -1,0 +1,198 @@
+package com.techpulse.gateway.browser.extraction;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.techpulse.gateway.browser.BrowserFacadeProperties;
+import com.techpulse.gateway.grpc.InternalGrpcClients;
+import com.techpulse.proto.catalog.AliasEnrichment;
+import com.techpulse.proto.catalog.CatalogServiceGrpc;
+import com.techpulse.proto.catalog.Entity;
+import com.techpulse.proto.catalog.GetAliasEnrichmentRequest;
+import com.techpulse.proto.catalog.GetAliasEnrichmentResponse;
+import com.techpulse.proto.catalog.SearchEntitiesRequest;
+import com.techpulse.proto.catalog.SearchEntitiesResponse;
+import com.techpulse.proto.catalog.SearchHit;
+import io.grpc.ManagedChannel;
+import io.grpc.Server;
+import io.grpc.inprocess.InProcessChannelBuilder;
+import io.grpc.inprocess.InProcessServerBuilder;
+import io.grpc.stub.StreamObserver;
+import java.util.List;
+import java.util.Set;
+import org.ahocorasick.trie.Trie;
+import org.junit.jupiter.api.Test;
+
+class AliasDictionaryServiceTest {
+
+    @Test
+    void governedTriesExcludeTitleOnlyAliasesFromBody() throws Exception {
+        Entity cloud = entity("aws_cloud_services", "AWS Cloud Services", "cloud");
+        Entity quarkus = entity("quarkus", "Quarkus", "quarkus");
+        try (GrpcFixture grpcFixture =
+                new GrpcFixture(
+                        List.of(cloud, quarkus),
+                        List.of(
+                                alias("aws_cloud_services", "cloud", "title_heading_only", true),
+                                alias("quarkus", "quarkus", "body_allowed", true)))) {
+            AliasDictionaryService service =
+                    new AliasDictionaryService(grpcFixture.grpcClients(), properties(true));
+            try {
+                service.scheduledRefresh();
+
+                assertThat(keywords(service.bodyTrie(), "cloud quarkus"))
+                        .containsExactlyInAnyOrder("quarkus");
+                assertThat(keywords(service.titleHeadingTrie(), "cloud quarkus"))
+                        .containsExactlyInAnyOrder("cloud", "quarkus");
+            } finally {
+                service.shutdown();
+            }
+        }
+    }
+
+    @Test
+    void disabledGovernanceFallsBackToSinglePermissiveTrie() throws Exception {
+        Entity cloud = entity("aws_cloud_services", "AWS Cloud Services", "cloud");
+        try (GrpcFixture grpcFixture =
+                new GrpcFixture(
+                        List.of(cloud),
+                        List.of(
+                                alias(
+                                        "aws_cloud_services",
+                                        "cloud",
+                                        "title_heading_only",
+                                        true)))) {
+            AliasDictionaryService service =
+                    new AliasDictionaryService(grpcFixture.grpcClients(), properties(false));
+            try {
+                service.scheduledRefresh();
+
+                assertThat(keywords(service.bodyTrie(), "cloud"))
+                        .containsExactlyInAnyOrder("cloud");
+                assertThat(keywords(service.titleHeadingTrie(), "cloud"))
+                        .containsExactlyInAnyOrder("cloud");
+            } finally {
+                service.shutdown();
+            }
+        }
+    }
+
+    private static BrowserFacadeProperties properties(boolean aliasGovernanceEnabled) {
+        return new BrowserFacadeProperties(
+                40_000,
+                5_000,
+                50,
+                100,
+                100,
+                6,
+                8,
+                6,
+                4,
+                5,
+                60,
+                4_000,
+                "meili_ac",
+                "http://meilisearch:7700",
+                "",
+                "technologies",
+                500,
+                10,
+                3600,
+                3,
+                aliasGovernanceEnabled,
+                false,
+                "",
+                "",
+                false,
+                1.5d);
+    }
+
+    private static Entity entity(String id, String canonicalName, String... aliases) {
+        return Entity.newBuilder()
+                .setId(id)
+                .setCanonicalName(canonicalName)
+                .addAllAliases(List.of(aliases))
+                .build();
+    }
+
+    private static AliasEnrichment alias(
+            String entityId, String aliasText, String matchPolicy, boolean surfaceable) {
+        return AliasEnrichment.newBuilder()
+                .setEntityId(entityId)
+                .setAliasText(aliasText)
+                .setMatchPolicy(matchPolicy)
+                .setAliasKind("unknown")
+                .setSurfaceable(surfaceable)
+                .setAmbiguityScore(0.0f)
+                .build();
+    }
+
+    private static Set<String> keywords(Trie trie, String text) {
+        return trie.parseText(text).stream().map(emit -> emit.getKeyword()).collect(java.util.stream.Collectors.toSet());
+    }
+
+    private static final class GrpcFixture implements AutoCloseable {
+        private final ManagedChannel channel;
+        private final InternalGrpcClients grpcClients;
+        private final Server server;
+
+        private GrpcFixture(List<Entity> entities, List<AliasEnrichment> aliases) throws Exception {
+            String serverName = InProcessServerBuilder.generateName();
+            server =
+                    InProcessServerBuilder.forName(serverName)
+                            .directExecutor()
+                            .addService(
+                                    new CatalogServiceGrpc.CatalogServiceImplBase() {
+                                        @Override
+                                        public void searchEntities(
+                                                SearchEntitiesRequest request,
+                                                StreamObserver<SearchEntitiesResponse>
+                                                        responseObserver) {
+                                            SearchEntitiesResponse.Builder response =
+                                                    SearchEntitiesResponse.newBuilder();
+                                            for (Entity entity : entities) {
+                                                response.addResults(
+                                                        SearchHit.newBuilder()
+                                                                .setEntity(entity)
+                                                                .build());
+                                            }
+                                            responseObserver.onNext(
+                                                    response
+                                                            .setTotalCount(response.getResultsCount())
+                                                            .build());
+                                            responseObserver.onCompleted();
+                                        }
+
+                                        @Override
+                                        public void getAliasEnrichment(
+                                                GetAliasEnrichmentRequest request,
+                                                StreamObserver<GetAliasEnrichmentResponse>
+                                                        responseObserver) {
+                                            responseObserver.onNext(
+                                                    GetAliasEnrichmentResponse.newBuilder()
+                                                            .addAllAliases(aliases)
+                                                            .build());
+                                            responseObserver.onCompleted();
+                                        }
+                                    })
+                            .build()
+                            .start();
+
+            channel = InProcessChannelBuilder.forName(serverName).directExecutor().build();
+            grpcClients = mock(InternalGrpcClients.class);
+            when(grpcClients.getCatalogServiceStub())
+                    .thenReturn(CatalogServiceGrpc.newBlockingStub(channel));
+        }
+
+        private InternalGrpcClients grpcClients() {
+            return grpcClients;
+        }
+
+        @Override
+        public void close() {
+            channel.shutdownNow();
+            server.shutdownNow();
+        }
+    }
+}

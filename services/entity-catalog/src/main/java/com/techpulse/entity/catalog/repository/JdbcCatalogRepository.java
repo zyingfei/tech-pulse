@@ -1,5 +1,6 @@
 package com.techpulse.entity.catalog.repository;
 
+import com.techpulse.proto.catalog.AliasEnrichment;
 import com.techpulse.proto.catalog.Entity;
 import com.techpulse.proto.catalog.EntityEmbedding;
 import com.techpulse.proto.catalog.EntitySimilarity;
@@ -153,6 +154,37 @@ public class JdbcCatalogRepository implements CatalogRepository {
             }
         }
         return ordered;
+    }
+
+    @Override
+    public List<AliasEnrichment> listAliasEnrichment() {
+        return jdbcTemplate.query(
+                """
+                SELECT
+                  a.tech_id,
+                  a.alias,
+                  a.match_policy,
+                  a.alias_kind,
+                  a.surfaceable,
+                  a.ambiguity_score
+                FROM technology_alias a
+                JOIN technology t ON t.id = a.tech_id
+                WHERE t.suppressed_at IS NULL
+                ORDER BY a.tech_id ASC, a.alias ASC
+                """,
+                new MapSqlParameterSource(),
+                (rs, rowNum) ->
+                        AliasEnrichment.newBuilder()
+                                .setEntityId(rs.getString("tech_id"))
+                                .setAliasText(Objects.toString(rs.getString("alias"), ""))
+                                .setMatchPolicy(
+                                        Objects.toString(
+                                                rs.getString("match_policy"), "body_allowed"))
+                                .setAliasKind(
+                                        Objects.toString(rs.getString("alias_kind"), "unknown"))
+                                .setSurfaceable(rs.getBoolean("surfaceable"))
+                                .setAmbiguityScore(rs.getFloat("ambiguity_score"))
+                                .build());
     }
 
     private List<Entity> loadMatchingEntities(String query) {

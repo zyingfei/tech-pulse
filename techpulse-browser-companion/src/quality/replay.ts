@@ -5,6 +5,7 @@ import {
 } from '../shared/contracts/config';
 import type {
   AnchorCheckResult,
+  CandidateSourceCheckResult,
   QualityEvalFixture,
   QualityEvaluationSummary,
   QualityJudgePacket,
@@ -353,6 +354,25 @@ const previewText = (value: string | null | undefined, maxLength = 280): string 
 
 const normalizeAnchor = (value: string): string => value.trim().toLowerCase();
 
+const normalizeCandidateKind = (value: string): string => value.trim().toLowerCase();
+
+const resolveEntityCandidateSources = (
+  response: BrowserAnnotationResponse,
+  entityId: string,
+): string[] => {
+  const directSources = response.debug?.candidateSources?.[entityId] ?? [];
+  if (directSources.length > 0) {
+    return [...new Set(directSources.map((kind) => kind.trim()).filter(Boolean))];
+  }
+  return [
+    ...new Set(
+      (response.debug?.candidateProvenance?.[entityId] ?? [])
+        .map((signalSource) => signalSource.kind.trim())
+        .filter(Boolean),
+    ),
+  ];
+};
+
 export const checkAnchors = (
   summary: QualityEvaluationSummary,
   fixture: QualityEvalFixture,
@@ -371,6 +391,39 @@ export const checkAnchors = (
   };
 };
 
+export const checkCandidateSources = (
+  summary: QualityEvaluationSummary,
+  fixture: QualityEvalFixture,
+): CandidateSourceCheckResult => {
+  const expectations = fixture.judge.expectedCandidateSources ?? {};
+  const entityByTitle = new Map(
+    fixture.backendResponse.pageEntities.map((entity) => [normalizeAnchor(entity.label), entity] as const),
+  );
+  const missingExpected: Record<string, string[]> = {};
+
+  for (const [entityTitle, expectedKinds] of Object.entries(expectations)) {
+    const entity = entityByTitle.get(normalizeAnchor(entityTitle));
+    const actualKinds = new Set(
+      (entity ? resolveEntityCandidateSources(fixture.backendResponse, entity.id) : []).map(
+        normalizeCandidateKind,
+      ),
+    );
+    const missingKinds = (expectedKinds ?? [])
+      .map((kind) => kind.trim())
+      .filter(Boolean)
+      .filter((kind) => !actualKinds.has(normalizeCandidateKind(kind)));
+    if (missingKinds.length > 0) {
+      missingExpected[entityTitle] = missingKinds;
+    }
+  }
+
+  return {
+    mode: summary.mode,
+    missingExpected,
+    passed: Object.keys(missingExpected).length === 0,
+  };
+};
+
 export const buildQualityJudgePacket = (
   fixture: QualityEvalFixture,
   config: BrowserConfig = DEFAULT_BROWSER_CONFIG,
@@ -384,7 +437,9 @@ export const buildQualityJudgePacket = (
     focus: fixture.judge.focus,
     expectedAnchors: fixture.judge.expectedAnchors,
     forbiddenAnchors: fixture.judge.forbiddenAnchors,
+    expectedCandidateSources: fixture.judge.expectedCandidateSources,
     page: fixture.page,
+    backendDebug: fixture.backendResponse.debug ?? null,
     snapshotExcerpt: {
       title: fixture.snapshot.title,
       visibleTextPreview: previewText(fixture.snapshot.visibleText) ?? '',

@@ -1,5 +1,6 @@
 package com.techpulse.entity.catalog.repository;
 
+import com.techpulse.proto.catalog.AliasEnrichment;
 import com.techpulse.proto.catalog.Entity;
 import com.techpulse.proto.catalog.EntityEmbedding;
 import com.techpulse.proto.catalog.EntitySimilarity;
@@ -17,6 +18,10 @@ public interface CatalogRepository {
     List<Entity> batchGetEntities(List<String> ids);
 
     default List<EntityEmbedding> batchGetEmbeddings(List<String> ids) {
+        return List.of();
+    }
+
+    default List<AliasEnrichment> listAliasEnrichment() {
         return List.of();
     }
 

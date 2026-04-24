@@ -508,6 +508,28 @@ describe('sidepanel App', () => {
     expect(screen.queryByText('heading×1 • body×3')).not.toBeInTheDocument();
   });
 
+  it('renders provenance tooltip controls from candidate sources when reason codes are absent', async () => {
+    const runtime = buildChromeMock({
+      annotationData: createAnnotationData({
+        debug: {
+          candidateSources: {
+            e1: ['meili_title', 'ac_body'],
+          },
+        },
+      }),
+      storageGet: vi.fn(async () => ({ techpulse_debug: true })),
+    });
+    globalThis.chrome = runtime as unknown as typeof globalThis.chrome;
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Analyze this page/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Show provenance for React' })).toBeInTheDocument();
+      expect(screen.getAllByText('meili_title • ac_body').length).toBeGreaterThan(0);
+    });
+  });
+
   it('omits provenance tooltip controls when reason codes are empty', async () => {
     const runtime = buildChromeMock({
       annotationData: createAnnotationData({

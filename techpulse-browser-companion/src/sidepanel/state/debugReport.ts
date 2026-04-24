@@ -73,42 +73,51 @@ export const buildDebugReport = (input: {
     snapshot: input.snapshot,
     diagnostics: input.diagnostics,
     backend: input.analysis
-      ? {
-          headStatus: input.analysis.headStatus,
-          metadata: input.analysis.metadata,
-          counts: {
-            pageEntities: input.analysis.pageEntities.length,
-            alternatives: input.analysis.alternatives.length,
-            graphRelations: input.analysis.graphRelations.length,
-            bridgeSuggestions: input.analysis.bridgeSuggestions.length,
-            memoryRecall: input.analysis.memoryRecall.length,
-            searchLinks: input.analysis.searchLinks.length,
-            recommendations: input.analysis.recommendations.length,
-          },
-          topEntities: topN(input.analysis.pageEntities, 5).map((entity) => ({
-            id: entity.id,
-            label: entity.label,
-            score: entity.score,
-            description: entity.description,
-          })),
-          topRelations: topN(input.analysis.graphRelations, 5).map((relation) => ({
-            id: relation.id,
-            from: relation.from,
-            to: relation.to,
-            type: relation.type,
-          })),
-          topBridgeSuggestions: topN(input.analysis.bridgeSuggestions, 5).map((suggestion) => ({
-            id: suggestion.id,
-            title: suggestion.title,
-            reason: suggestion.reason,
-            confidence: suggestion.confidence,
-          })),
-          topSearchLinks: topN(input.analysis.searchLinks, 5).map((link) => ({
-            id: link.id,
-            title: link.title,
-            url: link.url,
-          })),
-        }
+      ? (() => {
+          const pageEntities = input.analysis.pageEntities ?? [];
+          const alternatives = input.analysis.alternatives ?? [];
+          const graphRelations = input.analysis.graphRelations ?? [];
+          const bridgeSuggestions = input.analysis.bridgeSuggestions ?? [];
+          const memoryRecall = input.analysis.memoryRecall ?? [];
+          const searchLinks = input.analysis.searchLinks ?? [];
+          const recommendations = input.analysis.recommendations ?? [];
+          return {
+            headStatus: input.analysis.headStatus,
+            metadata: input.analysis.metadata ?? null,
+            counts: {
+              pageEntities: pageEntities.length,
+              alternatives: alternatives.length,
+              graphRelations: graphRelations.length,
+              bridgeSuggestions: bridgeSuggestions.length,
+              memoryRecall: memoryRecall.length,
+              searchLinks: searchLinks.length,
+              recommendations: recommendations.length,
+            },
+            topEntities: topN(pageEntities, 5).map((entity) => ({
+              id: entity.id,
+              label: entity.label,
+              score: entity.score,
+              description: entity.description,
+            })),
+            topRelations: topN(graphRelations, 5).map((relation) => ({
+              id: relation.id,
+              from: relation.from,
+              to: relation.to,
+              type: relation.type,
+            })),
+            topBridgeSuggestions: topN(bridgeSuggestions, 5).map((suggestion) => ({
+              id: suggestion.id,
+              title: suggestion.title,
+              reason: suggestion.reason,
+              confidence: suggestion.confidence,
+            })),
+            topSearchLinks: topN(searchLinks, 5).map((link) => ({
+              id: link.id,
+              title: link.title,
+              url: link.url,
+            })),
+          };
+        })()
       : null,
     rendered: input.groupedView
       ? {
