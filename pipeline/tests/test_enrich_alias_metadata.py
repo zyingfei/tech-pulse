@@ -122,6 +122,51 @@ class TestClassifyAlias:
         assert result.match_policy == "body_allowed"
         assert result.source == "catalog_canonical"
 
+    def test_short_canonical_with_only_repo_slug_proof_is_title_heading_only(
+        self, tmp_path
+    ):
+        # Live alpha regression: "Make" was staying body_allowed because
+        # the catalog row had repository_url="https://github.com/mirror/make"
+        # (or similar). The repo-name match fired before the short-canonical
+        # guard. Repo-slug proof is symmetric to url_fragment — any github
+        # repo named "make" / "with" / "open" rescues the entity even though
+        # the alias is indistinguishable from common English.
+        row = _row(
+            entity_id="gnu-make",
+            alias_text="Make",
+            canonical_name="Make",
+            repository_url="https://github.com/mirror/make",
+        )
+        registry = eam.RegistryClient(enabled=False, cache_path=tmp_path / "cache.json")
+
+        result = eam.classify_alias(
+            row,
+            sibling_texts=[row.alias_text, row.canonical_name],
+            registry_client=registry,
+        )
+
+        assert result.match_policy == "title_heading_only"
+        assert result.source == "catalog_canonical_short_no_proof"
+
+    def test_long_alias_with_repo_slug_proof_stays_body_allowed(self, tmp_path):
+        # Non-short aliases still accept repo-slug proof as before.
+        row = _row(
+            entity_id="kubernetes",
+            alias_text="kubernetes",
+            canonical_name="Kubernetes",
+            repository_url="https://github.com/kubernetes/kubernetes",
+        )
+        registry = eam.RegistryClient(enabled=False, cache_path=tmp_path / "cache.json")
+
+        result = eam.classify_alias(
+            row,
+            sibling_texts=[row.alias_text, row.canonical_name],
+            registry_client=registry,
+        )
+
+        assert result.bucket == "repo"
+        assert result.match_policy == "body_allowed"
+
     def test_short_canonical_with_only_url_fragment_proof_is_title_heading_only(
         self, tmp_path
     ):
@@ -129,8 +174,8 @@ class TestClassifyAlias:
         # segment "make" would ordinarily fire url_fragment proof and keep
         # body_allowed. But url_fragment is a weak signal: any random path
         # segment counts. For a canonical-name alias at 4 chars we require
-        # a stronger proof (registry, repo, or structural acronym). Without
-        # one, demote to title_heading_only so AC body scans ignore it.
+        # a stronger proof (registry or structural acronym). Without one,
+        # demote to title_heading_only so AC body scans ignore it.
         row = _row(
             entity_id="gnu-make",
             alias_text="Make",
@@ -172,15 +217,20 @@ class TestClassifyAlias:
         assert result.bucket == "url_fragment"
         assert result.match_policy == "body_allowed"
 
-    def test_short_canonical_with_repo_proof_stays_body_allowed(self, tmp_path):
-        # A legitimately short tech name with a real GitHub repo slug
-        # (e.g., "Vue") must not be demoted. The repo proof fires before
-        # the canonical-short-no-proof fallback.
+    def test_short_non_canonical_alias_with_repo_proof_stays_body_allowed(
+        self, tmp_path
+    ):
+        # The short-canonical tightening applies only when the alias IS
+        # the canonical. A short non-canonical alias (e.g., entity "React"
+        # with alias "rx" pointing to github.com/reactivex/rx) still
+        # accepts repo proof. This is fine because a non-canonical alias
+        # is an additional handle the catalog curator explicitly added —
+        # not the name anyone might stumble into by writing generic prose.
         row = _row(
-            entity_id="vue",
-            alias_text="Vue",
-            canonical_name="Vue",
-            repository_url="https://github.com/vuejs/vue",
+            entity_id="reactivex",
+            alias_text="rx",
+            canonical_name="ReactiveX",
+            repository_url="https://github.com/reactivex/rx",
         )
         registry = eam.RegistryClient(enabled=False, cache_path=tmp_path / "cache.json")
 
