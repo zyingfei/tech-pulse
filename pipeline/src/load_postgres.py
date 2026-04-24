@@ -31,6 +31,8 @@ from psycopg2.extras import execute_values
 
 import math
 
+from classifier.constants import NO_ENTITY_ID, UNKNOWN_TECH_ENTITY_ID
+
 ROOT_DIR = Path(__file__).resolve().parents[2]
 
 # Mapping from Wikidata 'type' field to category_id in the category table.
@@ -53,6 +55,25 @@ SQL_DIR = ROOT_DIR / "services/entity-catalog/src/main/resources/db/migration"
 DEFAULT_DB_URL = os.getenv(
     "DATABASE_URL", "postgresql://techpulse:techpulse@localhost:5432/techpulse"
 )
+SENTINEL_ENTITY_ROWS = (
+    {
+        "id": NO_ENTITY_ID,
+        "name": "NO_ENTITY",
+        "description": "Sentinel: mention is ordinary prose",
+        "entity_type": "generic_word",
+        "tech_relevance_score": 0.0,
+        "source": "sentinel",
+    },
+    {
+        "id": UNKNOWN_TECH_ENTITY_ID,
+        "name": "UNKNOWN_TECH_ENTITY",
+        "description": "Sentinel: real tech, not yet catalogued",
+        "entity_type": "unknown",
+        "tech_relevance_score": 0.8,
+        "source": "sentinel",
+    },
+)
+SENTINEL_ENTITY_IDS = {row["id"] for row in SENTINEL_ENTITY_ROWS}
 
 
 def _log_normalize(value: float, log_max: float) -> float:
@@ -89,7 +110,10 @@ def load_schema(conn) -> None:
 
 def postgres_entity_count(conn) -> int:
     with conn.cursor() as cur:
-        cur.execute("SELECT COUNT(*) FROM technology")
+        cur.execute(
+            "SELECT COUNT(*) FROM technology WHERE id <> ALL(%s)",
+            (list(SENTINEL_ENTITY_IDS),),
+        )
         return cur.fetchone()[0]
 
 
@@ -271,6 +295,7 @@ def load_entities_and_aliases(
     canon_col = "canonical_name" if "canonical_name" in df_tech.columns else None
     homepage_col = "homepage_url" if "homepage_url" in df_tech.columns else None
     repo_col = "repository_url" if "repository_url" in df_tech.columns else None
+    source_col = "primary_source" if "primary_source" in df_tech.columns else None
     tech_records = df_tech.select(
         [
             pl.col("entity_id").alias("id"),
@@ -300,6 +325,11 @@ def load_entities_and_aliases(
                 [pl.col("repository_url").fill_null("").alias("repository_url")]
                 if repo_col
                 else [pl.lit("").alias("repository_url")]
+            ),
+            *(
+                [pl.col("primary_source").fill_null("").alias("source")]
+                if source_col
+                else [pl.lit("").alias("source")]
             ),
         ]
     ).to_dicts()
@@ -335,40 +365,78 @@ def load_entities_and_aliases(
     # constraint during INSERT.  In a transaction, so a later failure rolls
     # back together with the DELETE.
     if cleanup_stale:
-        current_ids = {r["id"] for r in tech_records}
+        current_ids = {r["id"] for r in tech_records} | SENTINEL_ENTITY_IDS
         cleanup_stale_entities(conn, current_ids)
 
     with conn.cursor() as cur:
         print(f"[load] upserting {len(tech_records)} technologies (max_popularity={max_pop:.1f})")
+        has_entity_type = _table_has_column(cur, "technology", "entity_type")
+        has_tech_relevance = _table_has_column(cur, "technology", "tech_relevance_score")
+        has_source = _table_has_column(cur, "technology", "source")
+
+        columns = [
+            "id",
+            "name",
+            "description",
+            "quality_score",
+            "category_id",
+            "canonical_name",
+            "homepage_url",
+            "repository_url",
+        ]
+        update_assignments = [
+            "name           = EXCLUDED.name",
+            "description    = EXCLUDED.description",
+            "quality_score  = EXCLUDED.quality_score",
+            "category_id    = COALESCE(EXCLUDED.category_id, technology.category_id)",
+            "canonical_name = COALESCE(EXCLUDED.canonical_name, technology.canonical_name)",
+            "homepage_url   = COALESCE(NULLIF(EXCLUDED.homepage_url, ''), technology.homepage_url)",
+            "repository_url = COALESCE("
+            "NULLIF(EXCLUDED.repository_url, ''), technology.repository_url)",
+        ]
+        if has_entity_type:
+            columns.append("entity_type")
+            update_assignments.append(
+                "entity_type = COALESCE(EXCLUDED.entity_type, technology.entity_type)"
+            )
+        if has_tech_relevance:
+            columns.append("tech_relevance_score")
+            update_assignments.append("tech_relevance_score = EXCLUDED.tech_relevance_score")
+        if has_source:
+            columns.append("source")
+            update_assignments.append(
+                "source = COALESCE(NULLIF(EXCLUDED.source, ''), technology.source)"
+            )
+
+        def _tech_row_values(r: dict) -> tuple:
+            values = [
+                r["id"],
+                r["name"],
+                r.get("description"),
+                _log_normalize(r["popularity_score"], log_max),
+                WIKIDATA_TYPE_TO_CATEGORY.get(r.get("entity_type", ""), None),
+                r.get("canonical_name") or None,
+                r.get("homepage_url") or None,
+                r.get("repository_url") or None,
+            ]
+            if has_entity_type:
+                values.append(_snapshot_entity_type(r.get("entity_type", "")))
+            if has_tech_relevance:
+                values.append(_snapshot_tech_relevance_score(r))
+            if has_source:
+                values.append(r.get("source") or None)
+            return tuple(values)
+
         execute_values(
             cur,
-            """
+            f"""
             INSERT INTO technology
-                (id, name, description, quality_score, category_id,
-                 canonical_name, homepage_url, repository_url)
+                ({", ".join(columns)})
             VALUES %s
             ON CONFLICT (id) DO UPDATE
-                SET name           = EXCLUDED.name,
-                    description    = EXCLUDED.description,
-                    quality_score  = EXCLUDED.quality_score,
-                    category_id    = COALESCE(EXCLUDED.category_id, technology.category_id),
-                    canonical_name = COALESCE(EXCLUDED.canonical_name, technology.canonical_name),
-                    homepage_url   = COALESCE(NULLIF(EXCLUDED.homepage_url, ''),   technology.homepage_url),
-                    repository_url = COALESCE(NULLIF(EXCLUDED.repository_url, ''), technology.repository_url)
+                SET {", ".join(update_assignments)}
             """,
-            [
-                (
-                    r["id"],
-                    r["name"],
-                    r.get("description"),
-                    _log_normalize(r["popularity_score"], log_max),
-                    WIKIDATA_TYPE_TO_CATEGORY.get(r.get("entity_type", ""), None),
-                    r.get("canonical_name") or None,
-                    r.get("homepage_url") or None,
-                    r.get("repository_url") or None,
-                )
-                for r in tech_records
-            ],
+            [_tech_row_values(r) for r in tech_records],
         )
 
         print(f"[load] reading aliases from {alias_path}")
@@ -437,6 +505,40 @@ def _slugify_canonical_name(text: str | None) -> str:
     return " ".join(value.split()).replace(" ", "-")
 
 
+def _snapshot_entity_type(value: str | None) -> str:
+    normalized = (value or "").strip().lower()
+    if normalized == "language":
+        return "programming_language"
+    if normalized in {
+        "programming_language",
+        "framework",
+        "database",
+        "company",
+        "service",
+        "tool",
+        "library",
+        "concept",
+        "generic_word",
+        "unknown",
+    }:
+        return normalized
+    return "unknown"
+
+
+def _snapshot_tech_relevance_score(row: dict) -> float:
+    source = (row.get("source") or "").strip().lower()
+    kind = (row.get("entity_type") or "").strip().lower()
+    if source == "curated_bootstrap":
+        return 0.85
+    if kind in {"package", "library"}:
+        return 0.75
+    if source == "github":
+        return 0.65
+    if source == "wikidata":
+        return 0.65
+    return 0.5
+
+
 def _table_has_column(cur, table_name: str, column_name: str) -> bool:
     if not (hasattr(cur, "execute") and hasattr(cur, "fetchone")):
         return False
@@ -451,6 +553,118 @@ def _table_has_column(cur, table_name: str, column_name: str) -> bool:
     )
     row = cur.fetchone()
     return bool(row and row[0])
+
+
+def _upsert_sentinel_entities(conn) -> None:
+    """Ensure MentionClassifier decision labels exist but cannot surface."""
+    with conn.cursor() as cur:
+        has_canonical_name = _table_has_column(cur, "technology", "canonical_name")
+        has_entity_type = _table_has_column(cur, "technology", "entity_type")
+        has_tech_relevance = _table_has_column(cur, "technology", "tech_relevance_score")
+        has_source = _table_has_column(cur, "technology", "source")
+        has_suppressed_at = _table_has_column(cur, "technology", "suppressed_at")
+
+        columns = ["id", "name", "description", "quality_score"]
+        update_assignments = [
+            "name = EXCLUDED.name",
+            "description = EXCLUDED.description",
+            "quality_score = EXCLUDED.quality_score",
+        ]
+        if has_canonical_name:
+            columns.append("canonical_name")
+            update_assignments.append("canonical_name = EXCLUDED.canonical_name")
+        if has_entity_type:
+            columns.append("entity_type")
+            update_assignments.append("entity_type = EXCLUDED.entity_type")
+        if has_tech_relevance:
+            columns.append("tech_relevance_score")
+            update_assignments.append("tech_relevance_score = EXCLUDED.tech_relevance_score")
+        if has_source:
+            columns.append("source")
+            update_assignments.append("source = EXCLUDED.source")
+        if has_suppressed_at:
+            columns.append("suppressed_at")
+            update_assignments.append(
+                "suppressed_at = COALESCE(technology.suppressed_at, EXCLUDED.suppressed_at)"
+            )
+
+        def _technology_values(row: dict) -> tuple:
+            values = [row["id"], row["name"], row["description"], 0.0]
+            if has_canonical_name:
+                values.append(_slugify_canonical_name(row["name"]))
+            if has_entity_type:
+                values.append(row["entity_type"])
+            if has_tech_relevance:
+                values.append(row["tech_relevance_score"])
+            if has_source:
+                values.append(row["source"])
+            if has_suppressed_at:
+                values.append("1970-01-01T00:00:00Z")
+            return tuple(values)
+
+        execute_values(
+            cur,
+            f"""
+            INSERT INTO technology ({", ".join(columns)})
+            VALUES %s
+            ON CONFLICT (id) DO UPDATE
+                SET {", ".join(update_assignments)}
+            """,
+            [_technology_values(row) for row in SENTINEL_ENTITY_ROWS],
+        )
+
+        has_alias_source = _table_has_column(cur, "technology_alias", "source")
+        has_alias_kind = _table_has_column(cur, "technology_alias", "alias_kind")
+        has_match_policy = _table_has_column(cur, "technology_alias", "match_policy")
+        has_surfaceable = _table_has_column(cur, "technology_alias", "surfaceable")
+        has_review_status = _table_has_column(cur, "technology_alias", "review_status")
+
+        alias_columns = ["tech_id", "alias"]
+        alias_update_assignments: list[str] = []
+        if has_alias_source:
+            alias_columns.append("source")
+            alias_update_assignments.append("source = EXCLUDED.source")
+        if has_alias_kind:
+            alias_columns.append("alias_kind")
+            alias_update_assignments.append("alias_kind = EXCLUDED.alias_kind")
+        if has_match_policy:
+            alias_columns.append("match_policy")
+            alias_update_assignments.append("match_policy = EXCLUDED.match_policy")
+        if has_surfaceable:
+            alias_columns.append("surfaceable")
+            alias_update_assignments.append("surfaceable = EXCLUDED.surfaceable")
+        if has_review_status:
+            alias_columns.append("review_status")
+            alias_update_assignments.append("review_status = EXCLUDED.review_status")
+
+        def _alias_values(row: dict) -> tuple:
+            values = [row["id"], row["name"]]
+            if has_alias_source:
+                values.append("sentinel")
+            if has_alias_kind:
+                values.append("generated")
+            if has_match_policy:
+                values.append("never_surface")
+            if has_surfaceable:
+                values.append(False)
+            if has_review_status:
+                values.append("approved")
+            return tuple(values)
+
+        alias_conflict = "DO NOTHING"
+        if alias_update_assignments:
+            alias_conflict = "DO UPDATE SET " + ", ".join(alias_update_assignments)
+        execute_values(
+            cur,
+            f"""
+            INSERT INTO technology_alias ({", ".join(alias_columns)})
+            VALUES %s
+            ON CONFLICT (tech_id, alias) {alias_conflict}
+            """,
+            [_alias_values(row) for row in SENTINEL_ENTITY_ROWS],
+        )
+    conn.commit()
+    print(f"[load] upserted {len(SENTINEL_ENTITY_ROWS)} sentinel entities")
 
 
 def _load_curated_technologies(cur) -> set[str]:
@@ -515,7 +729,7 @@ def _load_curated_technologies(cur) -> set[str]:
         except Exception as exc:  # noqa: BLE001
             print(f"[load] curated_technologies: existing-row lookup failed: {exc}")
 
-    tech_rows: list[tuple[str, str, str, str | None, str | None, float]] = []
+    tech_rows: list[tuple[str, str, str, str | None, str | None, float, str]] = []
     alias_rows: list[tuple[str, str, str, str, str, bool, str]] = []
     seen_aliases: set[tuple[str, str]] = set()
     tech_ids: set[str] = set()
@@ -545,6 +759,7 @@ def _load_curated_technologies(cur) -> set[str]:
                     (entry.get("description") or "").strip() or None,
                     (entry.get("homepage_url") or "").strip() or None,
                     curated_tech_quality_score,
+                    (entry.get("entity_type") or "unknown").strip() or "unknown",
                 )
             )
         for alias in entry.get("aliases") or []:
@@ -570,38 +785,56 @@ def _load_curated_technologies(cur) -> set[str]:
     if not tech_rows and not alias_rows:
         return tech_ids
 
-    if tech_rows and _table_has_column(cur, "technology", "source"):
+    has_tech_source = _table_has_column(cur, "technology", "source")
+    has_entity_type = _table_has_column(cur, "technology", "entity_type")
+    has_tech_relevance = _table_has_column(cur, "technology", "tech_relevance_score")
+
+    if tech_rows:
+        columns = [
+            "id",
+            "canonical_name",
+            "name",
+            "description",
+            "homepage_url",
+            "quality_score",
+        ]
+        update_assignments = [
+            "canonical_name = EXCLUDED.canonical_name",
+            "name           = EXCLUDED.name",
+            "description    = COALESCE(technology.description, EXCLUDED.description)",
+            "homepage_url   = EXCLUDED.homepage_url",
+            "quality_score  = EXCLUDED.quality_score",
+        ]
+        if has_tech_source:
+            columns.append("source")
+            update_assignments.append("source = EXCLUDED.source")
+        if has_entity_type:
+            columns.append("entity_type")
+            update_assignments.append("entity_type = EXCLUDED.entity_type")
+        if has_tech_relevance:
+            columns.append("tech_relevance_score")
+            update_assignments.append("tech_relevance_score = EXCLUDED.tech_relevance_score")
+
+        def _curated_tech_values(row: tuple) -> tuple:
+            values = list(row[:6])
+            if has_tech_source:
+                values.append("curated_bootstrap")
+            if has_entity_type:
+                values.append(row[6])
+            if has_tech_relevance:
+                values.append(curated_tech_quality_score)
+            return tuple(values)
+
         execute_values(
             cur,
-            """
+            f"""
             INSERT INTO technology
-                (id, canonical_name, name, description, homepage_url, quality_score, source)
+                ({", ".join(columns)})
             VALUES %s
             ON CONFLICT (id) DO UPDATE
-                SET canonical_name = EXCLUDED.canonical_name,
-                    name           = EXCLUDED.name,
-                    description    = COALESCE(technology.description, EXCLUDED.description),
-                    homepage_url   = EXCLUDED.homepage_url,
-                    quality_score  = EXCLUDED.quality_score,
-                    source         = EXCLUDED.source
+                SET {", ".join(update_assignments)}
             """,
-            [(*row, "curated_bootstrap") for row in tech_rows],
-        )
-    elif tech_rows:
-        execute_values(
-            cur,
-            """
-            INSERT INTO technology
-                (id, canonical_name, name, description, homepage_url, quality_score)
-            VALUES %s
-            ON CONFLICT (id) DO UPDATE
-                SET canonical_name = EXCLUDED.canonical_name,
-                    name           = EXCLUDED.name,
-                    description    = COALESCE(technology.description, EXCLUDED.description),
-                    homepage_url   = EXCLUDED.homepage_url,
-                    quality_score  = EXCLUDED.quality_score
-            """,
-            tech_rows,
+            [_curated_tech_values(row) for row in tech_rows],
         )
 
     if alias_rows:
@@ -760,6 +993,7 @@ def main(argv: list[str] | None = None) -> int:
             load_entities_and_aliases(
                 conn, snapshot_path, alias_path, cleanup_stale=args.cleanup_stale
             )
+        _upsert_sentinel_entities(conn)
 
         # Edges: ALWAYS upsert — edge parquets change independently of entity count.
         load_edges(conn, DATA_DIR / "edges", force=args.force)

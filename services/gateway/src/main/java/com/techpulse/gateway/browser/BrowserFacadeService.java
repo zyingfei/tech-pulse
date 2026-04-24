@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.BridgeSurfaceProperties;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.CorroborationProperties;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.DenseRetrievalProperties;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.LinkingProperties;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.NerSidecarProperties;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.TopicFitProperties;
 import com.techpulse.gateway.browser.extraction.AliasDictionaryService;
@@ -12,6 +13,9 @@ import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.ExtractionCandidate;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.SignalSource;
 import com.techpulse.gateway.browser.extraction.NerSidecarClient;
+import com.techpulse.gateway.browser.linking.Anchor;
+import com.techpulse.gateway.browser.linking.EntityLinkingResult;
+import com.techpulse.gateway.browser.linking.EntityLinkingService;
 import com.techpulse.gateway.config.RequestContextFactory;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
 import com.techpulse.gateway.rest.dto.BrowserAnnotateRequest;
@@ -90,14 +94,51 @@ public class BrowserFacadeService {
     private final DenseRetrievalProperties denseRetrievalProperties;
     private final NerSidecarProperties nerSidecarProperties;
     private final BridgeSurfaceProperties bridgeSurfaceProperties;
+    private final LinkingProperties linkingProperties;
     private final TopicFitService topicFitService;
     private final ObjectMapper objectMapper;
     private final Map<String, EntityExtractionStrategy> strategies;
     private final AliasDictionaryService aliasDictionaryService;
     private final NerSidecarClient nerSidecarClient;
+    private final EntityLinkingService entityLinkingService;
     private final ObservationRegistry observationRegistry;
 
     @Autowired
+    public BrowserFacadeService(
+            InternalGrpcClients grpcClients,
+            RequestContextFactory contextFactory,
+            BrowserFacadeProperties properties,
+            CorroborationProperties corroborationProperties,
+            TopicFitProperties topicFitProperties,
+            DenseRetrievalProperties denseRetrievalProperties,
+            NerSidecarProperties nerSidecarProperties,
+            BridgeSurfaceProperties bridgeSurfaceProperties,
+            LinkingProperties linkingProperties,
+            TopicFitService topicFitService,
+            ObjectMapper objectMapper,
+            Map<String, EntityExtractionStrategy> strategies,
+            AliasDictionaryService aliasDictionaryService,
+            NerSidecarClient nerSidecarClient,
+            EntityLinkingService entityLinkingService,
+            ObservationRegistry observationRegistry) {
+        this.grpcClients = grpcClients;
+        this.contextFactory = contextFactory;
+        this.properties = properties;
+        this.corroborationProperties = corroborationProperties;
+        this.topicFitProperties = topicFitProperties;
+        this.denseRetrievalProperties = denseRetrievalProperties;
+        this.nerSidecarProperties = nerSidecarProperties;
+        this.bridgeSurfaceProperties = bridgeSurfaceProperties;
+        this.linkingProperties = linkingProperties;
+        this.topicFitService = topicFitService;
+        this.objectMapper = objectMapper;
+        this.strategies = strategies;
+        this.aliasDictionaryService = aliasDictionaryService;
+        this.nerSidecarClient = nerSidecarClient;
+        this.entityLinkingService = entityLinkingService;
+        this.observationRegistry = observationRegistry;
+    }
+
     public BrowserFacadeService(
             InternalGrpcClients grpcClients,
             RequestContextFactory contextFactory,
@@ -113,20 +154,23 @@ public class BrowserFacadeService {
             AliasDictionaryService aliasDictionaryService,
             NerSidecarClient nerSidecarClient,
             ObservationRegistry observationRegistry) {
-        this.grpcClients = grpcClients;
-        this.contextFactory = contextFactory;
-        this.properties = properties;
-        this.corroborationProperties = corroborationProperties;
-        this.topicFitProperties = topicFitProperties;
-        this.denseRetrievalProperties = denseRetrievalProperties;
-        this.nerSidecarProperties = nerSidecarProperties;
-        this.bridgeSurfaceProperties = bridgeSurfaceProperties;
-        this.topicFitService = topicFitService;
-        this.objectMapper = objectMapper;
-        this.strategies = strategies;
-        this.aliasDictionaryService = aliasDictionaryService;
-        this.nerSidecarClient = nerSidecarClient;
-        this.observationRegistry = observationRegistry;
+        this(
+                grpcClients,
+                contextFactory,
+                properties,
+                corroborationProperties,
+                topicFitProperties,
+                denseRetrievalProperties,
+                nerSidecarProperties,
+                bridgeSurfaceProperties,
+                defaultLinkingProperties(),
+                topicFitService,
+                objectMapper,
+                strategies,
+                aliasDictionaryService,
+                nerSidecarClient,
+                null,
+                observationRegistry);
     }
 
     // Test-only convenience constructor: delegates to the @Autowired one with
@@ -153,11 +197,13 @@ public class BrowserFacadeService {
                 denseRetrievalProperties,
                 defaultNerSidecarProperties(),
                 defaultBridgeSurfaceProperties(),
+                defaultLinkingProperties(),
                 topicFitService,
                 objectMapper,
                 strategies,
                 null,
                 (text, labels) -> new NerSidecarClient.SpanResponse(List.of(), false),
+                null,
                 observationRegistry);
     }
 
@@ -240,6 +286,7 @@ public class BrowserFacadeService {
                                             snapshot,
                                             requestId,
                                             inference,
+                                            context,
                                             pageHitEntityIds,
                                             related,
                                             recommendations,
@@ -261,27 +308,62 @@ public class BrowserFacadeService {
             BrowserAnnotateRequest.PageSnapshot snapshot,
             String requestId,
             InferenceResult inference,
+            RequestContext context,
             Set<String> pageHitEntityIds,
             RelatedResult related,
             RecommendationResult recommendations,
             Observation obs) {
+        // ADR-0005: run EntityLinkingService on every request (not just
+        // debug). pageEntities are derived from its anchors. The old
+        // toPageEntities path remains as a feature-flag fallback while
+        // linking.enabled=true is the default for production.
+        EntityLinkingResult entityLinkingResult =
+                linkingProperties.enabled() && entityLinkingService != null
+                        ? entityLinkingService.link(
+                                snapshot,
+                                flattenSignals(inference.debugProvenanceByEntity()),
+                                inference.nerSpans(),
+                                inference.entitiesById(),
+                                topicFitService,
+                                context)
+                        : null;
+
         List<BrowserAnnotationResponse.AnnotationEntity> pageEntities =
-                toPageEntities(inference.entitiesById(), inference.scores());
+                entityLinkingResult != null
+                        ? pageEntitiesFromAnchors(
+                                entityLinkingResult, inference.entitiesById())
+                        : toPageEntities(inference.entitiesById(), inference.scores());
+
+        Set<String> anchorEntityIds =
+                entityLinkingResult != null
+                        ? entityLinkingResult.anchors().stream()
+                                .map(Anchor::entityId)
+                                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new))
+                        : new LinkedHashSet<>(inference.entitiesById().keySet());
+
         List<BrowserAnnotationResponse.AnnotationAlternative> alternatives =
                 toAlternatives(pageEntities, related.relatedEntitiesById(), related.alternatives());
+
+        // ADR-0005: graph relations + bridges only surface when BOTH endpoints
+        // are in the trusted anchor set. If zero anchors, emit zero
+        // relations/bridges.
         List<BrowserAnnotationResponse.AnnotationRelation> graphRelations =
-                toGraphRelations(
-                        pageEntities,
-                        related.relatedEntitiesById(),
-                        related.graphRelations(),
-                        pageHitEntityIds);
+                anchorEntityIds.isEmpty()
+                        ? List.of()
+                        : toGraphRelations(
+                                pageEntities,
+                                related.relatedEntitiesById(),
+                                related.graphRelations(),
+                                anchorEntityIds);
         List<BrowserAnnotationResponse.AnnotationBridgeSuggestion> bridgeSuggestions =
-                toBridgeSuggestions(
-                        inference.entitiesById().keySet(),
-                        recommendations.recommendationResponse(),
-                        recommendations.entitiesById());
+                anchorEntityIds.isEmpty()
+                        ? List.of()
+                        : toBridgeSuggestions(
+                                anchorEntityIds,
+                                recommendations.recommendationResponse(),
+                                recommendations.entitiesById());
         List<BrowserAnnotationResponse.Recommendation> recommendationCards =
-                toRecommendations(recommendations);
+                anchorEntityIds.isEmpty() ? List.of() : toRecommendations(recommendations);
         List<BrowserAnnotationResponse.AnnotationSearchLink> searchLinks =
                 buildSearchLinks(pageEntities);
 
@@ -321,7 +403,10 @@ public class BrowserFacadeService {
                         recommendations.degraded()),
                 properties.debug()
                         ? new BrowserAnnotationResponse.AnnotationDebug(
-                                debugProvenance, candidateSources)
+                                debugProvenance,
+                                candidateSources,
+                                List.of(),
+                                entityLinkingResult)
                         : null);
     }
 
@@ -454,6 +539,7 @@ public class BrowserFacadeService {
                     new LinkedHashMap<>(),
                     new LinkedHashMap<>(),
                     debugProvenanceByEntity,
+                    nerSidecar.spans(),
                     degraded);
         }
 
@@ -529,7 +615,12 @@ public class BrowserFacadeService {
             provenanceByEntity.put(entry.entityId(), entry.provenance());
         }
         return new InferenceResult(
-                entitiesById, scoresById, provenanceByEntity, debugProvenanceByEntity, degraded);
+                entitiesById,
+                scoresById,
+                provenanceByEntity,
+                debugProvenanceByEntity,
+                nerSidecar.spans(),
+                degraded);
     }
 
     private RelatedResult fetchRelatedData(
@@ -659,6 +750,32 @@ public class BrowserFacadeService {
             log.warn("browser annotate recommendation fallback failed: {}", e.getMessage());
             return new RecommendationResult(null, Map.of(), true);
         }
+    }
+
+    /**
+     * ADR-0005: build pageEntities from the EntityLinkingService's anchors.
+     * Each anchor → one AnnotationEntity with score = anchor.confidence.
+     * Unanchored LINKED entities are not surfaced (operators see them in
+     * debug.entityLinkingResult.mentions). Unknown tech spans go to
+     * debug.unresolvedTechEntities.
+     */
+    private List<BrowserAnnotationResponse.AnnotationEntity> pageEntitiesFromAnchors(
+            EntityLinkingResult linkingResult, Map<String, Entity> hydratedEntities) {
+        List<BrowserAnnotationResponse.AnnotationEntity> results = new ArrayList<>();
+        for (Anchor anchor : linkingResult.anchors()) {
+            Entity entity = hydratedEntities.get(anchor.entityId());
+            if (entity == null) {
+                continue;
+            }
+            results.add(
+                    new BrowserAnnotationResponse.AnnotationEntity(
+                            entity.getId(),
+                            displayName(entity),
+                            anchor.confidence(),
+                            entity.getDescription(),
+                            "backend"));
+        }
+        return results;
     }
 
     private List<BrowserAnnotationResponse.AnnotationEntity> toPageEntities(
@@ -982,11 +1099,12 @@ public class BrowserFacadeService {
                     nerSidecarClient.findSpans(pageText, nerSidecarProperties.labels());
             if (response.degraded()) {
                 log.warn("browser annotate degraded=ner_sidecar reason=sidecar_degraded");
-                return new NerSidecarOutcome(new LinkedHashMap<>(), true);
+                return new NerSidecarOutcome(new LinkedHashMap<>(), response.spans(), true);
             }
 
             Map<String, String> aliases = aliasDictionaryService.patternToEntityId();
             List<ExtractionCandidate> candidates = new ArrayList<>();
+            List<NerSidecarClient.SpanHit> acceptedSpans = new ArrayList<>();
             for (NerSidecarClient.SpanHit span : response.spans()) {
                 if (span == null
                         || span.text() == null
@@ -994,6 +1112,7 @@ public class BrowserFacadeService {
                         || span.score() < nerSidecarProperties.minSpanScore()) {
                     continue;
                 }
+                acceptedSpans.add(span);
                 String entityId = aliases.get(normalizeAlias(span.text()));
                 if (entityId == null || entityId.isBlank()) {
                     continue;
@@ -1009,10 +1128,11 @@ public class BrowserFacadeService {
                                                 1,
                                                 1))));
             }
-            return new NerSidecarOutcome(new LinkedHashMap<>(aggregateCandidates(candidates)), false);
+            return new NerSidecarOutcome(
+                    new LinkedHashMap<>(aggregateCandidates(candidates)), List.copyOf(acceptedSpans), false);
         } catch (Exception e) {
             log.warn("browser annotate degraded=ner_sidecar reason={}", e.getMessage());
-            return new NerSidecarOutcome(new LinkedHashMap<>(), true);
+            return new NerSidecarOutcome(new LinkedHashMap<>(), List.of(), true);
         }
     }
 
@@ -1392,6 +1512,20 @@ public class BrowserFacadeService {
         return provenanceByEntity;
     }
 
+    private List<SignalSource> flattenSignals(
+            Map<String, List<SignalSource>> provenanceByEntity) {
+        if (provenanceByEntity == null || provenanceByEntity.isEmpty()) {
+            return List.of();
+        }
+        List<SignalSource> signals = new ArrayList<>();
+        for (List<SignalSource> provenance : provenanceByEntity.values()) {
+            if (provenance != null) {
+                signals.addAll(provenance);
+            }
+        }
+        return List.copyOf(signals);
+    }
+
     private Map<String, List<String>> toCandidateSources(
             Map<String, List<SignalSource>> provenanceByEntity) {
         Map<String, List<String>> candidateSources = new LinkedHashMap<>();
@@ -1432,6 +1566,10 @@ public class BrowserFacadeService {
                 Set.of("never_surface", "debug_only", "title_heading_only"));
     }
 
+    private static LinkingProperties defaultLinkingProperties() {
+        return new LinkingProperties(true, 0.55d, 0.45d, 0.50d, 0.65d, 5);
+    }
+
     private record AdjacencyWithSource(
             String sourceId, String targetId, String relationType, double weight) {}
 
@@ -1440,6 +1578,7 @@ public class BrowserFacadeService {
             LinkedHashMap<String, Double> scores,
             LinkedHashMap<String, List<SignalSource>> provenanceByEntity,
             LinkedHashMap<String, List<SignalSource>> debugProvenanceByEntity,
+            List<NerSidecarClient.SpanHit> nerSpans,
             boolean degraded) {}
 
     private record CandidateAggregate(double score, List<SignalSource> provenance) {
@@ -1458,9 +1597,11 @@ public class BrowserFacadeService {
     }
 
     private record NerSidecarOutcome(
-            LinkedHashMap<String, CandidateAggregate> aggregates, boolean degraded) {
+            LinkedHashMap<String, CandidateAggregate> aggregates,
+            List<NerSidecarClient.SpanHit> spans,
+            boolean degraded) {
         private static NerSidecarOutcome empty() {
-            return new NerSidecarOutcome(new LinkedHashMap<>(), false);
+            return new NerSidecarOutcome(new LinkedHashMap<>(), List.of(), false);
         }
     }
 

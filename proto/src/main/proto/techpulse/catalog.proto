@@ -44,6 +44,8 @@ message Entity {
   // Provenance.
   google.protobuf.Timestamp created_at = 18;
   google.protobuf.Timestamp updated_at = 19;
+  string entity_type = 20;
+  float tech_relevance_score = 21;
 
   // --- Deprecated string duplicates of refs. Kept for backward compat during
   //     migration; callers MUST prefer *_ref fields. Remove after consumers
@@ -206,4 +208,41 @@ message FindEntitiesByTextResponse {
 message EntitySimilarity {
   string entity_id = 1;
   float similarity = 2;
+}
+
+message EntityLinkingMention {
+  string surface = 1;
+  int32 span_start = 2;
+  int32 span_end = 3;
+  string zone = 4; // "title" | "heading" | "body" | "selection"
+  string context = 5; // window around the mention
+  repeated EntityLinkingCandidate candidates = 6;
+}
+
+message EntityLinkingCandidate {
+  string entity_id = 1; // real id, or __no_entity__, or __unknown_tech__
+  string label = 2;
+  float score = 3;
+  string decision = 4; // "LINKED" | "UNLINKED"
+  repeated string reason_codes = 5;
+}
+
+message EntityLinkingAnchor {
+  string entity_id = 1;
+  float confidence = 2;
+  repeated string evidence = 3;
+  repeated EntityLinkingMention linked_mentions = 4;
+}
+
+message UnresolvedTechSpan {
+  string surface = 1;
+  int32 span_start = 2;
+  int32 span_end = 3;
+  repeated string evidence = 4;
+}
+
+message EntityLinkingResult {
+  repeated EntityLinkingMention mentions = 1;
+  repeated EntityLinkingAnchor anchors = 2;
+  repeated UnresolvedTechSpan unresolved_tech_entities = 3;
 }

@@ -60,7 +60,16 @@ import org.springframework.http.ResponseEntity;
 @SpringBootTest(
         classes = Application.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "grpc.server.port=0")
+        properties = {
+            "grpc.server.port=0",
+            // These controller tests cover the legacy inference path.
+            // ADR-0005 linking is feature-flagged off here so the mocked
+            // alias dictionary + grpc stubs don't have to supply the richer
+            // candidate data the linker expects. Dedicated
+            // EntityLinkingServiceTest + BrowserFacadeServiceTest cover
+            // the new flow.
+            "techpulse.browser.linking.enabled=false"
+        })
 class BrowserFacadeControllerTest {
 
     @LocalServerPort private int port;
@@ -944,7 +953,8 @@ class BrowserFacadeControllerTest {
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
             "grpc.server.port=0",
-            "techpulse.browser.events.request-id-required=true"
+            "techpulse.browser.events.request-id-required=true",
+            "techpulse.browser.linking.enabled=false"
         })
 class BrowserFacadeControllerRequestIdRequiredEnabledTest {
 

@@ -4,152 +4,191 @@
 # Wikidata ingestion scope. Load-path adds missing rows with
 # source='curated_bootstrap'. Aliases from this file AND from
 # curated_aliases.yaml both resolve against the same technology id.
+# Optional entity_type feeds the mention-level classifier. Current values
+# in this seed are company or framework.
 technologies:
   - canonical_name: "Meta Platforms"
+    entity_type: company
     description: "American multinational technology conglomerate, owner of Facebook, Instagram, WhatsApp."
     homepage_url: "https://about.meta.com/"
     aliases: ["Meta", "meta"]
   - canonical_name: "Apple Inc."
+    entity_type: company
     description: "American multinational technology company, designer of iPhone, Mac, iOS."
     homepage_url: "https://www.apple.com/"
     aliases: ["Apple", "apple"]
   - canonical_name: "Anthropic"
+    entity_type: company
     description: "American AI safety research company, creator of Claude."
     homepage_url: "https://www.anthropic.com/"
     aliases: ["anthropic"]
   - canonical_name: "OpenAI"
+    entity_type: company
     description: "American AI research organization, creator of ChatGPT and the GPT model family."
     homepage_url: "https://openai.com/"
     aliases: ["openai"]
   - canonical_name: "Nvidia"
+    entity_type: company
     description: "American multinational technology company, designer of GPUs for AI and graphics."
     homepage_url: "https://www.nvidia.com/"
     aliases: ["NVIDIA", "nvidia"]
   - canonical_name: "Stripe"
+    entity_type: company
     description: "American financial technology company, payment processing for online businesses."
     homepage_url: "https://stripe.com/"
     aliases: ["stripe"]
   - canonical_name: "Databricks"
+    entity_type: company
     description: "American enterprise software company, unified analytics platform built on Apache Spark."
     homepage_url: "https://www.databricks.com/"
     aliases: ["databricks"]
   - canonical_name: "Vercel"
+    entity_type: company
     description: "American cloud platform for frontend developers, creator of Next.js."
     homepage_url: "https://vercel.com/"
     aliases: ["vercel"]
   - canonical_name: "Figma"
+    entity_type: company
     description: "Collaborative interface design tool."
     homepage_url: "https://www.figma.com/"
     aliases: ["figma"]
   - canonical_name: "HashiCorp"
+    entity_type: company
     description: "American software company, creator of Terraform, Vault, Consul, Nomad."
     homepage_url: "https://www.hashicorp.com/"
     aliases: ["hashicorp", "HashiCorp"]
   - canonical_name: "Tesla"
+    entity_type: company
     description: "Technology and automotive company building electric vehicles, energy storage, robotics, and autonomy software."
     homepage_url: "https://www.tesla.com/"
     aliases: ["tesla", "Tesla Motors"]
   - canonical_name: "Netflix"
+    entity_type: company
     description: "Streaming technology company known for large-scale video delivery, personalization, and cloud engineering."
     homepage_url: "https://www.netflix.com/"
     aliases: ["netflix"]
   - canonical_name: "Uber"
+    entity_type: company
     description: "Technology company operating ride-hailing, delivery, mapping, marketplace, and mobility platforms."
     homepage_url: "https://www.uber.com/"
     aliases: ["uber", "Uber Technologies"]
   - canonical_name: "Airbnb"
+    entity_type: company
     description: "Online marketplace and travel technology company for short-term lodging, experiences, and host tooling."
     homepage_url: "https://www.airbnb.com/"
     aliases: ["airbnb"]
   - canonical_name: "Shopify"
+    entity_type: company
     description: "Commerce platform for online stores, payments, fulfillment, merchant tooling, and developer extensions."
     homepage_url: "https://www.shopify.com/"
     aliases: ["shopify"]
   - canonical_name: "Cloudflare"
+    entity_type: company
     description: "Connectivity cloud for CDN, DNS, security, edge compute, zero trust, and developer platform services."
     homepage_url: "https://www.cloudflare.com/"
     aliases: ["cloudflare", "Cloudflare Workers", "Cloudflare Pages"]
   - canonical_name: "Reddit"
+    entity_type: company
     description: "Social news and community platform with large-scale ranking, moderation, data, and advertising systems."
     homepage_url: "https://www.reddit.com/"
     aliases: ["reddit"]
   - canonical_name: "LinkedIn"
+    entity_type: company
     description: "Professional networking platform with large-scale feed, jobs, ads, messaging, and data infrastructure."
     homepage_url: "https://www.linkedin.com/"
     aliases: ["linkedin", "LinkedIn Corporation"]
   - canonical_name: "Spotify"
+    entity_type: company
     description: "Audio streaming technology company known for personalization, recommendation systems, and creator tooling."
     homepage_url: "https://www.spotify.com/"
     aliases: ["spotify"]
   - canonical_name: "Slack"
+    entity_type: company
     description: "Workplace messaging and collaboration platform owned by Salesforce."
     homepage_url: "https://slack.com/"
     aliases: ["slack"]
   - canonical_name: "Salesforce"
+    entity_type: company
     description: "Enterprise cloud software company for CRM, analytics, integration, productivity, and AI applications."
     homepage_url: "https://www.salesforce.com/"
     aliases: ["salesforce", "Salesforce.com"]
   - canonical_name: "Oracle"
+    entity_type: company
     description: "Enterprise software, database, Java, and cloud infrastructure company."
     homepage_url: "https://www.oracle.com/"
     aliases: ["oracle", "Oracle Corporation"]
   - canonical_name: "IBM"
+    entity_type: company
     description: "Enterprise technology company focused on hybrid cloud, AI, mainframes, consulting, and research."
     homepage_url: "https://www.ibm.com/"
     aliases: ["ibm", "International Business Machines"]
   - canonical_name: "SAP"
+    entity_type: company
     description: "Enterprise software company for ERP, business applications, analytics, and cloud platforms."
     homepage_url: "https://www.sap.com/"
     aliases: ["sap", "SAP SE"]
   - canonical_name: "Adobe"
+    entity_type: company
     description: "Software company for creative tools, document workflows, marketing technology, and web experiences."
     homepage_url: "https://www.adobe.com/"
     aliases: ["adobe", "Adobe Systems"]
   - canonical_name: "GitLab"
+    entity_type: company
     description: "DevSecOps platform for source control, CI/CD, planning, security, and software delivery."
     homepage_url: "https://about.gitlab.com/"
     aliases: ["gitlab"]
   - canonical_name: "Atlassian"
+    entity_type: company
     description: "Collaboration and developer tooling company behind Jira, Confluence, Bitbucket, and Trello."
     homepage_url: "https://www.atlassian.com/"
     aliases: ["atlassian"]
   - canonical_name: "PyTorch"
+    entity_type: framework
     description: "Open-source machine learning framework for deep learning research and production."
     homepage_url: "https://pytorch.org/"
     aliases: ["pytorch", "torch"]
   - canonical_name: "TensorFlow"
+    entity_type: framework
     description: "Open-source machine learning framework and ecosystem originally developed by Google."
     homepage_url: "https://www.tensorflow.org/"
     aliases: ["tensorflow", "tf"]
   - canonical_name: "Hugging Face"
+    entity_type: company
     description: "AI platform and open-source ecosystem for models, datasets, transformers, and machine learning collaboration."
     homepage_url: "https://huggingface.co/"
     aliases: ["HuggingFace", "huggingface", "Transformers"]
   - canonical_name: "LangChain"
+    entity_type: framework
     description: "Open-source framework and platform for building applications with large language models."
     homepage_url: "https://www.langchain.com/"
     aliases: ["langchain", "LangChain AI"]
   - canonical_name: "Mistral AI"
+    entity_type: company
     description: "Artificial intelligence company building open and commercial large language models."
     homepage_url: "https://mistral.ai/"
     aliases: ["Mistral", "mistral"]
   - canonical_name: "Cohere"
+    entity_type: company
     description: "Enterprise AI company building language models and retrieval systems for production applications."
     homepage_url: "https://cohere.com/"
     aliases: ["cohere"]
   - canonical_name: "Groq"
+    entity_type: company
     description: "AI infrastructure company building LPU inference hardware and cloud services for language models."
     homepage_url: "https://groq.com/"
     aliases: ["groq", "GroqCloud"]
   - canonical_name: "SambaNova"
+    entity_type: company
     description: "AI hardware and platform company building systems for enterprise model training and inference."
     homepage_url: "https://sambanova.ai/"
     aliases: ["SambaNova Systems", "sambanova"]
   - canonical_name: "Palantir"
+    entity_type: company
     description: "Data analytics and software platform company for enterprise, government, and AI workflows."
     homepage_url: "https://www.palantir.com/"
     aliases: ["palantir", "Palantir Technologies"]
   - canonical_name: "Snowflake"
+    entity_type: company
     description: "Cloud data platform for data warehousing, analytics, data sharing, and AI workloads."
     homepage_url: "https://www.snowflake.com/"
     aliases: ["snowflake"]

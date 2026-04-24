@@ -17,10 +17,12 @@ def _write_seed(path: Path) -> None:
         """
 technologies:
   - canonical_name: "Meta Platforms"
+    entity_type: company
     description: "Owner of Facebook, Instagram, WhatsApp."
     homepage_url: "https://about.meta.com/"
     aliases: ["Meta", "meta"]
   - canonical_name: "Apple Inc."
+    entity_type: company
     description: "Designer of iPhone and Mac."
     homepage_url: "https://www.apple.com/"
     aliases: ["AI", "Apple"]
@@ -66,6 +68,7 @@ def test_repository_curated_technologies_seed_has_expected_coverage():
     assert required_canonicals.issubset(set(canonicals))
     assert len(canonicals) == len({canonical.lower() for canonical in canonicals})
     assert len(slugs) == len(set(slugs))
+    assert all((entry.get("entity_type") or "").strip() for entry in entries)
 
 
 def test_load_curated_technologies_upserts_expected_rows(tmp_path, monkeypatch):
@@ -196,6 +199,48 @@ technologies:
     assert alias_tech_ids == {"databricks-inc", "anthropic"}, (
         "aliases should point at the existing tech_id for Databricks, not the slug"
     )
+
+
+def test_load_curated_technologies_passes_entity_type_when_column_exists(
+    tmp_path, monkeypatch
+):
+    _write_seed(tmp_path / "curated_technologies.yaml")
+    monkeypatch.setenv("TECHPULSE_SEEDS_DIR", str(tmp_path))
+
+    class StubCur:
+        def execute(self, sql, params=None):
+            pass
+
+        def fetchall(self):
+            return []
+
+        def fetchone(self):
+            return (True,)
+
+    calls = []
+
+    def fake_execute_values(cur, sql, rows):
+        calls.append((sql, list(rows)))
+
+    monkeypatch.setattr(load_postgres, "execute_values", fake_execute_values)
+
+    loaded_ids = load_postgres._load_curated_technologies(cur=StubCur())
+
+    assert loaded_ids == {"meta-platforms", "apple-inc"}
+    tech_sql, tech_rows = calls[0]
+    assert "entity_type" in tech_sql
+    assert "tech_relevance_score" in tech_sql
+    assert (
+        "meta-platforms",
+        "meta-platforms",
+        "Meta Platforms",
+        "Owner of Facebook, Instagram, WhatsApp.",
+        "https://about.meta.com/",
+        0.85,
+        "curated_bootstrap",
+        "company",
+        0.85,
+    ) in tech_rows
 
 
 def test_load_curated_technologies_missing_file_is_noop(tmp_path, monkeypatch):

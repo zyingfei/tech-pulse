@@ -2,6 +2,8 @@ package com.techpulse.gateway.rest.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.SignalSource;
+import com.techpulse.gateway.browser.linking.EntityLinkingResult;
+
 import java.util.List;
 import java.util.Map;
 
@@ -48,8 +50,12 @@ public record BrowserAnnotationResponse(
             String modelVersion,
             boolean scorerFallback) {}
 
+    public record UnresolvedTechEntity(String surface, List<String> evidence) {}
+
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record AnnotationDebug(
             Map<String, List<SignalSource>> candidateProvenance,
-            Map<String, List<String>> candidateSources) {}
+            Map<String, List<String>> candidateSources,
+            List<UnresolvedTechEntity> unresolvedTechEntities,
+            EntityLinkingResult entityLinkingResult) {}
 }
