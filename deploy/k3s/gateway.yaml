@@ -67,6 +67,12 @@ spec:
               value: techpulse
             - name: TECHPULSE_FRONTEND_ALLOWED_ORIGIN_PATTERNS
               value: "http://localhost:*,http://127.0.0.1:*"
+            # Emit debug.candidateSources so operators can see per-candidate
+            # provenance (ac_title, ac_body, dense_retrieval, gliner_span, ...)
+            # on the alpha cluster. Off in production by default; on here
+            # because alpha is the debug/triage environment.
+            - name: TECHPULSE_BROWSER_FEATURES_DEBUG
+              value: "true"
           ports:
             - name: http
               containerPort: 8080

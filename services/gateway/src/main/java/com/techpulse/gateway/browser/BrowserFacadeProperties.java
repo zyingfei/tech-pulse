@@ -255,6 +255,22 @@ public class BrowserFacadeProperties {
             @DefaultValue("250") int timeoutMs,
             @DefaultValue("4000") int pageTextCharBudget) {}
 
+    @ConfigurationProperties(prefix = "techpulse.browser.bridge-surface")
+    public record BridgeSurfaceProperties(
+            @DefaultValue("true") boolean enabled,
+            @DefaultValue("0.0") float qualityScoreFloor,
+            @DefaultValue("0.8") float maxAmbiguityScore,
+            @DefaultValue({"common_word", "generated"}) Set<String> excludedAliasKinds,
+            @DefaultValue({"never_surface", "debug_only", "title_heading_only"})
+                    Set<String> excludedMatchPolicies) {
+        public BridgeSurfaceProperties {
+            excludedAliasKinds =
+                    Set.copyOf(excludedAliasKinds == null ? Set.of() : excludedAliasKinds);
+            excludedMatchPolicies =
+                    Set.copyOf(excludedMatchPolicies == null ? Set.of() : excludedMatchPolicies);
+        }
+    }
+
     @ConfigurationProperties(prefix = "techpulse.browser.ner-sidecar")
     public record NerSidecarProperties(
             @DefaultValue("false") boolean active,

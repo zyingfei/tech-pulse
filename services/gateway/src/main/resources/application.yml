@@ -117,6 +117,17 @@ techpulse:
       links-max-count: 100
     features:
       debug: false
+    bridge-surface:
+      enabled: true
+      quality-score-floor: 0.0
+      max-ambiguity-score: 0.8
+      excluded-alias-kinds:
+        - common_word
+        - generated
+      excluded-match-policies:
+        - never_surface
+        - debug_only
+        - title_heading_only
 
 management:
   endpoints:

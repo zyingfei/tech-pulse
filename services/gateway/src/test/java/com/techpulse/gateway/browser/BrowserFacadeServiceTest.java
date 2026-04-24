@@ -11,6 +11,7 @@ import com.meilisearch.sdk.Client;
 import com.meilisearch.sdk.Index;
 import com.meilisearch.sdk.SearchRequest;
 import com.meilisearch.sdk.model.Searchable;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.BridgeSurfaceProperties;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.CorroborationProperties;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.DenseRetrievalProperties;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.NerSidecarProperties;
@@ -586,9 +587,11 @@ class BrowserFacadeServiceTest {
                             topicFitProperties(true),
                             denseRetrievalProperties(false),
                             nerSidecarProperties(false),
+                            defaultBridgeSurfaceProperties(),
                             topicFitService(grpcFixture.grpcClients(), true),
                             new ObjectMapper(),
-                            Map.of("custom", (snapshot, context) -> List.of()),
+                            Map.<String, EntityExtractionStrategy>of(
+                                    "custom", (snapshot, context) -> List.of()),
                             dictionary,
                             (text, labels) ->
                                     new NerSidecarClient.SpanResponse(
@@ -632,9 +635,11 @@ class BrowserFacadeServiceTest {
                             topicFitProperties(true),
                             denseRetrievalProperties(false),
                             nerSidecarProperties(true),
+                            defaultBridgeSurfaceProperties(),
                             topicFitService(grpcFixture.grpcClients(), true),
                             new ObjectMapper(),
-                            Map.of("custom", (snapshot, context) -> List.of()),
+                            Map.<String, EntityExtractionStrategy>of(
+                                    "custom", (snapshot, context) -> List.of()),
                             dictionary,
                             (text, labels) ->
                                     new NerSidecarClient.SpanResponse(
@@ -679,9 +684,11 @@ class BrowserFacadeServiceTest {
                             topicFitProperties(true),
                             denseRetrievalProperties(false),
                             nerSidecarProperties(true),
+                            defaultBridgeSurfaceProperties(),
                             topicFitService(grpcFixture.grpcClients(), true),
                             new ObjectMapper(),
-                            Map.of("custom", titleStrategy("postgres", 0.8d)),
+                            Map.<String, EntityExtractionStrategy>of(
+                                    "custom", titleStrategy("postgres", 0.8d)),
                             dictionary,
                             (text, labels) -> {
                                 throw new IllegalStateException("timeout");
@@ -944,6 +951,15 @@ class BrowserFacadeServiceTest {
 
     private static TopicFitService topicFitService(InternalGrpcClients grpcClients, boolean enabled) {
         return new TopicFitService(grpcClients, topicFitProperties(enabled));
+    }
+
+    private static BridgeSurfaceProperties defaultBridgeSurfaceProperties() {
+        return new BridgeSurfaceProperties(
+                true,
+                0.0f,
+                0.8f,
+                java.util.Set.of("common_word", "generated"),
+                java.util.Set.of("never_surface", "debug_only", "title_heading_only"));
     }
 
     private static BrowserFacadeProperties properties(String strategy) {
