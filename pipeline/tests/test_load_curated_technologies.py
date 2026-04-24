@@ -85,6 +85,77 @@ def test_load_curated_technologies_upserts_expected_rows(tmp_path, monkeypatch):
     ) in alias_rows
 
 
+def test_load_curated_technologies_reuses_existing_tech_id_by_lower_name(
+    tmp_path, monkeypatch
+):
+    """If Wikidata already landed "Databricks" under a slug like `databricks`,
+    loading the seed must NOT try to INSERT a second row (uq_technology_lower_name
+    collision). Instead, alias rows should attach to the existing tech_id.
+    """
+    (tmp_path / "curated_technologies.yaml").write_text(
+        """
+technologies:
+  - canonical_name: "Databricks"
+    description: "seed desc should not clobber."
+    homepage_url: "https://www.databricks.com/"
+    aliases: ["databricks"]
+  - canonical_name: "Anthropic"
+    description: "Claude lab"
+    homepage_url: "https://www.anthropic.com/"
+    aliases: ["anthropic"]
+""".lstrip()
+    )
+    monkeypatch.setenv("TECHPULSE_SEEDS_DIR", str(tmp_path))
+
+    class StubCur:
+        def __init__(self):
+            self.executed = []
+            self._next_fetchall = [
+                # Existing-row lookup returns one match: Databricks is already
+                # in the catalog under tech_id "databricks-inc".
+                [("databricks-inc", "Databricks", "databricks-inc")],
+            ]
+            self._next_fetchone = [(False,)]  # no technology.source column
+
+        def execute(self, sql, params=None):
+            self.executed.append(("execute", sql, params))
+
+        def fetchall(self):
+            return self._next_fetchall.pop(0) if self._next_fetchall else []
+
+        def fetchone(self):
+            return self._next_fetchone.pop(0) if self._next_fetchone else None
+
+    calls: list[tuple[str, list]] = []
+
+    def fake_execute_values(cur, sql, rows):
+        calls.append((sql, list(rows)))
+
+    monkeypatch.setattr(load_postgres, "execute_values", fake_execute_values)
+
+    loaded_ids = load_postgres._load_curated_technologies(cur=StubCur())
+
+    # Anthropic was NOT in the lookup so we insert it; Databricks WAS so we don't.
+    assert "anthropic" in loaded_ids
+    assert "databricks-inc" in loaded_ids, (
+        "must reuse the existing databricks-inc id, not try to insert a new "
+        "row that would collide on lower(name)"
+    )
+    # Exactly one technology INSERT (anthropic) + one alias INSERT (both).
+    tech_inserts = [c for c in calls if "INSERT INTO technology\n" in c[0]]
+    assert len(tech_inserts) == 1
+    inserted_ids = {row[0] for row in tech_inserts[0][1]}
+    assert inserted_ids == {"anthropic"}, (
+        f"only the unseen entity should be inserted, got {inserted_ids}"
+    )
+    alias_inserts = [c for c in calls if "INSERT INTO technology_alias" in c[0]]
+    assert len(alias_inserts) == 1
+    alias_tech_ids = {row[0] for row in alias_inserts[0][1]}
+    assert alias_tech_ids == {"databricks-inc", "anthropic"}, (
+        "aliases should point at the existing tech_id for Databricks, not the slug"
+    )
+
+
 def test_load_curated_technologies_missing_file_is_noop(tmp_path, monkeypatch):
     monkeypatch.setenv("TECHPULSE_SEEDS_DIR", str(tmp_path))
 
