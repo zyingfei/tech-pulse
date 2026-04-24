@@ -11,7 +11,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
     ControlPlaneProperties.class,
     BrowserFacadeProperties.CorroborationProperties.class,
     BrowserFacadeProperties.TopicFitProperties.class,
-    BrowserFacadeProperties.DenseRetrievalProperties.class
+    BrowserFacadeProperties.DenseRetrievalProperties.class,
+    BrowserFacadeProperties.NerSidecarProperties.class
 })
 public class Application {
     public static void main(String[] args) {

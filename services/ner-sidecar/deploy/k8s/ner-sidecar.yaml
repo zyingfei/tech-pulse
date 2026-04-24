@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ner-sidecar
+  namespace: techpulse
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ner-sidecar
+  template:
+    metadata:
+      labels:
+        app: ner-sidecar
+    spec:
+      containers:
+        - name: ner-sidecar
+          image: techpulse/ner-sidecar:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: NER_SIDECAR_MODEL_CACHE_DIR
+              value: /data/.cache/gliner
+          volumeMounts:
+            - name: model-cache
+              mountPath: /data
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: 2000m
+              memory: 2Gi
+      volumes:
+        - name: model-cache
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ner-sidecar
+  namespace: techpulse
+spec:
+  type: ClusterIP
+  selector:
+    app: ner-sidecar
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

@@ -13,11 +13,13 @@ import com.meilisearch.sdk.SearchRequest;
 import com.meilisearch.sdk.model.Searchable;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.CorroborationProperties;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.DenseRetrievalProperties;
+import com.techpulse.gateway.browser.BrowserFacadeProperties.NerSidecarProperties;
 import com.techpulse.gateway.browser.BrowserFacadeProperties.TopicFitProperties;
 import com.techpulse.gateway.browser.extraction.AliasDictionaryService;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy;
 import com.techpulse.gateway.browser.extraction.EntityExtractionStrategy.SignalSource;
 import com.techpulse.gateway.browser.extraction.MeiliAcExtractionStrategy;
+import com.techpulse.gateway.browser.extraction.NerSidecarClient;
 import com.techpulse.gateway.browser.extraction.TokenFrequencyExtractionStrategy;
 import com.techpulse.gateway.config.RequestContextFactory;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
@@ -537,6 +539,135 @@ class BrowserFacadeServiceTest {
     }
 
     @Test
+    void nerSidecarShadowModeAddsDebugProvenanceButNotPageEntities() throws Exception {
+        Entity kubernetes = entity("kubernetes", "Kubernetes", "Container orchestration");
+        try (GrpcFixture grpcFixture =
+                grpcFixture(
+                        Map.of(kubernetes.getId(), kubernetes),
+                        request -> SearchEntitiesResponse.getDefaultInstance(),
+                        request -> ResolveAliasResponse.newBuilder().setFound(false).build())) {
+            AliasDictionaryService dictionary = mock(AliasDictionaryService.class);
+            when(dictionary.patternToEntityId()).thenReturn(Map.of("kubernetes", "kubernetes"));
+
+            BrowserFacadeService service =
+                    new BrowserFacadeService(
+                            grpcFixture.grpcClients(),
+                            requestContextFactory(),
+                            properties("custom", true),
+                            corroborationProperties(),
+                            topicFitProperties(true),
+                            denseRetrievalProperties(false),
+                            nerSidecarProperties(false),
+                            topicFitService(grpcFixture.grpcClients(), true),
+                            new ObjectMapper(),
+                            Map.of("custom", (snapshot, context) -> List.of()),
+                            dictionary,
+                            (text, labels) ->
+                                    new NerSidecarClient.SpanResponse(
+                                            List.of(
+                                                    new NerSidecarClient.SpanHit(
+                                                            "Kubernetes",
+                                                            "container technology",
+                                                            0.82d,
+                                                            0,
+                                                            10)),
+                                            false));
+
+            BrowserAnnotationResponse response =
+                    service.annotatePage(request(titleSnapshot("Kubernetes notes")));
+
+            assertThat(response.pageEntities()).isEmpty();
+            assertThat(response.debug()).isNotNull();
+            assertThat(response.debug().candidateSources().get("kubernetes"))
+                    .containsExactly("gliner_span");
+        }
+    }
+
+    @Test
+    void nerSidecarActiveModePromotesAliasMatchedSpanCandidate() throws Exception {
+        Entity kubernetes = entity("kubernetes", "Kubernetes", "Container orchestration");
+        try (GrpcFixture grpcFixture =
+                grpcFixture(
+                        Map.of(kubernetes.getId(), kubernetes),
+                        request -> SearchEntitiesResponse.getDefaultInstance(),
+                        request -> ResolveAliasResponse.newBuilder().setFound(false).build())) {
+            AliasDictionaryService dictionary = mock(AliasDictionaryService.class);
+            when(dictionary.patternToEntityId()).thenReturn(Map.of("kubernetes", "kubernetes"));
+
+            BrowserFacadeService service =
+                    new BrowserFacadeService(
+                            grpcFixture.grpcClients(),
+                            requestContextFactory(),
+                            properties("custom", true),
+                            corroborationProperties(),
+                            topicFitProperties(true),
+                            denseRetrievalProperties(false),
+                            nerSidecarProperties(true),
+                            topicFitService(grpcFixture.grpcClients(), true),
+                            new ObjectMapper(),
+                            Map.of("custom", (snapshot, context) -> List.of()),
+                            dictionary,
+                            (text, labels) ->
+                                    new NerSidecarClient.SpanResponse(
+                                            List.of(
+                                                    new NerSidecarClient.SpanHit(
+                                                            "Kubernetes",
+                                                            "container technology",
+                                                            0.82d,
+                                                            0,
+                                                            10)),
+                                            false));
+
+            BrowserAnnotationResponse response =
+                    service.annotatePage(request(titleSnapshot("Kubernetes notes")));
+
+            assertThat(response.pageEntities())
+                    .extracting(BrowserAnnotationResponse.AnnotationEntity::id)
+                    .containsExactly("kubernetes");
+            assertThat(response.debug().candidateSources().get("kubernetes"))
+                    .contains("gliner_span");
+        }
+    }
+
+    @Test
+    void nerSidecarDegradedFallsBackToPrimaryExtraction(CapturedOutput output) throws Exception {
+        Entity postgres = entity("postgres", "PostgreSQL", "Relational database");
+        try (GrpcFixture grpcFixture =
+                grpcFixture(
+                        Map.of(postgres.getId(), postgres),
+                        request -> SearchEntitiesResponse.getDefaultInstance(),
+                        request -> ResolveAliasResponse.newBuilder().setFound(false).build())) {
+            AliasDictionaryService dictionary = mock(AliasDictionaryService.class);
+            when(dictionary.patternToEntityId()).thenReturn(Map.of("postgresql", "postgres"));
+
+            BrowserFacadeService service =
+                    new BrowserFacadeService(
+                            grpcFixture.grpcClients(),
+                            requestContextFactory(),
+                            properties("custom", true),
+                            corroborationProperties(),
+                            topicFitProperties(true),
+                            denseRetrievalProperties(false),
+                            nerSidecarProperties(true),
+                            topicFitService(grpcFixture.grpcClients(), true),
+                            new ObjectMapper(),
+                            Map.of("custom", titleStrategy("postgres", 0.8d)),
+                            dictionary,
+                            (text, labels) -> {
+                                throw new IllegalStateException("timeout");
+                            });
+
+            BrowserAnnotationResponse response =
+                    service.annotatePage(request(titleSnapshot("PostgreSQL guide")));
+
+            assertThat(response.pageEntities())
+                    .extracting(BrowserAnnotationResponse.AnnotationEntity::id)
+                    .containsExactly("postgres");
+            assertThat(output.getOut()).contains("degraded=ner_sidecar");
+        }
+    }
+
+    @Test
     void annotatePage_debugIncludesCandidateSourcesSummary() throws Exception {
         Entity kubernetes = entity("kubernetes", "Kubernetes", "Container orchestration");
         try (GrpcFixture grpcFixture =
@@ -606,7 +737,7 @@ class BrowserFacadeServiceTest {
                         "ac_heading",
                         "meili_selection",
                         "ac_selection"),
-                Set.of("meili_body", "ac_body", "token_frequency_alias"),
+                Set.of("meili_body", "ac_body", "token_frequency_alias", "gliner_span"),
                 true);
     }
 
@@ -616,6 +747,22 @@ class BrowserFacadeServiceTest {
 
     private static DenseRetrievalProperties denseRetrievalProperties(boolean active) {
         return new DenseRetrievalProperties(active, 0.35d, 25, 250, 4000);
+    }
+
+    private static NerSidecarProperties nerSidecarProperties(boolean active) {
+        return new NerSidecarProperties(
+                active,
+                "http://ner-sidecar:8080",
+                500,
+                4000,
+                0.3d,
+                List.of(
+                        "software tool",
+                        "cloud platform",
+                        "container technology",
+                        "programming language",
+                        "database",
+                        "infrastructure tool"));
     }
 
     private static TopicFitService topicFitService(InternalGrpcClients grpcClients, boolean enabled) {

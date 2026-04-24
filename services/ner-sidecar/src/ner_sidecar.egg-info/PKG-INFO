@@ -1,0 +1,49 @@
+Metadata-Version: 2.4
+Name: ner-sidecar
+Version: 0.1.0
+Summary: TechPulse NER sidecar with GLiNER and spaCy phrase matching
+Requires-Python: >=3.12
+Description-Content-Type: text/markdown
+Requires-Dist: fastapi<1.0,>=0.115
+Requires-Dist: uvicorn[standard]<1.0,>=0.30
+Requires-Dist: gliner>=0.2.16
+Requires-Dist: spacy<4.0,>=3.8
+Requires-Dist: onnxruntime<2.0,>=1.19
+Requires-Dist: pydantic-settings<3.0,>=2.4
+Requires-Dist: httpx<1.0,>=0.27
+Requires-Dist: grpcio<2.0,>=1.68
+Requires-Dist: protobuf<6.0,>=5.29
+Provides-Extra: dev
+Requires-Dist: pytest<9.0,>=8.3; extra == "dev"
+
+# NER Sidecar
+
+Python sidecar for shadow-mode span generation with GLiNER zero-shot NER plus spaCy phrase matching.
+
+## Run
+
+```bash
+pip install -e ".[dev]"
+uvicorn ner_sidecar.main:app --host 0.0.0.0 --port 8080
+```
+
+## Endpoints
+
+- `GET /health`
+- `POST /v1/spans`
+
+## Configuration
+
+- `NER_SIDECAR_MODEL_NAME`
+- `NER_SIDECAR_ENABLED`
+- `NER_SIDECAR_CATALOG_URL`
+- `NER_SIDECAR_MAX_INPUT_CHARS`
+- `NER_SIDECAR_REQUEST_TIMEOUT_MS`
+
+GLiNER model weights are loaded on first startup and cached under `/data/.cache/gliner`.
+
+## Test
+
+```bash
+pytest
+```

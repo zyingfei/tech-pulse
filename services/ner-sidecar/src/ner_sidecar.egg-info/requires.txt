@@ -1,0 +1,12 @@
+fastapi<1.0,>=0.115
+uvicorn[standard]<1.0,>=0.30
+gliner>=0.2.16
+spacy<4.0,>=3.8
+onnxruntime<2.0,>=1.19
+pydantic-settings<3.0,>=2.4
+httpx<1.0,>=0.27
+grpcio<2.0,>=1.68
+protobuf<6.0,>=5.29
+
+[dev]
+pytest<9.0,>=8.3

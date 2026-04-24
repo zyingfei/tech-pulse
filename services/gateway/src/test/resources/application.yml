@@ -46,6 +46,7 @@ techpulse:
         - meili_body
         - ac_body
         - token_frequency_alias
+        - gliner_span
       enabled: true
     topic-fit:
       enabled: true
@@ -59,6 +60,19 @@ techpulse:
       top-k: 25
       timeout-ms: 250
       page-text-char-budget: 4000
+    ner-sidecar:
+      active: false
+      base-url: ""
+      timeout-ms: 500
+      page-text-char-budget: 4000
+      min-span-score: 0.3
+      labels:
+        - software tool
+        - cloud platform
+        - container technology
+        - programming language
+        - database
+        - infrastructure tool
     extraction-defaults:
       visible-text-max-chars: 40000
       selected-text-max-chars: 5000
