@@ -79,7 +79,8 @@ class MeiliAcExtractionStrategyTest {
                 "",
                 "",
                 false,
-                1.5d);
+                1.5d,
+                false);
     }
 
     private static BrowserAnnotateRequest.PageSnapshot bodyOnlySnapshot(String alias) {

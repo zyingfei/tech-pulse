@@ -792,7 +792,10 @@ class BrowserFacadeServiceTest {
                                     new TokenFrequencyExtractionStrategy(grpcClients, properties)),
                             registry);
 
-            service.annotatePage(request(titleSnapshot("PostgreSQL guide")));
+            BrowserAnnotationResponse response =
+                    service.annotatePage(request(titleSnapshot("PostgreSQL guide")));
+
+            assertThat(response.rankers()).isNull();
 
             io.micrometer.observation.tck.TestObservationRegistryAssert.assertThat(registry)
                     .hasObservationWithNameEqualTo("techpulse.browser.annotate")
@@ -809,6 +812,69 @@ class BrowserFacadeServiceTest {
                             "techpulse.browser.annotate.fetch_recommendations");
             io.micrometer.observation.tck.TestObservationRegistryAssert.assertThat(registry)
                     .hasObservationWithNameEqualTo("techpulse.browser.annotate.assemble_response");
+        }
+    }
+
+    @Test
+    void annotatePage_shadowRankingFlagAddsTelemetryAndRankingObservations() throws Exception {
+        Entity postgres = entity("postgres", "PostgreSQL", "Relational database");
+        try (GrpcFixture grpcFixture =
+                grpcFixture(
+                        Map.of(postgres.getId(), postgres),
+                        request -> {
+                            SearchEntitiesResponse.Builder response =
+                                    SearchEntitiesResponse.newBuilder();
+                            if (request.getQuery().toLowerCase().contains("postgres")) {
+                                response.addResults(searchHit(postgres, 1.0f, 0.8f));
+                            }
+                            return response.setTotalCount(response.getResultsCount()).build();
+                        },
+                        request -> ResolveAliasResponse.newBuilder().setFound(false).build())) {
+            InternalGrpcClients grpcClients = grpcFixture.grpcClients();
+            BrowserFacadeProperties properties =
+                    propertiesWithRankingShadow("token_frequency", false);
+            io.micrometer.observation.tck.TestObservationRegistry registry =
+                    io.micrometer.observation.tck.TestObservationRegistry.create();
+            BrowserFacadeService service =
+                    new BrowserFacadeService(
+                            grpcClients,
+                            requestContextFactory(),
+                            properties,
+                            corroborationProperties(),
+                            topicFitProperties(true),
+                            denseRetrievalProperties(false),
+                            topicFitService(grpcClients, true),
+                            new ObjectMapper(),
+                            Map.of(
+                                    "token_frequency",
+                                    new TokenFrequencyExtractionStrategy(grpcClients, properties)),
+                            registry);
+
+            BrowserAnnotationResponse response =
+                    service.annotatePage(request(titleSnapshot("PostgreSQL guide")));
+
+            assertThat(response.rankers()).isNotNull();
+            assertThat(response.rankers().active()).isEqualTo("deterministic_v1");
+            assertThat(response.rankers().shadow()).isEqualTo("ml_ltr_v0");
+            assertThat(response.rankers().activeScores())
+                    .extracting(BrowserAnnotationResponse.RankingScore::id)
+                    .containsExactly("postgres");
+            assertThat(response.rankers().shadowScores())
+                    .extracting(BrowserAnnotationResponse.RankingScore::id)
+                    .containsExactly("postgres");
+            assertThat(response.rankers().rankDiff())
+                    .extracting(BrowserAnnotationResponse.RankingDiff::delta)
+                    .containsExactly(0);
+            io.micrometer.observation.tck.TestObservationRegistryAssert.assertThat(registry)
+                    .hasObservationWithNameEqualTo("techpulse.browser.ranking.active")
+                    .that()
+                    .hasLowCardinalityKeyValue("tp.ranker", "deterministic_v1")
+                    .hasBeenStopped();
+            io.micrometer.observation.tck.TestObservationRegistryAssert.assertThat(registry)
+                    .hasObservationWithNameEqualTo("techpulse.browser.ranking.shadow")
+                    .that()
+                    .hasLowCardinalityKeyValue("tp.ranker", "ml_ltr_v0")
+                    .hasBeenStopped();
         }
     }
 
@@ -970,12 +1036,25 @@ class BrowserFacadeServiceTest {
         return properties(strategy, true, debug);
     }
 
+    private static BrowserFacadeProperties propertiesWithRankingShadow(
+            String strategy, boolean debug) {
+        return properties(strategy, true, debug, true);
+    }
+
     private static BrowserFacadeProperties properties(String strategy, boolean debug) {
         return properties(strategy, true, debug);
     }
 
     private static BrowserFacadeProperties properties(
             String strategy, boolean aliasGovernanceEnabled, boolean debug) {
+        return properties(strategy, aliasGovernanceEnabled, debug, false);
+    }
+
+    private static BrowserFacadeProperties properties(
+            String strategy,
+            boolean aliasGovernanceEnabled,
+            boolean debug,
+            boolean rankingShadowEnabled) {
         return new BrowserFacadeProperties(
                 40_000,
                 5_000,
@@ -1002,7 +1081,8 @@ class BrowserFacadeServiceTest {
                 "",
                 "",
                 false,
-                1.5d);
+                1.5d,
+                rankingShadowEnabled);
     }
 
     private static BrowserAnnotateRequest request(BrowserAnnotateRequest.PageSnapshot snapshot) {

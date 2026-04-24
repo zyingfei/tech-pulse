@@ -124,6 +124,17 @@ suites:
     artifacts:
       - gateway-linking.json
 
+  gateway_ranking_shadow_diff:
+    owner: gateway
+    tier: 1
+    command: JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :services:gateway:test --tests '*BrowserQualityReplay.replaysGatewayRankingShadowDiffWithinTolerance'
+    fixtureGlob: quality/fixtures/gateway-linking/**/*.json
+    flags:
+      - techpulse.browser.ranking.shadow.enabled=true
+    tags: [ranking, shadow]
+    artifacts:
+      - gateway-ranking-shadow-diff.json
+
   # --- Tier 2: hermetic package -------------------------------------
 
   companion_alpha_package:

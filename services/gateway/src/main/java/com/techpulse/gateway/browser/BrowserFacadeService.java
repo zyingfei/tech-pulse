@@ -16,6 +16,15 @@ import com.techpulse.gateway.browser.extraction.NerSidecarClient;
 import com.techpulse.gateway.browser.linking.Anchor;
 import com.techpulse.gateway.browser.linking.EntityLinkingResult;
 import com.techpulse.gateway.browser.linking.EntityLinkingService;
+import com.techpulse.gateway.browser.ranking.CandidateSet;
+import com.techpulse.gateway.browser.ranking.DeterministicV1CandidateProvider;
+import com.techpulse.gateway.browser.ranking.DeterministicV1FeatureExtractor;
+import com.techpulse.gateway.browser.ranking.DeterministicV1PolicyGate;
+import com.techpulse.gateway.browser.ranking.DeterministicV1Ranker;
+import com.techpulse.gateway.browser.ranking.FeatureMap;
+import com.techpulse.gateway.browser.ranking.MlLtrV0ShadowRanker;
+import com.techpulse.gateway.browser.ranking.RankedCandidates;
+import com.techpulse.gateway.browser.ranking.SurfaceableCards;
 import com.techpulse.gateway.config.RequestContextFactory;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
 import com.techpulse.gateway.rest.dto.BrowserAnnotateRequest;
@@ -379,6 +388,8 @@ public class BrowserFacadeService {
 
         obs.lowCardinalityKeyValue("tp.head_status", headStatus);
         obs.lowCardinalityKeyValue("tp.entity_count", String.valueOf(pageEntities.size()));
+        BrowserAnnotationResponse.RankingTelemetry rankingTelemetry =
+                buildRankingTelemetry(pageEntities);
 
         return new BrowserAnnotationResponse(
                 headStatus,
@@ -389,6 +400,7 @@ public class BrowserFacadeService {
                 List.of(),
                 searchLinks,
                 recommendationCards,
+                rankingTelemetry,
                 new BrowserAnnotationResponse.Metadata(
                         requestId,
                         generatedAt,
@@ -408,6 +420,86 @@ public class BrowserFacadeService {
                                 List.of(),
                                 entityLinkingResult)
                         : null);
+    }
+
+    private BrowserAnnotationResponse.RankingTelemetry buildRankingTelemetry(
+            List<BrowserAnnotationResponse.AnnotationEntity> pageEntities) {
+        if (!properties.rankingShadowEnabled()) {
+            return null;
+        }
+
+        DeterministicV1CandidateProvider candidateProvider =
+                new DeterministicV1CandidateProvider(toCandidateSet(pageEntities));
+        CandidateSet candidates = candidateProvider.candidates();
+        FeatureMap features = new DeterministicV1FeatureExtractor().features(candidates);
+        RankedCandidates active =
+                observeStage(
+                        "techpulse.browser.ranking.active",
+                        obs -> {
+                            obs.lowCardinalityKeyValue("tp.ranker", DeterministicV1Ranker.ID);
+                            obs.lowCardinalityKeyValue(
+                                    "tp.candidate_count",
+                                    String.valueOf(candidates.candidates().size()));
+                            return new DeterministicV1Ranker().rank(candidates, features);
+                        });
+        SurfaceableCards surfaceableCards = new DeterministicV1PolicyGate().surface(active);
+        RankedCandidates shadow =
+                observeStage(
+                        "techpulse.browser.ranking.shadow",
+                        obs -> {
+                            obs.lowCardinalityKeyValue("tp.ranker", MlLtrV0ShadowRanker.ID);
+                            obs.lowCardinalityKeyValue(
+                                    "tp.candidate_count",
+                                    String.valueOf(surfaceableCards.cards().size()));
+                            return new MlLtrV0ShadowRanker().rank(candidates, features);
+                        });
+
+        return new BrowserAnnotationResponse.RankingTelemetry(
+                active.ranker(),
+                shadow.ranker(),
+                toRankingScores(active),
+                toRankingScores(shadow),
+                rankDiff(active, shadow));
+    }
+
+    private CandidateSet toCandidateSet(
+            List<BrowserAnnotationResponse.AnnotationEntity> pageEntities) {
+        return new CandidateSet(
+                pageEntities.stream()
+                        .map(
+                                entity ->
+                                        new CandidateSet.Candidate(
+                                                entity.id(), entity.label(), entity.score()))
+                        .toList());
+    }
+
+    private List<BrowserAnnotationResponse.RankingScore> toRankingScores(
+            RankedCandidates rankedCandidates) {
+        return rankedCandidates.candidates().stream()
+                .map(
+                        candidate ->
+                                new BrowserAnnotationResponse.RankingScore(
+                                        candidate.id(), candidate.score(), candidate.rank()))
+                .toList();
+    }
+
+    private List<BrowserAnnotationResponse.RankingDiff> rankDiff(
+            RankedCandidates active, RankedCandidates shadow) {
+        Map<String, Integer> shadowRanks = new HashMap<>();
+        for (RankedCandidates.RankedCandidate candidate : shadow.candidates()) {
+            shadowRanks.put(candidate.id(), candidate.rank());
+        }
+        List<BrowserAnnotationResponse.RankingDiff> diff = new ArrayList<>();
+        for (RankedCandidates.RankedCandidate candidate : active.candidates()) {
+            int shadowRank = shadowRanks.getOrDefault(candidate.id(), 0);
+            diff.add(
+                    new BrowserAnnotationResponse.RankingDiff(
+                            candidate.id(),
+                            candidate.rank(),
+                            shadowRank,
+                            shadowRank - candidate.rank()));
+        }
+        return diff;
     }
 
     private <T> T observeStage(String name, Function<Observation, T> body) {

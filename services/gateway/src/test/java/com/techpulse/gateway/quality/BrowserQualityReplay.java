@@ -61,6 +61,11 @@ class BrowserQualityReplay {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String COMMAND =
             "JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :services:gateway:test --tests '*BrowserQualityReplay*'";
+    private static final String SHADOW_DIFF_COMMAND =
+            "JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :services:gateway:test --tests "
+                    + "'*BrowserQualityReplay.replaysGatewayRankingShadowDiffWithinTolerance'";
+    private static final double MAX_SHADOW_SCORE_DELTA = 0.002d;
+    private static final int MAX_SHADOW_RANK_DELTA = 0;
 
     @Test
     void replaysGatewayLinkingFixtures() throws Exception {
@@ -143,8 +148,116 @@ class BrowserQualityReplay {
         assertThat(regressions).as("gateway linking replay regressions").isEmpty();
     }
 
+    @Test
+    void replaysGatewayRankingShadowDiffWithinTolerance() throws Exception {
+        List<Fixture> fixtures = loadFixtures();
+        assertThat(fixtures).as("gateway linking fixtures").isNotEmpty();
+
+        List<Map<String, Object>> regressions = new ArrayList<>();
+        double maxScoreDelta = 0.0d;
+        int maxRankDelta = 0;
+
+        for (Fixture fixture : fixtures) {
+            ReplayCatalog catalog = catalogFor(fixture);
+            try (GrpcFixture grpcFixture = new GrpcFixture(catalog.entitiesById())) {
+                TestObservationRegistry registry = ObservationTestObservationRegistry.create();
+                BrowserAnnotationResponse response =
+                        service(grpcFixture.grpcClients(), catalog, registry, true)
+                                .annotatePage(requestFor(fixture));
+                ObservationTestObservationRegistry.assertBrowserAnnotateTree(registry);
+                io.micrometer.observation.tck.TestObservationRegistryAssert.assertThat(registry)
+                        .hasObservationWithNameEqualTo("techpulse.browser.ranking.active");
+                io.micrometer.observation.tck.TestObservationRegistryAssert.assertThat(registry)
+                        .hasObservationWithNameEqualTo("techpulse.browser.ranking.shadow");
+
+                BrowserAnnotationResponse.RankingTelemetry rankers = response.rankers();
+                if (rankers == null) {
+                    regressions.add(
+                            regression(fixture.id(), "high", "Expected rankers telemetry block"));
+                    continue;
+                }
+
+                Map<String, BrowserAnnotationResponse.RankingScore> shadowById =
+                        rankers.shadowScores().stream()
+                                .collect(
+                                        LinkedHashMap::new,
+                                        (map, score) -> map.put(score.id(), score),
+                                        Map::putAll);
+                for (BrowserAnnotationResponse.RankingScore activeScore : rankers.activeScores()) {
+                    BrowserAnnotationResponse.RankingScore shadowScore =
+                            shadowById.get(activeScore.id());
+                    if (shadowScore == null) {
+                        regressions.add(
+                                regression(
+                                        fixture.id(),
+                                        "high",
+                                        "Missing shadow score for " + activeScore.id()));
+                        continue;
+                    }
+                    double delta = Math.abs(shadowScore.score() - activeScore.score());
+                    maxScoreDelta = Math.max(maxScoreDelta, delta);
+                    if (delta > MAX_SHADOW_SCORE_DELTA) {
+                        regressions.add(
+                                regression(
+                                        fixture.id(),
+                                        "high",
+                                        "Shadow score delta "
+                                                + delta
+                                                + " above tolerance "
+                                                + MAX_SHADOW_SCORE_DELTA
+                                                + " for "
+                                                + activeScore.id()));
+                    }
+                }
+                for (BrowserAnnotationResponse.RankingDiff diff : rankers.rankDiff()) {
+                    int rankDelta = Math.abs(diff.delta());
+                    maxRankDelta = Math.max(maxRankDelta, rankDelta);
+                    if (rankDelta > MAX_SHADOW_RANK_DELTA) {
+                        regressions.add(
+                                regression(
+                                        fixture.id(),
+                                        "high",
+                                        "Shadow rank delta "
+                                                + rankDelta
+                                                + " above tolerance "
+                                                + MAX_SHADOW_RANK_DELTA
+                                                + " for "
+                                                + diff.id()));
+                    }
+                }
+            }
+        }
+
+        Map<String, Object> metrics =
+                new LinkedHashMap<>(
+                        Map.of(
+                                "fixtures", fixtures.size(),
+                                "maxScoreDelta", maxScoreDelta,
+                                "maxScoreDeltaTolerance", MAX_SHADOW_SCORE_DELTA,
+                                "maxRankDelta", maxRankDelta,
+                                "maxRankDeltaTolerance", MAX_SHADOW_RANK_DELTA));
+        QualityRunReport.write(
+                "gateway_ranking_shadow_diff",
+                "gateway",
+                1,
+                SHADOW_DIFF_COMMAND,
+                metrics,
+                regressions,
+                QualityRunReport.reportPath("gateway-ranking-shadow-diff.json"));
+
+        assertThat(regressions).as("gateway ranking shadow diff regressions").isEmpty();
+    }
+
     private static BrowserFacadeService service(
             InternalGrpcClients grpcClients, ReplayCatalog catalog, TestObservationRegistry registry) {
+        return service(grpcClients, catalog, registry, false);
+    }
+
+    private static BrowserFacadeService service(
+            InternalGrpcClients grpcClients,
+            ReplayCatalog catalog,
+            TestObservationRegistry registry,
+            boolean rankingShadowEnabled) {
         TopicFitService topicFitService = mock(TopicFitService.class);
         when(topicFitService.fitScores(anyString(), anyCollection(), any(RequestContext.class)))
                 .thenReturn(Map.of());
@@ -153,7 +266,7 @@ class BrowserQualityReplay {
         return new BrowserFacadeService(
                 grpcClients,
                 requestContextFactory(),
-                properties(),
+                properties(rankingShadowEnabled),
                 corroboration(),
                 topicFit(),
                 denseRetrieval(),
@@ -387,7 +500,7 @@ class BrowserQualityReplay {
         return factory;
     }
 
-    private static BrowserFacadeProperties properties() {
+    private static BrowserFacadeProperties properties(boolean rankingShadowEnabled) {
         return new BrowserFacadeProperties(
                 40_000,
                 5_000,
@@ -414,7 +527,8 @@ class BrowserQualityReplay {
                 "",
                 "",
                 false,
-                1.5d);
+                1.5d,
+                rankingShadowEnabled);
     }
 
     private static CorroborationProperties corroboration() {

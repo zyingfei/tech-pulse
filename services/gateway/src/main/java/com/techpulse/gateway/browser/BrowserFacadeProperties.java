@@ -45,6 +45,7 @@ public class BrowserFacadeProperties {
     private final List<String> userExcludedDomains;
     private final boolean requestIdRequired;
     private final double coOccurrenceBoost;
+    private final boolean rankingShadowEnabled;
 
     public BrowserFacadeProperties(
             @Value("${techpulse.browser.extraction-defaults.visible-text-max-chars}")
@@ -80,7 +81,8 @@ public class BrowserFacadeProperties {
             @Value("${techpulse.browser.frontend-base-url:}") String frontendBaseUrl,
             @Value("${techpulse.browser.user-excluded-domains:}") String userExcludedDomainsCsv,
             @Value("${techpulse.browser.events.request-id-required:false}") boolean requestIdRequired,
-            @Value("${techpulse.browser.graph.co-occurrence-boost:1.5}") double coOccurrenceBoost) {
+            @Value("${techpulse.browser.graph.co-occurrence-boost:1.5}") double coOccurrenceBoost,
+            @Value("${techpulse.browser.ranking.shadow.enabled:false}") boolean rankingShadowEnabled) {
         this.visibleTextMaxChars = visibleTextMaxChars;
         this.selectedTextMaxChars = selectedTextMaxChars;
         this.headingsMaxCount = headingsMaxCount;
@@ -107,6 +109,7 @@ public class BrowserFacadeProperties {
         this.userExcludedDomains = parseCsv(userExcludedDomainsCsv);
         this.requestIdRequired = requestIdRequired;
         this.coOccurrenceBoost = coOccurrenceBoost;
+        this.rankingShadowEnabled = rankingShadowEnabled;
     }
 
     public int visibleTextMaxChars() {
@@ -211,6 +214,10 @@ public class BrowserFacadeProperties {
 
     public double coOccurrenceBoost() {
         return coOccurrenceBoost;
+    }
+
+    public boolean rankingShadowEnabled() {
+        return rankingShadowEnabled;
     }
 
     private static List<String> parseCsv(String csv) {

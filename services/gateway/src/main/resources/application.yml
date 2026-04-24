@@ -49,6 +49,9 @@ techpulse:
     related-per-entity-limit: 8
     graph:
       co-occurrence-boost: 1.5
+    ranking:
+      shadow:
+        enabled: false
     bridge-suggestion-limit: 6
     search-link-limit: 4
     search-result-limit: 5
