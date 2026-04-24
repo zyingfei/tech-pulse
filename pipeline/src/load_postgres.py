@@ -478,25 +478,70 @@ def _load_curated_technologies(cur) -> set[str]:
     if not entries:
         return set()
 
+    # If Wikidata (or another upstream) already created a technology row
+    # whose lower(name) or canonical_name matches a seed entry, reuse its id
+    # rather than inserting a duplicate. A second INSERT collides on the
+    # `uq_technology_lower_name` unique constraint and the whole load step
+    # fails.
+    existing_tech_lookup: dict[str, str] = {}
+    if hasattr(cur, "execute") and hasattr(cur, "fetchall"):
+        try:
+            cur.execute(
+                "SELECT id, name, canonical_name FROM technology "
+                "WHERE lower(name) = ANY(%s) OR canonical_name = ANY(%s)",
+                (
+                    [
+                        (entry.get("canonical_name") or "").strip().lower()
+                        for entry in entries
+                        if entry.get("canonical_name")
+                    ],
+                    [
+                        _slugify_canonical_name(entry.get("canonical_name") or "")
+                        for entry in entries
+                        if entry.get("canonical_name")
+                    ],
+                ),
+            )
+            for existing_id, name, canonical_name in cur.fetchall() or []:
+                if name:
+                    existing_tech_lookup[name.lower()] = existing_id
+                if canonical_name:
+                    existing_tech_lookup[canonical_name] = existing_id
+        except Exception as exc:  # noqa: BLE001
+            print(f"[load] curated_technologies: existing-row lookup failed: {exc}")
+
     tech_rows: list[tuple[str, str, str, str | None, str | None, float]] = []
     alias_rows: list[tuple[str, str, str, str, str, bool, str]] = []
     seen_aliases: set[tuple[str, str]] = set()
+    tech_ids: set[str] = set()
     for entry in entries:
         canonical = (entry.get("canonical_name") or "").strip()
-        tech_id = _slugify_canonical_name(canonical)
-        if not canonical or not tech_id:
+        slug = _slugify_canonical_name(canonical)
+        if not canonical or not slug:
             continue
-
-        tech_rows.append(
-            (
-                tech_id,
-                tech_id,
-                canonical,
-                (entry.get("description") or "").strip() or None,
-                (entry.get("homepage_url") or "").strip() or None,
-                0.5,
-            )
+        # Prefer an existing tech_id if the catalog already has this entity
+        # (Wikidata ingest may have landed it under a different slug).
+        tech_id = (
+            existing_tech_lookup.get(canonical.lower())
+            or existing_tech_lookup.get(slug)
+            or slug
         )
+        tech_ids.add(tech_id)
+
+        # Only create a new technology row when none exists yet. For rows
+        # the catalog already has, we leave name/canonical_name/description
+        # untouched and just layer aliases on top.
+        if tech_id == slug and tech_id not in existing_tech_lookup.values():
+            tech_rows.append(
+                (
+                    tech_id,
+                    slug,
+                    canonical,
+                    (entry.get("description") or "").strip() or None,
+                    (entry.get("homepage_url") or "").strip() or None,
+                    0.5,
+                )
+            )
         for alias in entry.get("aliases") or []:
             alias_text = str(alias).strip()
             if not alias_text:
@@ -517,10 +562,10 @@ def _load_curated_technologies(cur) -> set[str]:
                 )
             )
 
-    if not tech_rows:
-        return set()
+    if not tech_rows and not alias_rows:
+        return tech_ids
 
-    if _table_has_column(cur, "technology", "source"):
+    if tech_rows and _table_has_column(cur, "technology", "source"):
         execute_values(
             cur,
             """
@@ -537,7 +582,7 @@ def _load_curated_technologies(cur) -> set[str]:
             """,
             [(*row, "curated_bootstrap") for row in tech_rows],
         )
-    else:
+    elif tech_rows:
         execute_values(
             cur,
             """
@@ -572,10 +617,11 @@ def _load_curated_technologies(cur) -> set[str]:
         )
 
     print(
-        f"[load] upserted {len(tech_rows)} curated technologies and "
-        f"{len(alias_rows)} curated aliases from {curated_path.name}"
+        f"[load] upserted {len(tech_rows)} new curated technologies and "
+        f"{len(alias_rows)} curated aliases from {curated_path.name} "
+        f"(total ids touched: {len(tech_ids)})"
     )
-    return {row[0] for row in tech_rows}
+    return tech_ids
 
 
 def _load_curated_aliases(cur, loaded_ids: set) -> None:
