@@ -20,7 +20,9 @@ Environment variables
 
 import argparse
 import os
+import re
 import sys
+import unicodedata
 from pathlib import Path
 
 import polars as pl
@@ -401,9 +403,179 @@ def load_entities_and_aliases(
         # Wikidata P1449 (Stream B) layer on top via separate paths; this
         # one guarantees acronyms the user types match the canonical even
         # when Wikidata nicknames are sparse.
+        # POC-1: ensure ~10 big tech brands are in the catalog even when
+        # Wikidata's class-tree ingest doesn't cover them (Meta Platforms /
+        # Apple Inc. / Anthropic / OpenAI / …). Runs BEFORE curated_aliases
+        # so those brand ids are in loaded_ids by the time alias lookups fire.
+        curated_ids = _load_curated_technologies(cur)
+        loaded_ids.update(curated_ids)
         _load_curated_aliases(cur, loaded_ids)
 
     conn.commit()
+
+
+def _curated_seed_dir() -> Path:
+    # Seeds live OUTSIDE /app/data in the pipeline container (that path is
+    # PVC-mounted and shadows image-baked files); resolve via env var.
+    return Path(os.getenv("TECHPULSE_SEEDS_DIR") or (
+        Path(__file__).resolve().parents[2] / "data" / "seeds"
+    ))
+
+
+def _slugify_canonical_name(text: str | None) -> str:
+    value = unicodedata.normalize("NFKD", str(text or ""))
+    value = "".join(char for char in value if not unicodedata.combining(char))
+    value = value.lower()
+    value = value.replace("&", " and ")
+    value = value.replace("+", " plus ")
+    value = value.replace("#", " sharp ")
+    value = value.replace("/", " ")
+    value = value.replace(".", " ")
+    value = value.replace("_", " ")
+    value = value.replace("-", " ")
+    value = re.sub(r"[^a-z0-9]+", " ", value)
+    return " ".join(value.split()).replace(" ", "-")
+
+
+def _table_has_column(cur, table_name: str, column_name: str) -> bool:
+    if not (hasattr(cur, "execute") and hasattr(cur, "fetchone")):
+        return False
+    cur.execute(
+        """
+        SELECT EXISTS (
+            SELECT FROM information_schema.columns
+            WHERE table_name = %s AND column_name = %s
+        )
+        """,
+        (table_name, column_name),
+    )
+    row = cur.fetchone()
+    return bool(row and row[0])
+
+
+def _load_curated_technologies(cur) -> set[str]:
+    """Read data/seeds/curated_technologies.yaml and upsert guaranteed tech rows.
+
+    Aliases go in with ``match_policy='body_allowed'`` and
+    ``review_status='approved'`` so the gateway's structural short-canonical
+    demotion does NOT fire — these are hand-curated brands we've explicitly
+    vouched for as tech entities.
+    """
+    import yaml  # lazy import — only needed here
+
+    curated_path = _curated_seed_dir() / "curated_technologies.yaml"
+    if not curated_path.exists():
+        print(f"[load] curated_technologies.yaml not found at {curated_path} — skipping")
+        return set()
+
+    try:
+        doc = yaml.safe_load(curated_path.read_text()) or {}
+    except Exception as exc:  # noqa: BLE001
+        print(f"[load] WARNING: failed to parse curated_technologies.yaml: {exc}")
+        return set()
+
+    entries = doc.get("technologies") or []
+    if not entries:
+        return set()
+
+    tech_rows: list[tuple[str, str, str, str | None, str | None, float]] = []
+    alias_rows: list[tuple[str, str, str, str, str, bool, str]] = []
+    seen_aliases: set[tuple[str, str]] = set()
+    for entry in entries:
+        canonical = (entry.get("canonical_name") or "").strip()
+        tech_id = _slugify_canonical_name(canonical)
+        if not canonical or not tech_id:
+            continue
+
+        tech_rows.append(
+            (
+                tech_id,
+                tech_id,
+                canonical,
+                (entry.get("description") or "").strip() or None,
+                (entry.get("homepage_url") or "").strip() or None,
+                0.5,
+            )
+        )
+        for alias in entry.get("aliases") or []:
+            alias_text = str(alias).strip()
+            if not alias_text:
+                continue
+            key = (tech_id, alias_text)
+            if key in seen_aliases:
+                continue
+            seen_aliases.add(key)
+            alias_rows.append(
+                (
+                    tech_id,
+                    alias_text,
+                    "curated_bootstrap",
+                    "canonical",
+                    "body_allowed",
+                    True,
+                    "approved",
+                )
+            )
+
+    if not tech_rows:
+        return set()
+
+    if _table_has_column(cur, "technology", "source"):
+        execute_values(
+            cur,
+            """
+            INSERT INTO technology
+                (id, canonical_name, name, description, homepage_url, quality_score, source)
+            VALUES %s
+            ON CONFLICT (id) DO UPDATE
+                SET canonical_name = EXCLUDED.canonical_name,
+                    name           = EXCLUDED.name,
+                    description    = COALESCE(technology.description, EXCLUDED.description),
+                    homepage_url   = EXCLUDED.homepage_url,
+                    quality_score  = EXCLUDED.quality_score,
+                    source         = EXCLUDED.source
+            """,
+            [(*row, "curated_bootstrap") for row in tech_rows],
+        )
+    else:
+        execute_values(
+            cur,
+            """
+            INSERT INTO technology
+                (id, canonical_name, name, description, homepage_url, quality_score)
+            VALUES %s
+            ON CONFLICT (id) DO UPDATE
+                SET canonical_name = EXCLUDED.canonical_name,
+                    name           = EXCLUDED.name,
+                    description    = COALESCE(technology.description, EXCLUDED.description),
+                    homepage_url   = EXCLUDED.homepage_url,
+                    quality_score  = EXCLUDED.quality_score
+            """,
+            tech_rows,
+        )
+
+    if alias_rows:
+        execute_values(
+            cur,
+            """
+            INSERT INTO technology_alias
+                (tech_id, alias, source, alias_kind, match_policy, surfaceable, review_status)
+            VALUES %s
+            ON CONFLICT (tech_id, alias) DO UPDATE
+                SET source        = EXCLUDED.source,
+                    alias_kind    = EXCLUDED.alias_kind,
+                    match_policy  = EXCLUDED.match_policy,
+                    surfaceable   = EXCLUDED.surfaceable,
+                    review_status = EXCLUDED.review_status
+            """,
+            alias_rows,
+        )
+
+    print(
+        f"[load] upserted {len(tech_rows)} curated technologies and "
+        f"{len(alias_rows)} curated aliases from {curated_path.name}"
+    )
+    return {row[0] for row in tech_rows}
 
 
 def _load_curated_aliases(cur, loaded_ids: set) -> None:

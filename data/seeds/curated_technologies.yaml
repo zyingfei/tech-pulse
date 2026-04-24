@@ -1,0 +1,47 @@
+# data/seeds/curated_technologies.yaml
+#
+# Tech entities we want GUARANTEED in the catalog regardless of
+# Wikidata ingestion scope. Load-path adds missing rows with
+# source='curated_bootstrap'. Aliases from this file AND from
+# curated_aliases.yaml both resolve against the same technology id.
+technologies:
+  - canonical_name: "Meta Platforms"
+    description: "American multinational technology conglomerate, owner of Facebook, Instagram, WhatsApp."
+    homepage_url: "https://about.meta.com/"
+    aliases: ["Meta", "meta"]
+  - canonical_name: "Apple Inc."
+    description: "American multinational technology company, designer of iPhone, Mac, iOS."
+    homepage_url: "https://www.apple.com/"
+    aliases: ["Apple", "apple"]
+  - canonical_name: "Anthropic"
+    description: "American AI safety research company, creator of Claude."
+    homepage_url: "https://www.anthropic.com/"
+    aliases: ["anthropic"]
+  - canonical_name: "OpenAI"
+    description: "American AI research organization, creator of ChatGPT and the GPT model family."
+    homepage_url: "https://openai.com/"
+    aliases: ["openai"]
+  - canonical_name: "Nvidia"
+    description: "American multinational technology company, designer of GPUs for AI and graphics."
+    homepage_url: "https://www.nvidia.com/"
+    aliases: ["NVIDIA", "nvidia"]
+  - canonical_name: "Stripe"
+    description: "American financial technology company, payment processing for online businesses."
+    homepage_url: "https://stripe.com/"
+    aliases: ["stripe"]
+  - canonical_name: "Databricks"
+    description: "American enterprise software company, unified analytics platform built on Apache Spark."
+    homepage_url: "https://www.databricks.com/"
+    aliases: ["databricks"]
+  - canonical_name: "Vercel"
+    description: "American cloud platform for frontend developers, creator of Next.js."
+    homepage_url: "https://vercel.com/"
+    aliases: ["vercel"]
+  - canonical_name: "Figma"
+    description: "Collaborative interface design tool."
+    homepage_url: "https://www.figma.com/"
+    aliases: ["figma"]
+  - canonical_name: "HashiCorp"
+    description: "American software company, creator of Terraform, Vault, Consul, Nomad."
+    homepage_url: "https://www.hashicorp.com/"
+    aliases: ["hashicorp", "HashiCorp"]
