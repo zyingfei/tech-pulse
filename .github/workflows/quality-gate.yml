@@ -69,7 +69,7 @@ jobs:
 
       - name: Run pipeline contract tests
         working-directory: pipeline
-        run: uv run pytest tests/
+        run: uv run --extra dev pytest tests/
 
   tier0-companion:
     name: Tier 0 Browser Companion
@@ -97,6 +97,22 @@ jobs:
     runs-on: self-hosted
     steps:
       - uses: actions/checkout@v4
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: techpulse-browser-companion/package-lock.json
+
+      - name: Install companion dependencies
+        working-directory: techpulse-browser-companion
+        run: npm ci
 
       - name: Validate quality fixtures
         run: bash scripts/quality/validate_fixtures.sh
@@ -140,6 +156,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
 
       - name: Setup uv
         uses: astral-sh/setup-uv@v5
