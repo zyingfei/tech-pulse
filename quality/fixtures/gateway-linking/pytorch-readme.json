@@ -1,0 +1,91 @@
+{
+  "id": "gateway-linking-pytorch-readme",
+  "kind": "gateway_linking",
+  "url": "https://github.com/pytorch/pytorch/blob/main/README.md",
+  "labels": [
+    "gateway",
+    "github",
+    "readme",
+    "repo-proof"
+  ],
+  "input": {
+    "page": {
+      "title": "PyTorch README",
+      "bodySample": "PyTorch is a Python package that provides tensor computation with GPU acceleration and deep neural networks.",
+      "candidateMentions": [
+        "PyTorch",
+        "Python",
+        "CUDA",
+        "GPU"
+      ]
+    },
+    "migratedFixtures": {
+      "bridgeFilter": [
+        {
+          "id": "pytorch_repo_proof",
+          "expected": "keep",
+          "reason": "github repo proof; entity_type=framework",
+          "entity": {
+            "id": "pytorch",
+            "canonical_name": "PyTorch",
+            "entity_type": "framework",
+            "tech_relevance_score": 0.85,
+            "quality_score": 0.95
+          },
+          "aliases": [
+            {
+              "text": "pytorch",
+              "kind": "repo",
+              "match_policy": "body_allowed",
+              "surfaceable": true,
+              "ambiguity_score": 0.0
+            }
+          ]
+        }
+      ],
+      "mentionClassifier": [
+        {
+          "id": "repo_alias_moderate_relevance",
+          "expected": "LINKED",
+          "reason": "repo alias is explicit technology evidence with moderate catalog prior",
+          "features": {
+            "alias_ambiguity_score": 0.2,
+            "alias_kind": "repo",
+            "match_policy": "body_allowed",
+            "entity_type": "tool",
+            "tech_relevance_score": 0.6,
+            "zone": "body",
+            "mention_count": 1,
+            "zone_diversity": 1,
+            "surrounding_tech_count": 1,
+            "topic_fit": null
+          }
+        }
+      ]
+    },
+    "snapshotPath": "inline"
+  },
+  "expect": {
+    "outcome": "render",
+    "expectedAnchors": [
+      "PyTorch",
+      "Python",
+      "CUDA"
+    ],
+    "forbiddenAnchors": [
+      "Torch",
+      "Package"
+    ],
+    "maxForbiddenAnchors": 0,
+    "minExpectedAnchorRecall": 0.67,
+    "expectedCandidateSources": {
+      "PyTorch": [
+        "repo"
+      ]
+    },
+    "topEntityScore": {
+      "min": 0.8
+    }
+  },
+  "notes": "Combines bridge keep coverage from #129 with mention-classifier repo-proof coverage from #130 and curated expansion from #131."
+}

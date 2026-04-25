@@ -422,7 +422,8 @@ class AliasDictionaryServiceTest {
                 "",
                 "",
                 false,
-                1.5d);
+                1.5d,
+                false);
     }
 
     private static Entity entity(String id, String canonicalName, String... aliases) {

@@ -64,7 +64,7 @@ suites:
   bridge_filter_sweep:
     owner: gateway
     tier: 1
-    command: JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :services:gateway:test --tests '*BridgeFilterSweepEval*'
+    command: ./gradlew :services:gateway:test --tests '*BridgeFilterSweepEval*'
     fixtureGlob: services/gateway/src/test/resources/eval/bridge-filter-fixtures.yaml
     tags: [linking, ranking]
     artifacts:
@@ -73,40 +73,71 @@ suites:
   mention_classifier_sweep:
     owner: gateway
     tier: 1
-    command: JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :services:gateway:test --tests '*MentionClassifierSweepEval*'
+    command: ./gradlew :services:gateway:test --tests '*MentionClassifierSweepEval*'
     fixtureGlob: services/gateway/src/test/resources/eval/mention-classifier-fixtures.yaml
     tags: [linking, ranking]
     artifacts:
       - mention-classifier-sweep.json
 
-  curated_aliases_invariant:
+  # NB: command is the leaf invocation (python module entrypoint), not
+  # `scripts/quality/run.sh --suite catalog_gates` — self-referential
+  # re-invocation was causing the dispatcher to infinite-loop when
+  # running Tier 1.
+  catalog_gates:
     owner: pipeline
     tier: 1
-    command: cd pipeline && uv run pytest tests/test_curated_aliases_invariant.py -q
+    command: cd pipeline && ${QUALITY_PYTHON:-uv run python} src/quality/catalog_gates.py catalog
     fixtureGlob: data/seeds/curated_*.yaml
     tags: [data, invariant]
     artifacts:
-      - curated-aliases-invariant.txt
+      - catalog-gates.json
 
-  # Placeholder — implemented by workstream D.
+  index_gates:
+    owner: pipeline
+    tier: 1
+    command: scripts/quality/index_gates.sh
+    fixtureGlob: data/seeds/curated_*.yaml
+    tags: [data, search, invariant]
+    artifacts:
+      - index-gates.json
+
   browser_capture_replay:
     owner: browser-companion
     tier: 1
-    command: cd techpulse-browser-companion && npm run quality:replay
+    command: cd techpulse-browser-companion && npm run quality:replay:browser
     fixtureGlob: quality/fixtures/browser-capture/**/*.json
     tags: [capture, linking]
     artifacts:
       - browser-capture-replay.json
 
-  # Placeholder — implemented by workstream E.
+  browser_capture_refresh:
+    owner: browser-companion
+    tier: 1
+    command: cd techpulse-browser-companion && xvfb-run -a npm run quality:capture -- --suite golden
+    fixtureGlob: quality/fixtures/browser-capture/**/*.json
+    tags: [capture]
+    artifacts:
+      - browser-capture.json
+
   gateway_linking_replay:
     owner: gateway
     tier: 1
-    command: JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :services:gateway:test --tests '*BrowserQualityReplay*'
+    command: ./gradlew :services:gateway:test --tests '*BrowserQualityReplay*'
     fixtureGlob: quality/fixtures/gateway-linking/**/*.json
     tags: [linking]
     artifacts:
-      - gateway-linking-replay.json
+      - gateway-linking.json
+
+  gateway_ranking_shadow_diff:
+    owner: gateway
+    tier: 1
+    command: ./gradlew :services:gateway:test --tests '*BrowserQualityReplay.replaysGatewayRankingShadowDiffWithinTolerance'
+    fixtureGlob: quality/fixtures/gateway-linking/**/*.json
+    flags:
+      - techpulse.browser.ranking.shadow.enabled=true
+    tags: [ranking, shadow]
+    artifacts:
+      - gateway-ranking-shadow-diff.json
 
   # --- Tier 2: hermetic package -------------------------------------
 
@@ -128,6 +159,14 @@ suites:
 
   # --- Tier 3: alpha API replay -------------------------------------
 
+  alpha_deploy:
+    owner: qualityops
+    tier: 3
+    command: scripts/quality/alpha_deploy.sh --auto --run-id "$QUALITY_RUN_ID"
+    tags: [alpha, deploy]
+    artifacts:
+      - alpha-deploy.json
+
   alpha_tracing_smoke:
     owner: qualityops
     tier: 3
@@ -136,7 +175,26 @@ suites:
     artifacts:
       - tracing-smoke.json
 
-  # Implemented by workstream H.
+  # Live pipeline+GraphQL smoke against alpha. Pre-existing script,
+  # surfaced by the registry audit — was not yet discoverable here.
+  pipeline_smoke_live:
+    owner: pipeline
+    tier: 3
+    command: cd pipeline && uv run python tests/smoke_pipeline.py
+    tags: [alpha, e2e, data]
+    artifacts:
+      - pipeline-smoke-live.txt
+
+  # Pre-existing docker-compose smoke. Local alternative to alpha
+  # when infrastructure changes need a quick validation loop.
+  smoke_compose_local:
+    owner: qualityops
+    tier: 2
+    command: scripts/smoke_compose.sh
+    tags: [smoke, compose]
+    artifacts:
+      - smoke-compose.txt
+
   alpha_api_replay:
     owner: gateway
     tier: 3
@@ -151,22 +209,46 @@ suites:
   alpha_browser_e2e:
     owner: browser-companion
     tier: 4
-    command: cd techpulse-browser-companion && npm run quality:alpha:e2e
+    command: cd techpulse-browser-companion && npm run quality:e2e
     fixtureGlob: quality/fixtures/ui-e2e/**/*.json
     tags: [alpha, ui, e2e]
     artifacts:
-      - alpha-browser-e2e.json
-      - alpha-browser-e2e.mp4
+      - browser-e2e.json
+      - "*.png"
+
+  # Pre-existing companion replay suite surfaced by the registry
+  # audit. 7 JSON fixtures already live at
+  # techpulse-browser-companion/fixtures/quality/ (distinct from
+  # workstream C's 13 fixtures under quality/fixtures/). Workstream D
+  # consolidates both corpora in bd tech-pulse-…; this entry is a
+  # bridge until then.
+  browser_e2e_acceptance:
+    owner: browser-companion
+    tier: 4
+    command: cd techpulse-browser-companion && npm run eval:quality
+    fixtureGlob: techpulse-browser-companion/fixtures/quality/**/*.json
+    tags: [alpha, ui, e2e, capture]
+    artifacts:
+      - browser-e2e-acceptance.json
 
   # --- Tier 5: alpha canary / shadow --------------------------------
 
   alpha_baseline_vs_candidate:
     owner: qualityops
     tier: 5
-    command: scripts/quality/alpha_compare.sh
+    command: scripts/quality/alpha_compare.sh --baseline "$QUALITY_ALPHA_BASELINE_URL" --candidate "$QUALITY_ALPHA_CANDIDATE_URL"
+    fixtureGlob: quality/fixtures/browser-capture/**/snapshot.json
     tags: [alpha, ranking, shadow]
     artifacts:
       - alpha-compare.json
+
+  alpha_report:
+    owner: qualityops
+    tier: 5
+    command: scripts/quality/alpha_report.sh
+    tags: [alpha, report]
+    artifacts:
+      - alpha-summary.md
 
 # Suites that exist elsewhere and are pending migration:
 # - services/gateway/src/test/java/.../BrowserFacadeControllerTest.java

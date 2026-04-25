@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://techpulse.local/quality/schemas/capture-fixture.schema.json",
+  "title": "TechPulse Browser Capture Fixture",
+  "type": "object",
+  "required": ["id", "kind", "url", "labels", "input", "expect"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "kind": {
+      "const": "browser_capture"
+    },
+    "url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "labels": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "notes": {
+      "type": "string",
+      "minLength": 1
+    },
+    "input": {
+      "type": "object",
+      "required": ["snapshotPath"],
+      "additionalProperties": true,
+      "properties": {
+        "snapshotPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "expect": {
+      "type": "object",
+      "required": ["outcome"],
+      "additionalProperties": true,
+      "properties": {
+        "outcome": {
+          "enum": ["render", "block", "partial"]
+        },
+        "primaryTextLength": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "minPrimaryTextLength": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxChromeNoiseTermsPresent": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "articleExpectedTermsPresent": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "expectedAnchors": {
+          "$ref": "#/$defs/stringSet"
+        },
+        "forbiddenAnchors": {
+          "$ref": "#/$defs/stringSet"
+        },
+        "maxForbiddenAnchors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "minExpectedAnchorRecall": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "knownRegression": {
+          "$ref": "#/$defs/knownRegression"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "knownRegression": {
+      "type": "object",
+      "required": ["bdIssue", "note"],
+      "additionalProperties": false,
+      "properties": {
+        "bdIssue": {
+          "type": "string",
+          "minLength": 1
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        },
+        "until": {
+          "type": "string",
+          "format": "date"
+        }
+      }
+    },
+    "stringSet": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    }
+  }
+}

@@ -1,0 +1,7 @@
+# QualityOps reports — generated per-run, not checked in except
+# for the reference sample used by schema tests.
+*
+!.gitignore
+!.gitkeep
+!sample/
+!sample/**

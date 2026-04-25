@@ -1,0 +1,32 @@
+{
+  "id": "browser-capture-docs-reference",
+  "kind": "browser_capture",
+  "url": "https://docs.docker.com/engine/",
+  "labels": ["docs", "reference", "vendor-site", "sidebar-heavy"],
+  "input": {
+    "snapshotPath": "inline",
+    "snapshot": {
+      "title": "Docker Engine overview",
+      "domain": "docs.docker.com",
+      "visibleTextSample": "Docker Engine is an open source containerization technology for building and containerizing your applications.",
+      "headingTexts": ["Docker Engine overview", "Docker Engine acts as a client-server application", "Licensing"],
+      "linkTexts": ["Install Docker Engine", "Docker CLI", "containerd", "Docker Desktop"]
+    },
+    "readabilityProbe": {
+      "isProbablyReaderable": true,
+      "parseSucceeded": true,
+      "articleLength": 3200
+    }
+  },
+  "expect": {
+    "outcome": "render",
+    "expectedAnchors": ["Docker Engine", "Docker CLI", "containerd"],
+    "forbiddenAnchors": ["Overview", "Install", "Desktop"],
+    "maxForbiddenAnchors": 0,
+    "minExpectedAnchorRecall": 0.67,
+    "captureKind": "article_like",
+    "articleExpectedTermsPresent": ["containerization", "Docker Engine", "client-server"],
+    "chromeNoiseTermsPresent": []
+  },
+  "notes": "Reference-docs capture case for sidebar-heavy vendor pages."
+}

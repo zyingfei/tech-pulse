@@ -1,0 +1,32 @@
+{
+  "id": "browser-capture-github-readme",
+  "kind": "browser_capture",
+  "url": "https://github.com/pytorch/pytorch/blob/main/README.md",
+  "labels": ["github", "readme", "code-heavy", "repository"],
+  "input": {
+    "snapshotPath": "inline",
+    "snapshot": {
+      "title": "GitHub - pytorch/pytorch: Tensors and Dynamic neural networks in Python with strong GPU acceleration",
+      "domain": "github.com",
+      "visibleTextSample": "PyTorch is a Python package that provides tensor computation with strong GPU acceleration and deep neural networks built on a tape-based autograd system.",
+      "headingTexts": ["PyTorch", "Installation", "Getting Started", "Resources"],
+      "linkTexts": ["docs", "tutorials", "releases", "contributing"]
+    },
+    "readabilityProbe": {
+      "isProbablyReaderable": true,
+      "parseSucceeded": true,
+      "articleLength": 4200
+    }
+  },
+  "expect": {
+    "outcome": "render",
+    "expectedAnchors": ["PyTorch", "Python", "CUDA"],
+    "forbiddenAnchors": ["Torch", "Package"],
+    "maxForbiddenAnchors": 0,
+    "minExpectedAnchorRecall": 0.67,
+    "captureKind": "article_like",
+    "articleExpectedTermsPresent": ["PyTorch", "GPU acceleration", "autograd"],
+    "chromeNoiseTermsPresent": []
+  },
+  "notes": "Covers README capture for repository pages and protects curated-expansion expectations from #131."
+}

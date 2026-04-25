@@ -1,0 +1,32 @@
+{
+  "id": "browser-capture-hn-item",
+  "kind": "browser_capture",
+  "url": "https://news.ycombinator.com/item?id=40100000",
+  "labels": ["hacker-news", "discussion", "single-topic", "comments"],
+  "input": {
+    "snapshotPath": "inline",
+    "snapshot": {
+      "title": "SQLite on the edge | Hacker News",
+      "domain": "news.ycombinator.com",
+      "visibleTextSample": "SQLite on the edge. Comments discuss Cloudflare Workers, D1, WebAssembly, latency, and local-first storage.",
+      "headingTexts": ["SQLite on the edge"],
+      "linkTexts": ["past", "favorite", "discuss", "Cloudflare Workers", "SQLite"]
+    },
+    "readabilityProbe": {
+      "isProbablyReaderable": false,
+      "parseSucceeded": false,
+      "articleLength": 1800
+    }
+  },
+  "expect": {
+    "outcome": "render",
+    "expectedAnchors": ["SQLite", "Cloudflare Workers", "WebAssembly"],
+    "forbiddenAnchors": ["Past", "Favorite", "Discuss"],
+    "maxForbiddenAnchors": 0,
+    "minExpectedAnchorRecall": 0.67,
+    "captureKind": "list_like_coherent",
+    "articleExpectedTermsPresent": ["SQLite", "Cloudflare Workers", "WebAssembly"],
+    "chromeNoiseTermsPresent": []
+  },
+  "notes": "Keeps HN item pages from being treated as generic index pages while still suppressing chrome links."
+}

@@ -1,0 +1,47 @@
+{
+  "id": "ui-e2e-article-ready",
+  "kind": "ui_e2e",
+  "url": "https://engineering.fb.com/2024/04/18/data-infrastructure/velox-open-source-execution-engine/",
+  "labels": [
+    "ui",
+    "e2e",
+    "article",
+    "ready"
+  ],
+  "input": {
+    "scenario": "alpha_browser_article_ready",
+    "page": {
+      "title": "Velox: Meta's open source execution engine",
+      "expectedResponseHeadStatus": "complete",
+      "anchorTitles": [
+        "Velox",
+        "Presto",
+        "Apache Spark"
+      ],
+      "requestId": "quality-fixture-ui-ready"
+    },
+    "snapshotPath": "inline"
+  },
+  "expect": {
+    "outcome": "render",
+    "panelState": "ready",
+    "expectedAnchors": [
+      "Velox",
+      "Presto",
+      "Apache Spark"
+    ],
+    "forbiddenAnchors": [
+      "Open",
+      "Source"
+    ],
+    "maxForbiddenAnchors": 0,
+    "minExpectedAnchorRecall": 0.67,
+    "cardCount": {
+      "min": 3
+    },
+    "groupedTabVisible": true,
+    "debugReportDownloadable": true,
+    "requestIdPresent": true
+  },
+  "notes": "UI golden for the alpha panel ready state after grouped-card work in #131."
+}

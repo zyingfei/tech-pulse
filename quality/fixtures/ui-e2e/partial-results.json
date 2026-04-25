@@ -1,0 +1,46 @@
+{
+  "id": "ui-e2e-partial-results",
+  "kind": "ui_e2e",
+  "url": "https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API",
+  "labels": [
+    "ui",
+    "e2e",
+    "partial",
+    "api-reference"
+  ],
+  "input": {
+    "scenario": "alpha_browser_partial_results",
+    "page": {
+      "title": "Fetch API - Web APIs | MDN",
+      "expectedResponseHeadStatus": "partial",
+      "anchorTitles": [
+        "Fetch API",
+        "XMLHttpRequest"
+      ],
+      "requestId": "quality-fixture-ui-partial"
+    },
+    "snapshotPath": "inline"
+  },
+  "expect": {
+    "outcome": "partial",
+    "panelState": "partial",
+    "expectedAnchors": [
+      "Fetch API",
+      "XMLHttpRequest"
+    ],
+    "forbiddenAnchors": [
+      "Request",
+      "Response",
+      "Headers"
+    ],
+    "maxForbiddenAnchors": 0,
+    "minExpectedAnchorRecall": 0.5,
+    "cardCount": {
+      "min": 2
+    },
+    "groupedTabVisible": true,
+    "debugReportDownloadable": true,
+    "requestIdPresent": true
+  },
+  "notes": "UI golden for partial backend responses retaining useful anchors and a downloadable debug report."
+}

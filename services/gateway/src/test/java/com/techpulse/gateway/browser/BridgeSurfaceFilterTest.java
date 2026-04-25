@@ -406,7 +406,8 @@ class BridgeSurfaceFilterTest {
                 "",
                 "",
                 false,
-                1.5d);
+                1.5d,
+                false);
     }
 
     private static CorroborationProperties corroboration() {

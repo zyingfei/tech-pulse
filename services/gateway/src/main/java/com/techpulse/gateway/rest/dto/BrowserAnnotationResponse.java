@@ -17,6 +17,7 @@ public record BrowserAnnotationResponse(
         List<AnnotationMemoryRecall> memoryRecall,
         List<AnnotationSearchLink> searchLinks,
         List<Recommendation> recommendations,
+        RankingTelemetry rankers,
         Metadata metadata,
         AnnotationDebug debug) {
     public record AnnotationEntity(
@@ -41,6 +42,17 @@ public record BrowserAnnotationResponse(
 
     public record Recommendation(
             String entityId, String canonicalName, double score, List<String> reasonCodes) {}
+
+    public record RankingTelemetry(
+            String active,
+            String shadow,
+            List<RankingScore> activeScores,
+            List<RankingScore> shadowScores,
+            List<RankingDiff> rankDiff) {}
+
+    public record RankingScore(String id, double score, int rank) {}
+
+    public record RankingDiff(String id, int activeRank, int shadowRank, int delta) {}
 
     public record Metadata(
             String requestId,

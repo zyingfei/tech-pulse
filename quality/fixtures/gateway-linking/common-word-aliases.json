@@ -1,0 +1,173 @@
+{
+  "id": "gateway-linking-common-word-aliases",
+  "kind": "gateway_linking",
+  "url": "https://example.com/qualityops/common-word-aliases",
+  "labels": [
+    "gateway",
+    "common-word",
+    "alias-policy",
+    "negative"
+  ],
+  "input": {
+    "page": {
+      "title": "Kubernetes bridges and Tailscale networking notes",
+      "bodySample": "With long-running services, make sure the tagged release does not turn ordinary body words into entity anchors.",
+      "candidateMentions": [
+        "With",
+        "Make",
+        "Long",
+        "Tagged",
+        "Kubernetes",
+        "Tailscale"
+      ]
+    },
+    "migratedFixtures": {
+      "bridgeFilter": [
+        {
+          "id": "with_common_word",
+          "expected": "drop",
+          "reason": "common English preposition; surfaced on K8s bridges",
+          "entity": {
+            "id": "wikidata-with-abc",
+            "canonical_name": "With",
+            "entity_type": "unknown",
+            "tech_relevance_score": 0.65,
+            "quality_score": 0.5
+          },
+          "aliases": [
+            {
+              "text": "With",
+              "kind": "common_word",
+              "match_policy": "title_heading_only",
+              "surfaceable": true,
+              "ambiguity_score": 0.1
+            }
+          ]
+        },
+        {
+          "id": "make_common_word",
+          "expected": "drop",
+          "reason": "build tool alias collides with verb; surfaced on Tailscale bridges",
+          "entity": {
+            "id": "wikidata-gnu-make",
+            "canonical_name": "Make",
+            "entity_type": "unknown",
+            "tech_relevance_score": 0.65,
+            "quality_score": 0.5
+          },
+          "aliases": [
+            {
+              "text": "Make",
+              "kind": "common_word",
+              "match_policy": "title_heading_only",
+              "surfaceable": true,
+              "ambiguity_score": 0.0
+            },
+            {
+              "text": "gnu-make",
+              "kind": "canonical",
+              "match_policy": "body_allowed",
+              "surfaceable": true,
+              "ambiguity_score": 0.0
+            }
+          ]
+        },
+        {
+          "id": "long_common_word",
+          "expected": "drop",
+          "reason": "English modifier; Tailscale bridges",
+          "entity": {
+            "id": "wikidata-long-lang",
+            "canonical_name": "Long",
+            "entity_type": "unknown",
+            "tech_relevance_score": 0.65,
+            "quality_score": 0.4
+          },
+          "aliases": [
+            {
+              "text": "Long",
+              "kind": "common_word",
+              "match_policy": "title_heading_only",
+              "surfaceable": true,
+              "ambiguity_score": 0.2
+            }
+          ]
+        }
+      ],
+      "mentionClassifier": [
+        {
+          "id": "stuff_body_common_word",
+          "expected": "UNLINKED",
+          "reason": "common English word in body; Ntfy alpha page leaked this class",
+          "features": {
+            "alias_ambiguity_score": 0.2,
+            "alias_kind": "common_word",
+            "match_policy": "body_allowed",
+            "entity_type": "generic_word",
+            "tech_relevance_score": 0.0,
+            "zone": "body",
+            "mention_count": 1,
+            "zone_diversity": 1,
+            "surrounding_tech_count": 0,
+            "topic_fit": null
+          }
+        },
+        {
+          "id": "get_body_common_word",
+          "expected": "UNLINKED",
+          "reason": "common verb in body is not entity evidence",
+          "features": {
+            "alias_ambiguity_score": 0.2,
+            "alias_kind": "common_word",
+            "match_policy": "body_allowed",
+            "entity_type": "generic_word",
+            "tech_relevance_score": 0.0,
+            "zone": "body",
+            "mention_count": 1,
+            "zone_diversity": 1,
+            "surrounding_tech_count": 0,
+            "topic_fit": null
+          }
+        },
+        {
+          "id": "c_single_char_body",
+          "expected": "UNLINKED",
+          "reason": "single-character canonical cannot be promoted from body text",
+          "features": {
+            "alias_ambiguity_score": 0.0,
+            "alias_kind": "canonical",
+            "match_policy": "title_heading_only",
+            "entity_type": "programming_language",
+            "tech_relevance_score": 0.65,
+            "zone": "body",
+            "mention_count": 1,
+            "zone_diversity": 1,
+            "surrounding_tech_count": 0,
+            "topic_fit": null
+          }
+        }
+      ]
+    },
+    "snapshotPath": "inline"
+  },
+  "expect": {
+    "outcome": "render",
+    "expectedAnchors": [
+      "Kubernetes",
+      "Tailscale"
+    ],
+    "forbiddenAnchors": [
+      "With",
+      "Make",
+      "Long",
+      "Stuff",
+      "Get",
+      "C"
+    ],
+    "maxForbiddenAnchors": 0,
+    "minExpectedAnchorRecall": 1.0,
+    "unknownTechSpanCount": 0,
+    "bodyOnlyAnchorCount": 0
+  },
+  "notes": "Representative migration of common-word bridge fixtures from #129 and body common-word mention-classifier fixtures from #130."
+}

@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://techpulse.example/quality/schemas/ui-e2e-fixture.schema.json",
+  "title": "UI e2e fixture",
+  "description": "Playwright-driven browser extension e2e fixture. Describes a page the extension will analyze + the expected side-panel outcome. Consumed by workstream D's npm run quality:e2e.",
+  "type": "object",
+  "required": ["id", "kind", "url", "labels", "input", "expect"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "kind": { "const": "ui_e2e" },
+    "url": { "type": "string", "format": "uri" },
+    "labels": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "input": {
+      "type": "object",
+      "required": ["snapshotPath"],
+      "properties": {
+        "snapshotPath": { "type": "string" }
+      }
+    },
+    "expect": {
+      "type": "object",
+      "required": ["outcome"],
+      "properties": {
+        "outcome": { "enum": ["render", "block", "partial"] },
+        "panelState": { "enum": ["ready", "partial", "empty", "blocked", "error"] },
+        "minCardCount": { "type": "integer", "minimum": 0 },
+        "knownRegression": { "$ref": "#/$defs/knownRegression" },
+        "forbiddenCards": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "notes": { "type": "string" }
+  },
+  "$defs": {
+    "knownRegression": {
+      "type": "object",
+      "required": ["bdIssue", "note"],
+      "additionalProperties": false,
+      "properties": {
+        "bdIssue": { "type": "string", "minLength": 1 },
+        "note": { "type": "string", "minLength": 1 },
+        "until": { "type": "string", "format": "date" }
+      }
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "id": "browser-capture-article-longform",
+  "kind": "browser_capture",
+  "url": "https://engineering.fb.com/2024/04/18/data-infrastructure/velox-open-source-execution-engine/",
+  "labels": ["article", "longform", "engineering-blog", "vendor-site"],
+  "input": {
+    "snapshotPath": "inline",
+    "snapshot": {
+      "title": "Velox: Meta's open source execution engine",
+      "domain": "engineering.fb.com",
+      "visibleTextSample": "Velox is an open source C++ database acceleration library for execution engines, used with Presto, Spark, and other data systems.",
+      "headingTexts": ["Velox", "Execution engines", "Open source ecosystem"],
+      "linkTexts": ["Velox", "Presto", "Apache Spark", "C++"]
+    },
+    "readabilityProbe": {
+      "isProbablyReaderable": true,
+      "parseSucceeded": true,
+      "articleLength": 8400
+    }
+  },
+  "expect": {
+    "outcome": "render",
+    "expectedAnchors": ["Velox", "Presto", "Apache Spark"],
+    "forbiddenAnchors": ["Open", "Source", "Engine"],
+    "maxForbiddenAnchors": 0,
+    "minExpectedAnchorRecall": 0.67,
+    "captureKind": "article_like",
+    "articleExpectedTermsPresent": ["Velox", "execution engine", "Presto"],
+    "chromeNoiseTermsPresent": []
+  },
+  "notes": "Longform engineering article case for preserving primary article text over nav/sidebar material."
+}

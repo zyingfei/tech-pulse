@@ -4,3 +4,9 @@
 # reference sample used by the schema tests.
 #
 # Populated by scripts/quality/run.sh and suite harnesses.
+#
+# Only `sample/` is committed (see .gitignore). It holds a frozen
+# Tier-0 + Tier-1 reference run (sample-tier0, sample-tier1) used
+# as a quality-run/v1 schema fixture and as the canonical example
+# embedded in the Browser QualityOps v1 PR description. All other
+# `<runId>/` subdirectories are gitignored.
