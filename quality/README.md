@@ -69,7 +69,7 @@ bash scripts/quality/alpha_api_replay.sh --run-id <runId>
 
 # 3. Baseline vs candidate comparison
 bash scripts/quality/alpha_compare.sh \
-    --baseline https://techpulse-alpha-proxy.zyingfei.workers.dev \
+    --baseline https://alpha.techpulse.example \
     --candidate <candidate-url>
 
 # 4. PR-ready alpha summary

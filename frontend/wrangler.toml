@@ -2,6 +2,9 @@ name = "techpulse-alpha"
 compatibility_date = "2026-04-01"
 pages_build_output_dir = "dist"
 
+[vars]
+ALPHA_PROXY_ORIGIN = "https://alpha.techpulse.example"
+
 [[services]]
 binding = "ALPHA_PROXY"
 service = "techpulse-alpha-proxy"

@@ -9,6 +9,10 @@ locals {
       type  = "plain_text"
       value = "false"
     }
+    ALPHA_PROXY_ORIGIN = {
+      type  = "plain_text"
+      value = var.alpha_proxy_origin
+    }
   }
   pages_frontend_services = {
     ALPHA_PROXY = {

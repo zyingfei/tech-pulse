@@ -6,9 +6,9 @@ depend on schema columns not yet added by Streams A/B/C SKIP gracefully
 instead of failing, so Stream D can land first.
 
 Env gating (via `_require`):
-  BDD_GATEWAY_URL   — e.g. http://192.168.10.133:30080
-  BDD_GRAPHQL_URL   — e.g. http://192.168.10.133:30080/graphql
-  BDD_DB_URL        — e.g. postgresql://techpulse:techpulse@192.168.10.133:30432/techpulse
+  BDD_GATEWAY_URL   — e.g. http://<ALPHA_NODE_IP>:30080
+  BDD_GRAPHQL_URL   — e.g. http://<ALPHA_NODE_IP>:30080/graphql
+  BDD_DB_URL        — e.g. postgresql://techpulse:techpulse@<ALPHA_NODE_IP>:30432/techpulse
 """
 
 from __future__ import annotations

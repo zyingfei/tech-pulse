@@ -94,6 +94,23 @@ class KubernetesJobBackendTest {
     }
 
     @Test
+    void meilisearchMasterKeyComesFromSecret() {
+        Job job = buildJob();
+
+        EnvVar meiliKey =
+                job.getSpec().getTemplate().getSpec().getContainers().get(0).getEnv().stream()
+                        .filter(env -> "MEILI_MASTER_KEY".equals(env.getName()))
+                        .findFirst()
+                        .orElseThrow();
+
+        assertThat(meiliKey.getValue()).isNull();
+        assertThat(meiliKey.getValueFrom()).isNotNull();
+        assertThat(meiliKey.getValueFrom().getSecretKeyRef().getName())
+                .isEqualTo("meilisearch-secrets");
+        assertThat(meiliKey.getValueFrom().getSecretKeyRef().getKey()).isEqualTo("master-key");
+    }
+
+    @Test
     void podSecurityContextSetsFsGroupForSharedCacheAccess() {
         Job job = buildJob();
 

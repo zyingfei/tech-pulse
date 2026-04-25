@@ -8,10 +8,8 @@
 # this script.
 #
 # What it does:
-#   1. `terraform output -raw tunnel_token` from the operator's TF
-#      harness (containerised so the host's terraform version doesn't
-#      matter). The CF API token is read from the harness's .secrets
-#      file and passed via env to the container.
+#   1. `terraform output -raw tunnel_token` from the Terraform module
+#      directory. The CF API token is read from CLOUDFLARE_API_TOKEN.
 #   2. `kubectl create secret generic cloudflared-token -n techpulse`
 #      against the caller's current kubectl context (must be pointed at
 #      the alpha K3s cluster before running).
@@ -21,13 +19,11 @@
 
 set -euo pipefail
 
-HARNESS_DIR="${CLOUDFLARE_HARNESS_DIR:-$HOME/infra/techpulse-alpha-cloudflare}"
-SECRETS_DIR="${HARNESS_DIR}/.secrets"
-API_TOKEN_FILE="${SECRETS_DIR}/cf-api-token"
-# Pre-merge of PR #119, the TF module source is the pr119-pages worktree.
-# Post-merge, it's deploy/cloudflare/terraform on main. Expose the path
-# so the caller can override if the module has moved.
-MODULE_WORKTREE_MOUNT="${CLOUDFLARE_MODULE_WORKTREE:-$HOME/Documents/playground/tech-pulse/.claude/worktrees/pr119-pages}"
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT_DIR=$(CDPATH= cd -- "${SCRIPT_DIR}/../.." && pwd)
+
+HARNESS_DIR="${CLOUDFLARE_HARNESS_DIR:-${ROOT_DIR}/deploy/cloudflare/terraform}"
+MODULE_WORKTREE_MOUNT="${CLOUDFLARE_MODULE_WORKTREE:-${ROOT_DIR}/deploy/cloudflare/terraform}"
 NAMESPACE="${NAMESPACE:-techpulse}"
 SECRET_NAME="${SECRET_NAME:-cloudflared-token}"
 
@@ -37,9 +33,8 @@ if [[ ! -d "${HARNESS_DIR}" ]]; then
     exit 1
 fi
 
-if [[ ! -f "${API_TOKEN_FILE}" ]]; then
-    echo "error: Cloudflare API token not found at ${API_TOKEN_FILE}" >&2
-    echo "hint: the harness's .secrets dir should contain cf-api-token" >&2
+if [[ -z "${CLOUDFLARE_API_TOKEN:-}" ]]; then
+    echo "error: CLOUDFLARE_API_TOKEN is required" >&2
     exit 1
 fi
 
@@ -68,7 +63,7 @@ echo "[bootstrap] secret: ${SECRET_NAME}"
 echo "[bootstrap] extracting tunnel_token from Terraform state…"
 TOKEN=$(
     docker run --rm \
-        -e CLOUDFLARE_API_TOKEN="$(cat "${API_TOKEN_FILE}")" \
+        -e CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN}" \
         -v "${HARNESS_DIR}:${HARNESS_DIR}" \
         -v "${MODULE_WORKTREE_MOUNT}:${MODULE_WORKTREE_MOUNT}:ro" \
         -w "${HARNESS_DIR}" \

@@ -94,7 +94,7 @@ describe('backendClient.sendEvents', () => {
       vi.fn(async () => ({
         ok: true,
         redirected: true,
-        url: 'https://zyingfei.cloudflareaccess.com/cdn-cgi/access/login/backend.example',
+        url: 'https://team.cloudflareaccess.example/cdn-cgi/access/login/backend.example',
         headers: new Headers({ 'content-type': 'text/html; charset=UTF-8' }),
         text: async () => '<!DOCTYPE html><html><body>Cloudflare Access</body></html>',
         json: async () => {

@@ -1,5 +1,5 @@
 {
-  "gateway_url": "http://192.168.10.133:30080/graphql",
+  "gateway_url": "http://localhost:8080/graphql",
   "limit": 20,
   "scorers": [
     "active",

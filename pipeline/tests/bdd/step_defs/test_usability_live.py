@@ -7,11 +7,11 @@ Skipped entirely when the needed env vars are missing so the suite is safe to
 run from a developer laptop without alpha connectivity.
 
 Env vars:
-  BDD_GRAPHQL_URL    e.g. http://192.168.10.133:30080/graphql
-  BDD_DB_URL         e.g. postgresql://techpulse:techpulse@192.168.10.133:30432/techpulse
-  BDD_FRONTEND_URL   e.g. http://192.168.10.133:30173
-  BDD_GATEWAY_URL    e.g. http://192.168.10.133:30080
-  BDD_ADMIN_URL      e.g. http://192.168.10.133:30087
+  BDD_GRAPHQL_URL    e.g. http://<ALPHA_NODE_IP>:30080/graphql
+  BDD_DB_URL         e.g. postgresql://techpulse:techpulse@<ALPHA_NODE_IP>:30432/techpulse
+  BDD_FRONTEND_URL   e.g. http://<ALPHA_NODE_IP>:30173
+  BDD_GATEWAY_URL    e.g. http://<ALPHA_NODE_IP>:30080
+  BDD_ADMIN_URL      e.g. http://<ALPHA_NODE_IP>:30087
 """
 
 from __future__ import annotations

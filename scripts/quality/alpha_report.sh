@@ -72,6 +72,7 @@ fi
 
 ruby -rjson -e '
   path = ARGV.fetch(0)
+  GRAFANA_BASE_URL = ENV.fetch("QUALITY_GRAFANA_BASE_URL", "https://grafana.example")
   report = JSON.parse(File.read(path))
 
   def fmt_ms(value)
@@ -80,7 +81,7 @@ ruby -rjson -e '
 
   def trace_link(trace_id)
     return "-" if trace_id.to_s.empty?
-    "[`#{trace_id}`](https://grafana.zyingfei.com/explore?left={\"datasource\":\"tempo\",\"queries\":[{\"query\":\"#{trace_id}\",\"queryType\":\"traceql\"}]})"
+    "[`#{trace_id}`](#{GRAFANA_BASE_URL}/explore?left={\"datasource\":\"tempo\",\"queries\":[{\"query\":\"#{trace_id}\",\"queryType\":\"traceql\"}]})"
   end
 
   suites = Array(report["suites"])

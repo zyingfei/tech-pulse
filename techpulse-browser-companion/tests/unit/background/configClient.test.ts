@@ -17,8 +17,8 @@ describe('configClient mergeConfig', () => {
   it('keeps the runtime backend base URL when the remote config returns null', () => {
     const runtime = {
       ...DEFAULT_BROWSER_CONFIG,
-      backendBaseUrl: 'http://192.168.10.133:30080',
-      backendHostPatterns: ['http://192.168.10.133:30080/*'],
+      backendBaseUrl: 'http://192.0.2.10:30080',
+      backendHostPatterns: ['http://192.0.2.10:30080/*'],
     };
 
     const merged = mergeConfig(runtime, {
@@ -55,8 +55,8 @@ describe('configClient mergeConfig', () => {
       },
     });
 
-    expect(merged.backendBaseUrl).toBe('http://192.168.10.133:30080');
-    expect(merged.backendHostPatterns).toEqual(['http://192.168.10.133:30080/*']);
+    expect(merged.backendBaseUrl).toBe('http://192.0.2.10:30080');
+    expect(merged.backendHostPatterns).toEqual(['http://192.0.2.10:30080/*']);
     expect(merged.features.groupedTab).toBe(true);
   });
 

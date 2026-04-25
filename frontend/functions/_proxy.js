@@ -1,5 +1,3 @@
-const UPSTREAM_ORIGIN = "https://techpulse-alpha-proxy.zyingfei.workers.dev";
-
 const HOP_BY_HOP_HEADERS = new Set([
   "connection",
   "keep-alive",
@@ -21,7 +19,7 @@ export async function proxyToAlpha({ request, env }) {
     );
   }
 
-  const upstreamOrigin = new URL(UPSTREAM_ORIGIN);
+  const upstreamOrigin = new URL(env.ALPHA_PROXY_ORIGIN || "https://alpha.techpulse.example");
   const incomingUrl = new URL(request.url);
   const targetUrl = new URL(`${incomingUrl.pathname}${incomingUrl.search}`, upstreamOrigin);
   const headers = forwardedHeaders(request.headers, incomingUrl, upstreamOrigin);

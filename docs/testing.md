@@ -85,7 +85,7 @@ cd frontend && npm run build
 
 # Eval round (after deploy)
 EVAL_DIR="data/eval/$(date +%Y%m%d-%H%M)"
-uv run python pipeline/src/run_eval_queries.py --queries data/eval/queries.csv --gateway-url http://192.168.10.133:30080/graphql --output "$EVAL_DIR" --limit 20
+uv run python pipeline/src/run_eval_queries.py --queries data/eval/queries.csv --gateway-url http://<ALPHA_NODE_IP>:30080/graphql --output "$EVAL_DIR" --limit 20
 uv run python pipeline/src/compute_eval_metrics.py --eval-dir "$EVAL_DIR" --hide-test
 uv run python pipeline/src/inspect_eval_failures.py --eval-dir "$EVAL_DIR" --worst-n 10
 uv run python pipeline/src/eval_graduation_gate.py --metrics "$EVAL_DIR/metrics.json" --splits val --margin 0.01

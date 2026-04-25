@@ -74,6 +74,12 @@ variable "alpha_worker_script_name" {
   default     = "techpulse-alpha-proxy"
 }
 
+variable "alpha_proxy_origin" {
+  description = "Origin URL used by the Pages Function when constructing requests for the ALPHA_PROXY service binding."
+  type        = string
+  default     = "https://alpha.techpulse.example"
+}
+
 variable "admin_worker_script_name" {
   description = "Workers script name for the admin alpha proxy in pages-worker mode."
   type        = string

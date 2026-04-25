@@ -27,13 +27,11 @@ spec:
               value: postgresql://techpulse:techpulse@postgres:5432/techpulse
             - name: MEILI_URL
               value: http://meilisearch:7700
-            # Must match MEILI_MASTER_KEY in meilisearch.yaml + gateway.yaml.
-            # Build Search Index stage authenticates as master; a missing key
-            # fails fast with `invalid_api_key`. Moving this to a Secret is
-            # tracked in a follow-up, but keeping the three manifests aligned
-            # in-tree is the current contract.
             - name: MEILI_MASTER_KEY
-              value: techpulse-alpha-master-key
+              valueFrom:
+                secretKeyRef:
+                  name: meilisearch-secrets
+                  key: master-key
             - name: HF_TOKEN
               valueFrom:
                 secretKeyRef:

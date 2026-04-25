@@ -7,9 +7,10 @@ const apiToken = requiredEnv("CLOUDFLARE_API_TOKEN");
 const projectName = process.env.PAGES_PROJECT_NAME || "techpulse-alpha";
 const projectDomain = process.env.PAGES_DOMAIN || `${projectName}.pages.dev`;
 const workerServiceName = process.env.ALPHA_WORKER_SCRIPT_NAME || "techpulse-alpha-proxy";
+const alphaProxyOrigin = process.env.ALPHA_PROXY_ORIGIN || "https://alpha.techpulse.example";
 const accessAppName = process.env.PAGES_ACCESS_APP_NAME || "TechPulse alpha frontend";
 const productionBranch = process.env.PAGES_PRODUCTION_BRANCH || "main";
-const allowedEmails = (process.env.ALPHA_ALLOWED_EMAILS || "zyingfei@gmail.com")
+const allowedEmails = requiredEnv("ALPHA_ALLOWED_EMAILS")
   .split(",")
   .map((email) => email.trim())
   .filter(Boolean);
@@ -105,6 +106,10 @@ function deploymentConfigs() {
       VITE_ENABLE_MOCK_FALLBACK: {
         type: "plain_text",
         value: "false",
+      },
+      ALPHA_PROXY_ORIGIN: {
+        type: "plain_text",
+        value: alphaProxyOrigin,
       },
     },
     services: {

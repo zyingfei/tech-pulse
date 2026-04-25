@@ -24,7 +24,7 @@ packages:
 users:
   - name: root
     ssh_authorized_keys:
-      - ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQDDeRi... zyingfei@Yingfeis-Mac-mini.local
+      - ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQDDeRi... operator@example-host
       - ... (Append all necessary public keys here)
 ssh_pwauth: true
 disable_root: false

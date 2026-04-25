@@ -73,6 +73,7 @@ output="$run_dir/alpha-compare.json"
 
 ruby -rjson -rnet/http -ruri -rdigest -rsecurerandom -rtime -e '
   root, run_id, baseline_url, candidate_url, fixture_glob, output = ARGV
+  grafana_base_url = ENV.fetch("QUALITY_GRAFANA_BASE_URL", "https://grafana.example")
 
   VOLATILE_KEYS = %w[requestId generatedAt trace traceId trace_id traceparent spanId].freeze
 
@@ -248,7 +249,7 @@ ruby -rjson -rnet/http -ruri -rdigest -rsecurerandom -rtime -e '
         "baselineTraceId" => baseline["traceId"],
         "candidateTraceId" => candidate["traceId"],
         "traceId" => candidate["traceId"],
-        "grafanaExplore" => "https://grafana.zyingfei.com/explore?left={\"datasource\":\"tempo\",\"queries\":[{\"query\":\"#{candidate["traceId"]}\",\"queryType\":\"traceql\"}]}"
+        "grafanaExplore" => "#{grafana_base_url}/explore?left={\"datasource\":\"tempo\",\"queries\":[{\"query\":\"#{candidate["traceId"]}\",\"queryType\":\"traceql\"}]}"
       }
     end
   rescue StandardError => e

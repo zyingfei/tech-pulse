@@ -27,7 +27,7 @@ Usage::
     uv run python pipeline/src/run_eval_queries.py \
         --queries data/eval/queries.csv \
         --output  data/eval/20260421-1200/ \
-        --gateway-url http://192.168.10.133:30080/graphql \
+        --gateway-url http://localhost:8080/graphql \
         --limit 20 \
         --scorers active,shadow,baseline-linear
 
@@ -540,8 +540,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     p.add_argument(
         "--gateway-url",
-        default="http://192.168.10.133:30080/graphql",
-        help="GraphQL endpoint (default: alpha cluster)",
+        default="http://localhost:8080/graphql",
+        help="GraphQL endpoint (default: local gateway)",
     )
     p.add_argument(
         "--limit",

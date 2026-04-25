@@ -37,7 +37,10 @@ spec:
               name: http
           env:
             - name: MEILI_MASTER_KEY
-              value: techpulse-alpha-master-key
+              valueFrom:
+                secretKeyRef:
+                  name: meilisearch-secrets
+                  key: master-key
             - name: MEILI_NO_ANALYTICS
               value: "true"
             - name: MEILI_ENV

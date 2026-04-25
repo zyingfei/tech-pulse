@@ -44,13 +44,18 @@ All analysis intelligence remains in TechPulse browser façade endpoints.
 Declared in `wxt.config.ts`:
 
 - `activeTab`
+- `alarms` — flushes locally buffered interaction events on a schedule.
+- `downloads` — supports explicit debug JSON export when browser debug mode is enabled.
 - `scripting`
 - `sidePanel`
 - `storage`
+- `tabs` — reads the active tab URL/title and sends messages to the tab being analyzed.
 
-No static `content_scripts`, no `tabs`, no history permissions.
+No static `content_scripts` and no browsing history API access.
 
-Host permissions are restricted to backend host(s) configured at runtime.
+Host permissions are restricted to backend host(s) configured at build time.
+Optional `http://*/*` / `https://*/*` host permissions are request-only grants
+used when the user explicitly allows page analysis on additional origins.
 
 ## Backend contract boundary
 
@@ -61,7 +66,7 @@ This extension only calls:
 
 No internal GraphQL/gRPC calls are made from the extension.
 
-For alpha builds, all three endpoints route through the Cloudflare Workers VPC proxy (`techpulse-alpha-proxy.zyingfei.workers.dev`). The Worker preserves the extension's `Origin`, `Cookie`, and `Cf-Access-Jwt-Assertion` headers as it fetches the in-cluster gateway via the VPC service. Gateway-side tracing (OTel → Tempo) captures the full `techpulse.browser.annotate*` span tree including upstream catalog / graph / recommendation gRPC calls — see [`docs/architecture/browser-qualityops-v1.md`](../docs/architecture/browser-qualityops-v1.md) for the observability + replay wiring.
+For alpha builds, all three endpoints route through the Cloudflare Access-protected alpha hostname configured in the build environment. The Worker preserves the extension's `Origin`, `Cookie`, and `Cf-Access-Jwt-Assertion` headers as it fetches the in-cluster gateway via the VPC service. Gateway-side tracing (OTel → Tempo) captures the full `techpulse.browser.annotate*` span tree including upstream catalog / graph / recommendation gRPC calls — see [`docs/architecture/browser-qualityops-v1.md`](../docs/architecture/browser-qualityops-v1.md) for the observability + replay wiring.
 
 ## Privacy and extraction guardrails
 
@@ -90,11 +95,12 @@ Use `.env` variables prefixed with `WXT_PUBLIC_` (or project env equivalent):
 - `WXT_PUBLIC_TECHPULSE_USER_EXCLUDED_DOMAINS`: comma-separated domain allow list to exclude
 - `WXT_PUBLIC_TECHPULSE_BROWSER_DEBUG=1` to enable internal debug signal in UI
 
-Two env files ship:
+One env template ships:
 
 - [`.env.example`](.env.example) — template for new contributors.
-- [`.env.local`](.env.local) — local dev against the homelab LAN NodePort (`http://192.168.10.133:30080`).
-- [`.env.alpha`](.env.alpha) — alpha build targeting the Cloudflare Workers VPC proxy at `https://techpulse-alpha-proxy.zyingfei.workers.dev`. Used by `npm run build:alpha` for the alpha tester distribution. See [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
+
+Create `.env.local` for machine-specific local or alpha endpoints. Do not
+commit `.env.local` or real alpha hostnames.
 
 ## Security
 
@@ -102,7 +108,7 @@ The extension must never bundle Cloudflare Access service credentials. Do not ad
 `CF-Access-Client-Id`, `CF-Access-Client-Secret`, `CLIENT_ID`, or `CLIENT_SECRET`
 to source, build env, or generated bundles.
 
-Current state: the alpha Workers VPC tunnel is live ([CF Step 1](../deploy/cloudflare/README.md)); Cloudflare Access JWT validation on the gateway is a follow-up (bd `tech-pulse-2c5o`). Until Access is activated, the alpha build hits the Workers proxy unauthenticated. Once Step 4 lands, gateway requests will use `credentials: "include"` so the browser sends the `CF_Authorization` cookie after the user signs in through Cloudflare Access.
+Alpha builds must target a Cloudflare Access-protected hostname. Gateway requests use `credentials: "include"` so the browser sends the `CF_Authorization` cookie after the user signs in through Cloudflare Access.
 
 `npm run build` (and `npm run build:alpha`) runs `guard:no-secrets`, which greps the built Chrome bundle for Cloudflare Access client credential markers and fails if any are present.
 

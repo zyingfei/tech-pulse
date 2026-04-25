@@ -56,7 +56,7 @@ Useful environment overrides:
 - `TECHPULSE_CFT_BUILD_ID`
   Defaults to `stable` and selects which Chrome for Testing build to install.
 - `TECHPULSE_E2E_BACKEND_BASE`
-  Overrides the backend base URL. Default is `http://127.0.0.1:33080` for stub mode and `http://192.168.10.133:30080` for alpha mode.
+  Overrides the backend base URL. Default is `http://127.0.0.1:33080` for stub mode. Alpha mode requires `TECHPULSE_E2E_BACKEND_BASE`.
 - `TECHPULSE_E2E_PAGE_BASE`
   Overrides the local fixture page host. Default is `http://127.0.0.1:33173`.
 - `TECHPULSE_E2E_HEADLESS=1`
