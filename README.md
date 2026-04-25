@@ -28,6 +28,9 @@ TechPulse is intentionally small enough to run in a homelab, but it follows the 
 - **PostgreSQL + PGVector + Redis** for storage, semantic retrieval, and caching
 - **Redpanda** for streaming signal processing
 - **Python + Polars** for batch ETL and ML pipelines
+- **OpenTelemetry + Grafana Tempo** for distributed tracing across all 8 Java services and the browser façade
+- **Cloudflare Workers VPC** for the alpha external perimeter (remotely-managed tunnel + Workers proxy; Access JWT validation lands in a follow-up)
+- **Browser companion** — thin Chrome side-panel extension ([`techpulse-browser-companion/`](techpulse-browser-companion/README.md)) that defers all ranking/entity intelligence to the façade
 
 ## Project Structure
 
@@ -58,7 +61,10 @@ techpulse/
 │   └── streaming-signal/       # Streaming Signal Service
 ├── pipeline/                   # Python batch ETL
 ├── frontend/                   # Web UI (Vite + React + TypeScript)
-├── deploy/                     # Docker Compose & K3s manifests
+├── techpulse-browser-companion/ # Chrome side-panel extension (MV3 + WXT)
+├── deploy/                     # Docker Compose, K3s manifests, Cloudflare Terraform
+├── quality/                    # QualityOps v1 spine — registry, schemas, fixtures, sample reports
+├── scripts/quality/            # Quality dispatcher + alpha promotion scripts
 └── data/
     ├── raw/                    # downloaded source artifacts (gitignored)
     ├── curated/                # canonical datasets (gitignored)
@@ -102,13 +108,14 @@ Expected order: `make infra -> make pipeline -> make seed-postgres -> make dev -
 
 ### 2. Hosted Validation (CI)
 Automated validation for all contributors and merges.
-- **Trigger:** Pull requests to `main` via [`.github/workflows/pr-validation.yml`](.github/workflows/pr-validation.yml) and pushes to `main` via [`.github/workflows/main-validation.yml`](.github/workflows/main-validation.yml).
-- **Action:** Frontend install/codegen/build plus protobuf generation, Java assemble, and Java test on standard GitHub runners.
+- **Trigger:** Pull requests to `main` via [`.github/workflows/pr-validation.yml`](.github/workflows/pr-validation.yml) and pushes to `main` via [`.github/workflows/main-validation.yml`](.github/workflows/main-validation.yml) (hosted runners, currently flaky; see `Non-Local Integration` below for the authoritative gate).
+- **Quality Gate** via [`.github/workflows/quality-gate.yml`](.github/workflows/quality-gate.yml) runs Tier 0 (contract) + Tier 1 (offline replay) from `quality/registry.yaml` on self-hosted runners. Fails the PR on any Tier 0 regression or non-empty Tier 1 `regressions[]`.
+- **Action:** Frontend install/codegen/build plus protobuf generation, Java assemble, and Java test.
 
 ### 3. Non-Local Integration (Manual)
 The production-aligned execution path on self-hosted resources.
-- **Trigger:** Manual dispatch via [`.github/workflows/non-local-integration.yml`](.github/workflows/non-local-integration.yml).
-- **Action:** Optional batch pipeline, Postgres seed, K3s deploy, shell smoke checks, and browser-facing query checks depending on the selected inputs.
+- **Trigger:** Manual dispatch via [`.github/workflows/non-local-integration.yml`](.github/workflows/non-local-integration.yml), or routed automatically by `scripts/quality/alpha_deploy.sh --auto` based on which paths a PR touches.
+- **Action:** Optional batch pipeline (with `pipeline_stages` to skip the slow feature extraction), Postgres seed, K3s deploy including cloudflared tunnel + Cloudflare Workers VPC wiring, shell smoke checks, and browser-facing query checks depending on the selected inputs.
 
 For a remote Docker target, set `TEST_ENV_HOST` and `TEST_ENV_USER` in your local `.env` file. The `make` targets will use that host for `infra`, `dev`, `seed-postgres`, `ui-preview`, and `smoke`, while leaving the repository free of private hostnames.
 
@@ -126,7 +133,12 @@ Set `PIPELINE_SKIP_GH_ARCHIVE=1` and `PIPELINE_SKIP_HF=1` to force the fast CI-f
 - [Product Requirements](docs/architecture/prd.md)
 - [Technical Specification](docs/architecture/system-architecture.md)
 - [Contract-First Policy](docs/architecture/contract-first.md)
+- [Browser QualityOps v1](docs/architecture/browser-qualityops-v1.md) — registry, report schema, tiered validation, alpha promotion runbook. Daily-command operator guide at [`quality/README.md`](quality/README.md) lands with PR #147.
+- [Tracing smoke harness](scripts/tracing-smoke.sh) — end-to-end OTel validation against alpha
 - [API Reference](docs/api/public-graphql.md) · [gRPC Contracts](docs/api/internal-grpc.md)
+- [Testing methodology](docs/testing.md)
+- [Alpha access + security](docs/security/alpha-access.md)
+- [Cloudflare perimeter runbook](deploy/cloudflare/README.md)
 - [Bootstrap Plan](docs/operations/bootstrap-plan.md)
 
 ## Tech Stack
@@ -143,8 +155,11 @@ Set `PIPELINE_SKIP_GH_ARCHIVE=1` and `PIPELINE_SKIP_HF=1` to force the fast CI-f
 | Streaming | Redpanda + Spring Kafka |
 | ETL | Python 3.11 + Polars + Prefect |
 | ML | XGBoost + ONNX Runtime + sentence-transformers |
-| Observability | Micrometer + Prometheus + Grafana |
+| Observability | Micrometer + OpenTelemetry javaagent + Grafana Tempo + Prometheus |
 | Frontend | Vite + React + TypeScript |
+| Browser companion | Chrome MV3 (WXT + React) |
+| Perimeter (alpha) | Cloudflare Tunnel (remotely-managed) + Cloudflare Workers VPC proxy |
+| Quality spine | QualityOps v1 — `quality/registry.yaml`, `quality-run/v1` schema, `scripts/quality/*` |
 
 Java 25 remains a future experimental target. It is not required for the MVP runtime or CI workflow.
 
