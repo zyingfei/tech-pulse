@@ -138,3 +138,35 @@ def test_index_gate_fails_when_display_name_is_not_searchable(tmp_path, monkeypa
 
     assert failures[0].check == "curated_canonicals_searchable_by_display_name"
     assert failures[0].row_ids == ["Grafana"]
+
+
+def test_index_gate_accepts_separator_variants_in_search_hits(tmp_path, monkeypatch):
+    _write_seeds(
+        tmp_path,
+        """
+        technologies:
+          - canonical_name: "Argo CD"
+            entity_type: tool
+        """,
+        """
+        aliases:
+          - canonical: "Argo CD"
+            aliases: ["argocd", "argo-cd"]
+        """,
+    )
+
+    def fake_search(meili_url, index_name, api_key, query, timeout):
+        del meili_url, index_name, api_key, query, timeout
+        return [{"id": "argo-cd", "name": "argo-cd"}]
+
+    monkeypatch.setattr(catalog_gates, "_search_meili", fake_search)
+
+    failures = catalog_gates.run_index_checks(
+        tmp_path,
+        meili_url="http://meili",
+        meili_key="",
+        index_name="technologies",
+        timeout=0.1,
+    )
+
+    assert failures == []

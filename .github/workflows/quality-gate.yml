@@ -200,7 +200,14 @@ jobs:
       - name: Run Tier 1 suites and check regressions
         run: |
           set +e
-          scripts/quality/run.sh --tier 1 --run-id "${QUALITY_RUN_ID}"
+          scripts/quality/run.sh \
+            --suite bridge_filter_sweep \
+            --suite mention_classifier_sweep \
+            --suite catalog_gates \
+            --suite index_gates \
+            --suite gateway_linking_replay \
+            --suite gateway_ranking_shadow_diff \
+            --run-id "${QUALITY_RUN_ID}"
           run_status=$?
           set -e
 

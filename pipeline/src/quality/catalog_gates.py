@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
@@ -31,6 +32,7 @@ POSITIVE_ENTITY_TYPES = {
     "service",
     "tool",
 }
+SEARCH_LABEL_SEPARATOR_RE = re.compile(r"[^a-z0-9+#]+")
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,11 @@ def _float_value(value: object | None) -> float | None:
         return float(value)
     except (TypeError, ValueError):
         return None
+
+
+def _normalized_search_label(value: object | None) -> str:
+    text = str(value or "").strip().casefold()
+    return SEARCH_LABEL_SEPARATOR_RE.sub("", text)
 
 
 def _catalog_alias_canonical_failures(seed_dir: Path) -> list[GateFailure]:
@@ -190,7 +197,7 @@ def _search_meili(
         {
             "q": query,
             "limit": 5,
-            "attributesToRetrieve": ["id", "name", "canonical_name"],
+            "attributesToRetrieve": ["id", "name", "canonical_name", "aliases"],
         },
         api_key,
         timeout,
@@ -220,9 +227,12 @@ def run_index_checks(
         except (OSError, TimeoutError, urllib.error.URLError, urllib.error.HTTPError) as exc:
             unreachable = str(exc)
             break
+        normalized_display_name = _normalized_search_label(display_name)
         matched = any(
-            str(hit.get("name") or hit.get("canonical_name") or "").strip().casefold()
-            == display_name.casefold()
+            _normalized_search_label(hit.get("name"))
+            == normalized_display_name
+            or _normalized_search_label(hit.get("canonical_name"))
+            == normalized_display_name
             for hit in hits
         )
         if not matched:
