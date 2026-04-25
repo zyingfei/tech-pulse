@@ -515,7 +515,10 @@ describe('sidepanel App', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /Analyze this page/i }));
 
-    const downloadButton = await screen.findByRole('button', { name: /Download Debug Report/i });
+    await screen.findByRole('heading', { name: 'React' });
+
+    const downloadButton = screen.getByRole('button', { name: /Download Debug Report/i });
+    expect(downloadButton).toBeEnabled();
     fireEvent.click(downloadButton);
 
     await waitFor(() => {

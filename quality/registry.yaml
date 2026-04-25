@@ -113,7 +113,7 @@ suites:
   browser_capture_refresh:
     owner: browser-companion
     tier: 1
-    command: cd techpulse-browser-companion && npm run quality:capture -- --suite golden
+    command: cd techpulse-browser-companion && xvfb-run -a npm run quality:capture -- --suite golden
     fixtureGlob: quality/fixtures/browser-capture/**/*.json
     tags: [capture]
     artifacts:

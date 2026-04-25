@@ -124,6 +124,7 @@ jobs:
       QUALITY_RUN_ID: quality-gate-${{ github.run_id }}-${{ github.run_attempt }}
       QUALITY_REPORT_DIR: quality/reports/quality-gate-${{ github.run_id }}-${{ github.run_attempt }}
       QUALITY_SUMMARY: quality/reports/quality-gate-${{ github.run_id }}-${{ github.run_attempt }}/summary.md
+      MEILI_URL: http://127.0.0.1:17700
       MEILI_MASTER_KEY: ${{ secrets.MEILI_MASTER_KEY || 'techpulse-alpha-master-key' }}
     steps:
       - uses: actions/checkout@v4
@@ -176,6 +177,26 @@ jobs:
         working-directory: techpulse-browser-companion
         run: npx playwright install chromium
 
+      - name: Ensure Xvfb
+        run: |
+          if ! command -v xvfb-run >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y xvfb
+          fi
+
+      - name: Port-forward alpha Meilisearch
+        run: |
+          kubectl -n techpulse port-forward svc/meilisearch 17700:7700 >"${RUNNER_TEMP}/meilisearch-port-forward.log" 2>&1 &
+          echo "$!" >"${RUNNER_TEMP}/meilisearch-port-forward.pid"
+          for _ in $(seq 1 20); do
+            if curl -fsS "${MEILI_URL}/health" >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "${RUNNER_TEMP}/meilisearch-port-forward.log"
+          exit 1
+
       - name: Run Tier 1 suites and check regressions
         run: |
           set +e
@@ -212,6 +233,13 @@ jobs:
           if [ "${run_status}" -ne 0 ]; then
             echo "::error::Tier 1 runner exited ${run_status}; see ${report_path}"
             exit "${run_status}"
+          fi
+
+      - name: Stop alpha Meilisearch port-forward
+        if: always()
+        run: |
+          if [ -f "${RUNNER_TEMP}/meilisearch-port-forward.pid" ]; then
+            kill "$(cat "${RUNNER_TEMP}/meilisearch-port-forward.pid")" 2>/dev/null || true
           fi
 
       - name: Upload quality-run/v1 report
