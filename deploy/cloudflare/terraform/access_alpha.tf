@@ -15,7 +15,9 @@ resource "cloudflare_zero_trust_access_application" "alpha" {
   app_launcher_visible      = true
 
   cors_headers = {
-    allowed_origins   = ["chrome-extension://${var.extension_id}"]
+    # Temporary alpha unblock for unpacked extension builds whose Chrome extension ID
+    # is not stable yet. Replace with chrome-extension://<pinned-id> before beta.
+    allowed_origins   = ["chrome-extension://*"]
     allowed_methods   = ["GET", "POST", "OPTIONS"]
     allowed_headers   = ["Content-Type", var.extension_request_id_header]
     allow_credentials = true
