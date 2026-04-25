@@ -44,6 +44,30 @@ variable "workers_subdomain" {
   default     = null
 }
 
+variable "pages_project_enabled" {
+  description = "Whether Terraform should create/manage the Cloudflare Pages project for the external alpha frontend."
+  type        = bool
+  default     = false
+}
+
+variable "pages_project_name" {
+  description = "Cloudflare Pages project name for the external alpha frontend."
+  type        = string
+  default     = "techpulse-alpha"
+}
+
+variable "pages_access_enabled" {
+  description = "Whether Terraform should protect the Pages production hostname with a Cloudflare Access application."
+  type        = bool
+  default     = true
+}
+
+variable "pages_project_production_branch" {
+  description = "Git branch Cloudflare Pages treats as production when using connected Git builds or direct deployments with a branch label."
+  type        = string
+  default     = "main"
+}
+
 variable "alpha_worker_script_name" {
   description = "Workers script name for the standard alpha proxy in pages-worker mode."
   type        = string

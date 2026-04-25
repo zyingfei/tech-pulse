@@ -53,6 +53,8 @@ docker-compose.override.yml
 
 # Build artifacts
 techpulse-starter/bin/
+.wrangler/
+.wrangler-functions-build/
 
 # Beads local runtime/cache/backup — machine-local, not repo state.
 # Canonical issue data lives in https://github.com/zyingfei/dolt-repo

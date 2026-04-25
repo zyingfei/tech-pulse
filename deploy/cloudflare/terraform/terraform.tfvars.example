@@ -39,3 +39,9 @@ extension_id = "REPLACE_WITH_CHROME_EXTENSION_ID"
 # gateway_vpc_hostname = "gateway"
 # gateway_vpc_http_port = 8080
 # When in pages-worker mode, you can leave zone_id / domain / alpha_hostname / admin_hostname blank.
+
+# --- Optional: Cloudflare Pages external frontend ---
+# pages_project_enabled = true
+# pages_project_name = "techpulse-alpha"
+# pages_project_production_branch = "main"
+# pages_access_enabled = true

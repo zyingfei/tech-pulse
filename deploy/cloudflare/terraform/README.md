@@ -4,6 +4,8 @@ Manages the alpha external perimeter as code: one Cloudflare Tunnel,
 two Access applications (alpha + admin), one access policy each, and
 either proxied DNS records or Workers scripts bound to a Workers VPC
 service for the in-cluster gateway.
+It can also manage the optional Cloudflare Pages project used as the
+external alpha frontend.
 
 This is the IaC alternative to the click-through runbook in
 [../README.md](../README.md). Pick one — running both diverges the live
@@ -44,6 +46,32 @@ value in Cloudflare dashboard: Workers & Pages → Overview → the
 | `cloudflare_connectivity_directory_service.alpha_gateway`   | pages-worker  | Workers VPC HTTP service for `gateway.techpulse.svc.cluster.local:8080` over the tunnel.  |
 | `cloudflare_workers_script.{alpha_proxy,admin_proxy}`       | pages-worker  | Pass-through proxies that forward via the `GATEWAY` VPC binding.      |
 | `cloudflare_workers_script_subdomain.{alpha_proxy,admin_proxy}` | pages-worker | Enables the scripts on `*.workers.dev`.                            |
+| `cloudflare_pages_project.frontend`                         | optional      | Pages-hosted React frontend with `/graphql` and `/api/*` routed through a Pages Function service binding. |
+| `cloudflare_zero_trust_access_application.pages_frontend`   | optional      | Access app for the Pages production hostname.                       |
+
+## Optional Cloudflare Pages frontend
+
+Set `pages_project_enabled = true` to manage the Pages project at
+`https://<pages_project_name>.pages.dev`.
+
+The Pages build uses:
+
+```text
+VITE_GRAPHQL_ENDPOINT=/graphql
+VITE_ENABLE_MOCK_FALLBACK=false
+```
+
+That same-origin `/graphql` path is handled by Pages Functions in
+`frontend/functions/`. The function forwards requests through an
+`ALPHA_PROXY` service binding to `techpulse-alpha-proxy`, which already
+owns the Workers VPC binding to the alpha gateway.
+
+When `pages_access_enabled = true`, Terraform also creates the Access
+application for the Pages hostname. Add the resulting
+`pages_frontend_aud` output to the alpha gateway `cloudflare-access`
+secret's `audiences` value alongside the standard and admin app AUDs.
+Without that, the Pages login succeeds at the edge but gateway requests
+will still fail closed with `401`.
 
 ## Workers VPC apply order
 
@@ -148,7 +176,7 @@ For a Workers VPC rollout with both standard and admin Access apps, store the te
 ```bash
 kubectl -n techpulse create secret generic cloudflare-access \
   --from-literal=team-domain="https://<team>.cloudflareaccess.com" \
-  --from-literal=audiences="<alpha-aud>,<admin-aud>" \
+  --from-literal=audiences="<alpha-aud>,<admin-aud>[,<pages-frontend-aud>]" \
   --from-literal=aud="<alpha-aud>"
 ```
 
