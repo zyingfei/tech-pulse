@@ -22,7 +22,7 @@ On each Access application that protects `/api/browser/*`, set:
 ```yaml
 cors:
   allowed_origins:
-    - chrome-extension://<alpha-extension-id>
+    - chrome-extension://* # temporary alpha unblock
   allowed_methods:
     - GET
     - POST
@@ -34,7 +34,10 @@ cors:
   max_age: 600
 ```
 
-The extension ID is visible in `chrome://extensions` with developer mode on. For the internal alpha build it should be deterministic (set `key` in the manifest) so the CF Access config is stable.
+The broad `chrome-extension://*` origin is a temporary alpha unblock for unpacked
+builds. The extension ID is visible in `chrome://extensions` with developer mode
+on. Before beta, make the internal alpha build deterministic by setting `key` in
+the manifest and replace the wildcard with `chrome-extension://<alpha-extension-id>`.
 
 ## Required extension fetch pattern
 
