@@ -133,10 +133,8 @@ Set `PIPELINE_SKIP_GH_ARCHIVE=1` and `PIPELINE_SKIP_HF=1` to force the fast CI-f
 - [Product Requirements](docs/architecture/prd.md)
 - [Technical Specification](docs/architecture/system-architecture.md)
 - [Contract-First Policy](docs/architecture/contract-first.md)
-- [Browser QualityOps v1](docs/architecture/browser-qualityops-v1.md) — registry, report schema, tiered validation, alpha promotion runbook
-- [Entity Linking Architecture (ADR-0005)](docs/architecture/adr-0005-entity-linking-architecture.md) — mention → candidate → anchor
+- [Browser QualityOps v1](docs/architecture/browser-qualityops-v1.md) — registry, report schema, tiered validation, alpha promotion runbook. Daily-command operator guide at [`quality/README.md`](quality/README.md) lands with PR #147.
 - [Tracing smoke harness](scripts/tracing-smoke.sh) — end-to-end OTel validation against alpha
-- [QualityOps operator README](quality/README.md) — daily commands
 - [API Reference](docs/api/public-graphql.md) · [gRPC Contracts](docs/api/internal-grpc.md)
 - [Testing methodology](docs/testing.md)
 - [Alpha access + security](docs/security/alpha-access.md)

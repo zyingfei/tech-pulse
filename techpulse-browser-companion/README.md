@@ -118,7 +118,7 @@ Current state: the alpha Workers VPC tunnel is live ([CF Step 1](../deploy/cloud
 
 ### Quality loops (QualityOps v1)
 
-Workstream D wires the companion into the repo's QualityOps spine — see [`docs/architecture/browser-qualityops-v1.md`](../docs/architecture/browser-qualityops-v1.md) and [`quality/README.md`](../quality/README.md).
+Workstream D wires the companion into the repo's QualityOps spine — see [`docs/architecture/browser-qualityops-v1.md`](../docs/architecture/browser-qualityops-v1.md). The operator `quality/README.md` lands with PR #147.
 
 - `npm run quality:capture` — Playwright refresh of golden snapshots from `quality/fixtures/browser-capture/`
 - `npm run quality:replay:browser` — offline replay against captured snapshots, emits `quality-run/v1` JSON

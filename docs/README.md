@@ -15,7 +15,8 @@ docs/
 │   ├── data-plane.md      # Data-plane services and responsibilities
 │   ├── control-plane.md   # Control-plane services and governance
 │   ├── browser-qualityops-v1.md  # QualityOps spine — registry, schema, CLI, alpha promotion
-│   ├── adr-0005-entity-linking-architecture.md  # Mention → candidate → anchor
+│   ├── browser-companion-shadow.md  # Browser companion active/shadow integration
+│   ├── adr-0004-generic-categorizer.md  # Generic entity categorizer ADR
 │   └── adrs/              # Additional ADRs (alpha Cloudflare Access, etc.)
 │
 ├── api/                   # API contracts
@@ -57,7 +58,7 @@ docs/
 | [`data-plane.md`](architecture/data-plane.md) | Data-plane service design | Service owners |
 | [`control-plane.md`](architecture/control-plane.md) | Control-plane governance | Platform team |
 | [`browser-qualityops-v1.md`](architecture/browser-qualityops-v1.md) | QualityOps spine — one registry, one report schema, tiered validation, alpha promotion | Browser-stack owners |
-| [`adr-0005-entity-linking-architecture.md`](architecture/adr-0005-entity-linking-architecture.md) | Mention → candidate → anchor pipeline | Gateway + pipeline owners |
+| [`browser-companion-shadow.md`](architecture/browser-companion-shadow.md) | Browser companion active/shadow integration | Browser-stack owners |
 | [`testing.md`](testing.md) | Four-tier testing (unit → Mac compose → Mac pipeline → alpha) + eval loop | All engineers |
 | [`public-graphql.md`](api/public-graphql.md) | GraphQL schema reference | Frontend, gateway |
 | [`internal-grpc.md`](api/internal-grpc.md) | gRPC contracts | Service developers |
