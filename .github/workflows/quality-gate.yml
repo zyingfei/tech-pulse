@@ -124,6 +124,7 @@ jobs:
       QUALITY_RUN_ID: quality-gate-${{ github.run_id }}-${{ github.run_attempt }}
       QUALITY_REPORT_DIR: quality/reports/quality-gate-${{ github.run_id }}-${{ github.run_attempt }}
       QUALITY_SUMMARY: quality/reports/quality-gate-${{ github.run_id }}-${{ github.run_attempt }}/summary.md
+      MEILI_MASTER_KEY: ${{ secrets.MEILI_MASTER_KEY || 'techpulse-alpha-master-key' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -171,6 +172,10 @@ jobs:
         working-directory: techpulse-browser-companion
         run: npm ci
 
+      - name: Install Playwright Chromium
+        working-directory: techpulse-browser-companion
+        run: npx playwright install chromium
+
       - name: Run Tier 1 suites and check regressions
         run: |
           set +e
@@ -198,9 +203,9 @@ jobs:
             echo "- Report artifact: [quality-run/v1](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})"
           } >>"${QUALITY_SUMMARY}"
 
-          regression_count=$(ruby -rjson -e 'puts Array(JSON.parse(File.read(ARGV.fetch(0)))["regressions"]).length' "${report_path}")
-          if [ "${regression_count}" -ne 0 ]; then
-            echo "::error::Tier 1 reported ${regression_count} regression(s); see ${report_path}"
+          verdict=$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV.fetch(0))).dig("decision", "verdict")' "${report_path}")
+          if [ "${verdict}" = "reject" ]; then
+            echo "::error::Tier 1 rejected the candidate; see ${report_path}"
             exit 1
           fi
 

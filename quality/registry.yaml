@@ -64,7 +64,7 @@ suites:
   bridge_filter_sweep:
     owner: gateway
     tier: 1
-    command: JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :services:gateway:test --tests '*BridgeFilterSweepEval*'
+    command: ./gradlew :services:gateway:test --tests '*BridgeFilterSweepEval*'
     fixtureGlob: services/gateway/src/test/resources/eval/bridge-filter-fixtures.yaml
     tags: [linking, ranking]
     artifacts:
@@ -73,7 +73,7 @@ suites:
   mention_classifier_sweep:
     owner: gateway
     tier: 1
-    command: JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :services:gateway:test --tests '*MentionClassifierSweepEval*'
+    command: ./gradlew :services:gateway:test --tests '*MentionClassifierSweepEval*'
     fixtureGlob: services/gateway/src/test/resources/eval/mention-classifier-fixtures.yaml
     tags: [linking, ranking]
     artifacts:
@@ -122,7 +122,7 @@ suites:
   gateway_linking_replay:
     owner: gateway
     tier: 1
-    command: JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :services:gateway:test --tests '*BrowserQualityReplay*'
+    command: ./gradlew :services:gateway:test --tests '*BrowserQualityReplay*'
     fixtureGlob: quality/fixtures/gateway-linking/**/*.json
     tags: [linking]
     artifacts:
@@ -131,7 +131,7 @@ suites:
   gateway_ranking_shadow_diff:
     owner: gateway
     tier: 1
-    command: JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :services:gateway:test --tests '*BrowserQualityReplay.replaysGatewayRankingShadowDiffWithinTolerance'
+    command: ./gradlew :services:gateway:test --tests '*BrowserQualityReplay.replaysGatewayRankingShadowDiffWithinTolerance'
     fixtureGlob: quality/fixtures/gateway-linking/**/*.json
     flags:
       - techpulse.browser.ranking.shadow.enabled=true

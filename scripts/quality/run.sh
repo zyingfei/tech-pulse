@@ -170,6 +170,16 @@ echo "Quality run: $run_id"
 echo "Registry: $registry_path"
 echo "Report: $run_dir/report.json"
 
+has_browser_quality_replay() {
+  local test_dir="$repo_dir/services/gateway/src/test/java"
+  if command -v rg >/dev/null 2>&1; then
+    rg -q "class BrowserQualityReplay" "$test_dir" 2>/dev/null
+    return $?
+  fi
+
+  grep -R -q "class BrowserQualityReplay" "$test_dir" 2>/dev/null
+}
+
 selected_tsv="$run_dir/selected-suites.tsv"
 ruby -rjson -e '
   JSON.parse(File.read(ARGV[0])).each do |suite|
@@ -191,7 +201,7 @@ while IFS="$(printf '\t')" read -r suite_name suite_tier suite_command suite_art
       skip_reason="suite command delegates to npm run quality:replay, which is the replay orchestrator in this workstream"
       ;;
     *"BrowserQualityReplay"*)
-      if ! rg -q "class BrowserQualityReplay" "$repo_dir/services/gateway/src/test/java" 2>/dev/null; then
+      if ! has_browser_quality_replay; then
         skip_reason="BrowserQualityReplay is registered as a placeholder but is not implemented in this workstream"
       fi
       ;;
