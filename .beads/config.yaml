@@ -1,4 +1,0 @@
-sync.remote: "git+https://github.com/zyingfei/dolt-repo.git"
-
-dolt.force_push: false
-dolt.database: "tech_pulse"

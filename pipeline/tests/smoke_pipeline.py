@@ -4,8 +4,8 @@ Pipeline smoke test — verifies the full pipeline output on a live environment.
 
 Run against alpha:
   python smoke_pipeline.py \
-    --db-url "postgresql://techpulse:techpulse@192.168.10.133:30432/techpulse" \
-    --gql-url "http://192.168.10.133:30080/graphql" \
+    --db-url "postgresql://techpulse:techpulse@<ALPHA_NODE_IP>:30432/techpulse" \
+    --gql-url "http://<ALPHA_NODE_IP>:30080/graphql" \
     --surface trending_now
 
 All assertions print PASS/FAIL; exits 1 if any fail.

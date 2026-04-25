@@ -43,7 +43,6 @@ Thumbs.db
 .env
 .env.*
 !.env.example
-!techpulse-browser-companion/.env.alpha
 .ssh/
 vault.yaml
 ansible/inventory/
@@ -57,9 +56,9 @@ techpulse-starter/bin/
 .wrangler-functions-build/
 
 # Beads local runtime/cache/backup — machine-local, not repo state.
-# Canonical issue data lives in https://github.com/zyingfei/dolt-repo
-# (PR #18 removed .beads/ tracking from this repo).
+# Canonical issue data lives in a separate private Dolt repository.
 .beads/issues.jsonl
+.beads/config.yaml
 .beads/embeddeddolt/
 .beads/backup/
 .beads/dolt-backup.json
@@ -82,6 +81,9 @@ techpulse-starter/bin/
 # Local work dumps (bd exports, scheduler lock)
 issues_full.json
 ready_full.json
+.agents/
+.claude/
+issues.jsonl
 .claude/scheduled_tasks.lock
 
 # QualityOps reports — generated per-run, not checked in (except sample)

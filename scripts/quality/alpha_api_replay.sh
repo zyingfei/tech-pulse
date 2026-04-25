@@ -52,13 +52,10 @@ if test -z "$run_id"; then
   run_id="alpha-api_$(date -u '+%Y-%m-%dT%H-%M-%SZ')_${git_short}"
 fi
 
-if test -z "$base_url" && test -f "$root_dir/techpulse-browser-companion/.env.alpha"; then
-  base_url=$(
-    sed -n 's/^WXT_PUBLIC_TECHPULSE_ALPHA_HOST_BASE=//p; s/^WXT_PUBLIC_TECHPULSE_BACKEND_BASE=//p' \
-      "$root_dir/techpulse-browser-companion/.env.alpha" | sed -n '1p'
-  )
+if test -z "$base_url"; then
+  echo "QUALITY_ALPHA_URL or --url is required for alpha API replay" >&2
+  exit 2
 fi
-test -n "$base_url" || base_url="https://techpulse-alpha-proxy.zyingfei.workers.dev"
 
 if test -n "${QUALITY_REPORT_DIR:-}"; then
   run_dir=$QUALITY_REPORT_DIR
@@ -70,6 +67,7 @@ output="$run_dir/alpha-api-replay.json"
 
 ruby -rjson -ruri -rdigest -rsecurerandom -rtime -rtempfile -ropen3 -e '
   root, run_id, base_url, fixture_glob, output = ARGV
+  grafana_base_url = ENV.fetch("QUALITY_GRAFANA_BASE_URL", "https://grafana.example")
 
   def deep_fetch_trace(value)
     case value
@@ -259,7 +257,7 @@ ruby -rjson -ruri -rdigest -rsecurerandom -rtime -rtempfile -ropen3 -e '
         "severity" => "high",
         "message" => message,
         "traceId" => echoed_trace,
-        "grafanaExplore" => "https://grafana.zyingfei.com/explore?left={\"datasource\":\"tempo\",\"queries\":[{\"query\":\"#{echoed_trace}\",\"queryType\":\"traceql\"}]}"
+        "grafanaExplore" => "#{grafana_base_url}/explore?left={\"datasource\":\"tempo\",\"queries\":[{\"query\":\"#{echoed_trace}\",\"queryType\":\"traceql\"}]}"
       }
     end
   rescue StandardError => e

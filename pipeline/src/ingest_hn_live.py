@@ -65,7 +65,7 @@ from _coverage import write_coverage
 # Tunables                                                                    #
 # --------------------------------------------------------------------------- #
 
-USER_AGENT = "techpulse-pipeline/1.0 (+https://github.com/zyingfei/tech-pulse)"
+USER_AGENT = "techpulse-pipeline/1.0 (+https://github.com/example/tech-pulse)"
 
 # Polite self-throttle.  250 ms between requests keeps us under Algolia's
 # undocumented-but-observable 5/s per-IP soft-limit with headroom.

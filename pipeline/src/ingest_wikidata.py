@@ -56,7 +56,7 @@ CHECKPOINT_DIR = Path(os.getenv("WIKIDATA_CHECKPOINT_DIR", "data/wikidata/per_ca
 CHECKPOINT_SCHEMA_VERSION = "v2"
 
 HEADERS = {
-    "User-Agent": "TechPulseBot/1.1 (https://github.com/zyingfei/tech-pulse)",
+    "User-Agent": "TechPulseBot/1.1 (https://github.com/example/tech-pulse)",
     "Accept": "application/sparql-results+json",
     "Content-Type": "application/x-www-form-urlencoded",
 }

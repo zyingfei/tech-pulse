@@ -95,7 +95,7 @@ The workflow requires a self-hosted GitHub Actions runner registered to the repo
 **Registering the runner:**
 
 ```bash
-./config.sh --url https://github.com/zyingfei/tech-pulse \
+./config.sh --url https://github.com/<ORG>/tech-pulse \
             --token <RUNNER_TOKEN> \
             --labels self-hosted
 ./run.sh

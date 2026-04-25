@@ -29,7 +29,7 @@
 # Prereqs: curl, jq, openssl. No kubectl / no SSH.
 #
 # Environment:
-#   ALPHA_HOST       default 192.168.10.133 (LAN IP of the k3s node)
+#   ALPHA_HOST       k3s node host/IP (required)
 #   GATEWAY_PORT     default 30080 (NodePort for gateway)
 #   GRAFANA_PORT     default 30091 (NodePort for grafana)
 #   GRAFANA_USER     default admin
@@ -54,7 +54,10 @@
 
 set -euo pipefail
 
-ALPHA_HOST="${ALPHA_HOST:-192.168.10.133}"
+if [[ -z "${ALPHA_HOST:-}" ]]; then
+    echo "error: ALPHA_HOST is required (for example, ALPHA_HOST=<ALPHA_NODE_IP>)" >&2
+    exit 1
+fi
 GATEWAY_PORT="${GATEWAY_PORT:-30080}"
 GRAFANA_PORT="${GRAFANA_PORT:-30091}"
 GRAFANA_USER="${GRAFANA_USER:-admin}"

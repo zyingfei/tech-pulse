@@ -76,7 +76,7 @@ jq -n --arg p "$HTTP_PROXY_URL" '{
     "default": {
       "httpProxy": $p,
       "httpsProxy": $p,
-      "noProxy": "localhost,127.0.0.1,host.docker.internal,192.168.0.0/16,10.0.0.0/8"
+      "noProxy": "localhost,127.0.0.1,host.docker.internal,<LAN_CIDR>"
     }
   },
   "cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]
@@ -112,7 +112,7 @@ colima start --profile tech-pulse \
   --mount-type virtiofs \
   --env HTTPS_PROXY=$HTTP_PROXY_URL \
   --env HTTP_PROXY=$HTTP_PROXY_URL \
-  --env NO_PROXY=localhost,127.0.0.1,host.docker.internal,192.168.0.0/16,10.0.0.0/8
+  --env NO_PROXY=localhost,127.0.0.1,host.docker.internal,<LAN_CIDR>
 ```
 
 **Verify:** `docker info | grep -E "Architecture|Name|HTTPS Proxy"` shows `aarch64`, `colima-tech-pulse`, and (if applicable) the proxy URL.
@@ -130,7 +130,7 @@ colima ssh --profile tech-pulse -- sudo tee /etc/systemd/system/docker.service.d
 [Service]
 Environment="HTTP_PROXY=$HTTP_PROXY_URL"
 Environment="HTTPS_PROXY=$HTTP_PROXY_URL"
-Environment="NO_PROXY=localhost,127.0.0.1,host.docker.internal,192.168.0.0/16,10.0.0.0/8"
+Environment="NO_PROXY=localhost,127.0.0.1,host.docker.internal,<LAN_CIDR>"
 EOF
 
 colima ssh --profile tech-pulse -- sudo systemctl daemon-reload

@@ -196,7 +196,6 @@ WORKFLOW_FIELDS="$workflow_fields_env" ALPHA_COMMANDS="$commands_env" ruby -rjso
     "gatewayImage" => capture(["docker", "image", "inspect", "techpulse/gateway:test-env", "--format", "{{index .RepoDigests 0}}"]),
     "gatewaySourceHash" => capture(["bash", "-lc", "cd #{root.shellescape} && git ls-files -- services/gateway deploy/java-service.Dockerfile gradle/libs.versions.toml build.gradle.kts settings.gradle.kts | sort | xargs shasum -a 256 | shasum -a 256 | cut -c1-12"]),
     "extensionBuild" => sha(File.join(root, "techpulse-browser-companion/package-lock.json")),
-    "alphaEnv" => sha(File.join(root, "techpulse-browser-companion/.env.alpha")),
     "registry" => sha(File.join(root, "quality/registry.yaml"))
   }.compact
 

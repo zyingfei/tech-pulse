@@ -8,7 +8,7 @@
     "dev": "wxt",
     "dev:firefox": "wxt -b firefox",
     "build": "wxt build && npm run guard:no-secrets",
-    "build:alpha": "WXT_MODE=alpha wxt build && npm run guard:no-secrets:alpha",
+    "build:alpha": "WXT_MODE=alpha WXT_PUBLIC_TECHPULSE_BUILD_TARGET=alpha wxt build && npm run guard:no-secrets:alpha",
     "build:firefox": "wxt build -b firefox",
     "zip": "wxt zip",
     "zip:firefox": "wxt zip -b firefox",

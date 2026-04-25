@@ -6,7 +6,6 @@ import { acquireProjectLock, ensureChromeForTestingInstalled } from './cft-utils
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const DEFAULT_STUB_BACKEND_BASE = 'http://127.0.0.1:33080';
-const DEFAULT_ALPHA_BACKEND_BASE = 'http://192.168.10.133:30080';
 const DEFAULT_PAGE_BASE = 'http://127.0.0.1:33173';
 
 const runCommand = (command, args, env) => {
@@ -34,9 +33,12 @@ const runCommand = (command, args, env) => {
 };
 
 const mode = process.env.TECHPULSE_E2E_MODE === 'alpha' ? 'alpha' : 'stub';
+if (mode === 'alpha' && !process.env.TECHPULSE_E2E_BACKEND_BASE) {
+  throw new Error('TECHPULSE_E2E_BACKEND_BASE is required for alpha e2e runs');
+}
 const backendBaseUrl =
   process.env.TECHPULSE_E2E_BACKEND_BASE ??
-  (mode === 'alpha' ? DEFAULT_ALPHA_BACKEND_BASE : DEFAULT_STUB_BACKEND_BASE);
+  DEFAULT_STUB_BACKEND_BASE;
 const pageBaseUrl = process.env.TECHPULSE_E2E_PAGE_BASE ?? DEFAULT_PAGE_BASE;
 const requestedBuildId = process.env.TECHPULSE_CFT_BUILD_ID ?? 'stable';
 

@@ -1,7 +1,7 @@
 # Project Instructions for AI Agents
 
 This file provides instructions and context for AI coding agents working on this project.
-The bd source of truth lives in the separate `zyingfei/dolt-repo` repository.
+The bd source of truth lives in a separate private Dolt repository.
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:ca08a54f -->
 ## Beads Issue Tracker
@@ -53,11 +53,11 @@ bd close <id>         # Complete work
 
 ## Beads Remote & Worktree Setup
 
-The beads Dolt database is synced to `zyingfei/dolt-repo` on GitHub.
+The beads Dolt database is synced to a private Dolt repository.
 
 ```bash
 # Remote is already configured — verify with:
-bd dolt remote list          # → origin  git+https://github.com/zyingfei/dolt-repo.git
+bd dolt remote list          # → origin  git+https://github.com/<ORG>/<DOLT_REPO>.git
 
 # Sync at session start/end:
 bd dolt pull                 # pull latest from remote
@@ -66,12 +66,12 @@ bd dolt push                 # push local commits to remote
 
 **`.beads/config.yaml`** (already set):
 ```yaml
-sync.remote: "git+https://github.com/zyingfei/dolt-repo.git"
+sync.remote: "git+https://github.com/<ORG>/<DOLT_REPO>.git"
 dolt.force_push: true        # allows push even when behind remote (safe for single-writer)
 ```
 
 **Worktree notes:**
-- Worktrees inside the repo (`.claude/worktrees/…`) work automatically — `bd` walks up the tree to find `.beads/`.
+- Worktrees inside the repo work automatically — `bd` walks up the tree to find `.beads/`.
 - Worktrees stored *outside* the repo root require: `export BEADS_DIR=/path/to/tech-pulse/.beads`
 - The `dolt` CLI (`brew install dolt`) is needed for emergency recovery (e.g. `dolt push --force --data-dir .beads/embeddeddolt/tech_pulse origin main`).
 

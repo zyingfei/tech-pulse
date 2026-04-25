@@ -8,8 +8,8 @@ Companion in Chrome and pointing it at a real backend.
 - Node.js 20+ and npm
 - Google Chrome (or any Chromium-based browser with Manifest V3 + side panel)
 - A reachable TechPulse gateway. Three options, in order of convenience:
-  - **Alpha K3s** — `http://192.168.10.133:30080`
-  - **Validation Macs** — `http://192.168.8.194:8080` or `.215:8080`
+  - **Alpha K3s** — `http://<ALPHA_NODE_IP>:30080`
+  - **Validation host** — `http://<LAN_HOST>:8080`
     (full docker-compose stack, closest to production)
   - **Local docker-compose** — `cd deploy && docker-compose up gateway` →
     `http://localhost:8080`
@@ -22,8 +22,8 @@ There are several worktrees for the companion. Use:
 $REPO/techpulse-browser-companion
 ```
 
-(or, when working off a feature branch in a worktree:
-`$REPO/.claude/worktrees/<name>/techpulse-browser-companion`).
+(or, when working off a feature branch in a separate worktree:
+`$REPO/<worktree-name>/techpulse-browser-companion`).
 
 Stale worktrees are easy to confuse — `git log --oneline -1` to confirm
 you're on the branch you mean to test.
@@ -47,8 +47,8 @@ Create `.env.local`:
 ```bash
 # Alpha K3s
 cat > .env.local <<'EOF'
-WXT_PUBLIC_TECHPULSE_BACKEND_BASE=http://192.168.10.133:30080
-WXT_PUBLIC_TECHPULSE_BACKEND_HOSTS=http://192.168.10.133:30080
+WXT_PUBLIC_TECHPULSE_BACKEND_BASE=http://<ALPHA_NODE_IP>:30080
+WXT_PUBLIC_TECHPULSE_BACKEND_HOSTS=http://<ALPHA_NODE_IP>:30080
 WXT_PUBLIC_TECHPULSE_BROWSER_DEBUG=1
 EOF
 ```
@@ -76,7 +76,7 @@ Verify the env propagated:
 
 ```bash
 grep -o '"host_permissions":\[[^]]*\]' .output/chrome-mv3/manifest.json
-# expected: ["http://192.168.10.133:30080/*"]   (or whichever URL you set)
+# expected: ["http://<ALPHA_NODE_IP>:30080/*"]   (or whichever URL you set)
 ```
 
 If you see `https://api.techpulse.example/*`, the env var didn't load —
@@ -85,15 +85,18 @@ double-check `.env.local` exists in this directory and rebuild.
 ## Alpha build
 
 Local development continues to use `.env.local`, which is intentionally
-machine-specific and often points at the LAN NodePort gateway. Alpha
-distribution builds use the checked-in `.env.alpha` file instead:
+machine-specific and often points at a LAN NodePort gateway. Alpha
+distribution builds should provide the Access-protected alpha hostname
+through environment variables:
 
 ```bash
+export WXT_PUBLIC_TECHPULSE_BACKEND_BASE=https://alpha.techpulse.example
+export WXT_PUBLIC_TECHPULSE_BACKEND_HOSTS=https://alpha.techpulse.example
 npm run build:alpha
 ```
 
 The alpha build uses `WXT_MODE=alpha`, points the companion at
-`https://techpulse-alpha-proxy.zyingfei.workers.dev`, and writes to
+the configured Access-protected alpha hostname, and writes to
 `.output-alpha/chrome-mv3/` so it does not replace the local build in
 `.output/chrome-mv3/`.
 
@@ -101,12 +104,8 @@ Verify the alpha manifest before loading it:
 
 ```bash
 grep -o '"host_permissions":\[[^]]*\]' .output-alpha/chrome-mv3/manifest.json
-# expected: ["https://techpulse-alpha-proxy.zyingfei.workers.dev/*"]
+# expected: ["https://alpha.techpulse.example/*"]   (or whichever URL you set)
 ```
-
-Known limitation: the alpha Workers proxy is currently unauthenticated.
-A future Cloudflare Access step will add sign-in once the Access apps and
-AUD values exist.
 
 ## 4. Load (or reload) in Chrome
 
@@ -139,7 +138,7 @@ extension — you still need to click reload in `chrome://extensions`.
      article URL.
    - **Error: Network error reaching backend at <url>: …** — gateway is
      unreachable from this machine. Verify it's running and accessible
-     (e.g. `curl http://192.168.10.133:30080/api/browser/config`).
+     (e.g. `curl http://<ALPHA_NODE_IP>:30080/api/browser/config`).
    - **Error: Backend <url> returned HTTP <code>: …** — backend reached
      but returned a non-2xx response. Read the message; usually a config
      or model issue.

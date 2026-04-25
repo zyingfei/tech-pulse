@@ -276,7 +276,7 @@ services/entity-catalog/.../db/migration/V??__Seed_Browser_Sidepanel.sql    # NE
 services/streaming-signal/.../db/migration/V??__User_Event_RequestId.sql    # NEW — ALTER TABLE user_event ADD COLUMN request_id TEXT + index (request_id)
 services/streaming-signal/.../UserEventConsumer.java                        # +persist UserEventEnvelope.requestId → user_event.request_id
 
-# Extension repo (techpulse-browser-companion, zyingfei/techpulse-browser-companion)
+# Extension repo (techpulse-browser-companion, <ORG>/techpulse-browser-companion)
 src/shared/contracts/annotate.ts                                            # +metadata on BrowserAnnotationResponse
 src/shared/contracts/events.ts                                              # +requestId on BrowserEventEnvelopeBase (nullable);
                                                                              # +upgraded BrowserEventsBatchResponse.rejected mirror:

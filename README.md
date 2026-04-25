@@ -29,7 +29,7 @@ TechPulse is intentionally small enough to run in a homelab, but it follows the 
 - **Redpanda** for streaming signal processing
 - **Python + Polars** for batch ETL and ML pipelines
 - **OpenTelemetry + Grafana Tempo** for distributed tracing across all 8 Java services and the browser façade
-- **Cloudflare Workers VPC** for the alpha external perimeter (remotely-managed tunnel + Workers proxy; Access JWT validation lands in a follow-up)
+- **Cloudflare Workers VPC** for the alpha external perimeter (remotely-managed tunnel + Workers proxy behind Cloudflare Access)
 - **Browser companion** — thin Chrome side-panel extension ([`techpulse-browser-companion/`](techpulse-browser-companion/README.md)) that defers all ranking/entity intelligence to the façade
 
 ## Project Structure

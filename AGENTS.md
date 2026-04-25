@@ -1,7 +1,7 @@
 # Agent Instructions
 
 This project uses **bd** (beads) for issue tracking. Run `bd prime` for full workflow context.
-The bd source of truth lives in the separate `zyingfei/dolt-repo` repository.
+The bd source of truth lives in a separate private Dolt repository.
 
 ## Quick Reference
 
@@ -194,7 +194,7 @@ requests into a bounded worker prompt before invoking.
 ### Worktree gotcha
 
 When running `codex` directly (not through the skill) from a git
-worktree under `.claude/worktrees/…` or `.codex/worktrees/…`, pass
+worktree under a tool-managed worktree directory, pass
 `--config` explicitly so Codex doesn't fail to locate the project
 config. The `/codex-implement` skill handles this for you.
 

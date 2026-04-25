@@ -63,7 +63,10 @@ spec:
             - name: MEILI_URL
               value: http://meilisearch:7700
             - name: MEILI_MASTER_KEY
-              value: techpulse-alpha-master-key
+              valueFrom:
+                secretKeyRef:
+                  name: meilisearch-secrets
+                  key: master-key
             # Gateway now reads feature_snapshot + trend_metric directly for
             # the dataFreshness chip (see DataFreshnessDatafetcher). Point it
             # at the cluster Postgres the same way every other Java service

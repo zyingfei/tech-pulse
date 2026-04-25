@@ -102,7 +102,7 @@ Iteration happens on train+val. Test is revealed once per PR.
 uv run python pipeline/src/run_eval_queries.py \
     --queries data/eval/queries.csv \
     --ground-truth data/eval/ground_truth.csv \
-    --gateway-url http://192.168.10.133:30080/graphql \
+    --gateway-url http://<ALPHA_NODE_IP>:30080/graphql \
     --output data/eval/$(date +%Y%m%d-%H%M) \
     --limit 20
 

@@ -56,8 +56,8 @@ Pages serves the static Vite bundle. Pages Functions own `/graphql` and
 binding to the existing `techpulse-alpha-proxy` Worker and its Workers
 VPC gateway path.
 
-This is intentionally different from the k3s NodePort at
-`http://192.168.10.133:30173/`. The NodePort remains an internal/static
+This is intentionally different from any k3s NodePort at
+`http://<ALPHA_NODE_IP>:30173/`. The NodePort remains an internal/static
 preview shell. In the alpha profile the gateway requires Cloudflare
 Access JWT validation, so direct NodePort `/graphql` calls return `401`
 unless a separate internal-auth path is added later.
