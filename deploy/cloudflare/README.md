@@ -69,7 +69,8 @@ Each Access application has a unique *Application Audience* tag. Capture both:
 
 ```bash
 # Zero Trust → Access → Applications → TechPulse alpha → Overview → Application Audience (AUD) tag
-export CLOUDFLARE_ACCESS_AUD=<copy-from-dashboard>
+export CLOUDFLARE_ALPHA_ACCESS_AUD=<copy-from-dashboard>
+export CLOUDFLARE_ADMIN_ACCESS_AUD=<copy-from-dashboard>
 ```
 
 Also capture the team domain:
@@ -83,12 +84,15 @@ Inject both into the gateway as env vars via the k3s ConfigMap / Secret of your 
 ```yaml
 env:
   - name: CLOUDFLARE_TEAM_DOMAIN
-    value: "https://<team>.cloudflareaccess.com"
-  - name: CLOUDFLARE_ACCESS_AUD
     valueFrom:
       secretKeyRef:
         name: cloudflare-access
-        key: aud
+        key: team-domain
+  - name: CLOUDFLARE_ACCESS_AUDS
+    valueFrom:
+      secretKeyRef:
+        name: cloudflare-access
+        key: audiences
 ```
 
 ## 6. Apply cluster manifests

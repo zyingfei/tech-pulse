@@ -1,5 +1,6 @@
 package com.techpulse.starter.security;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -25,12 +26,26 @@ public record CloudflareAccessProperties(
         Mode mode,
         String teamDomain,
         String audience,
+        List<String> audiences,
         boolean required,
         boolean allowDevHeader,
         List<String> anonymousPaths) {
 
     public CloudflareAccessProperties {
         mode = mode == null ? Mode.DISABLED : mode;
+        LinkedHashSet<String> allowedAudiences = new LinkedHashSet<>();
+        if (audience != null && !audience.isBlank()) {
+            allowedAudiences.add(audience.trim());
+        }
+        if (audiences != null) {
+            for (String configuredAudience : audiences) {
+                if (configuredAudience != null && !configuredAudience.isBlank()) {
+                    allowedAudiences.add(configuredAudience.trim());
+                }
+            }
+        }
+        audiences = List.copyOf(allowedAudiences);
+        audience = audiences.isEmpty() ? null : audiences.get(0);
         anonymousPaths =
                 anonymousPaths == null
                         ? List.of("/actuator/health", "/actuator/info", "/api/browser/config")
