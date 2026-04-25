@@ -130,6 +130,7 @@ Set `PIPELINE_SKIP_GH_ARCHIVE=1` and `PIPELINE_SKIP_HF=1` to force the fast CI-f
 
 ## Documentation
 
+- [Changelog](CHANGELOG.md) — daily summaries from `main` through the current cutoff
 - [Product Requirements](docs/architecture/prd.md)
 - [Technical Specification](docs/architecture/system-architecture.md)
 - [Contract-First Policy](docs/architecture/contract-first.md)
