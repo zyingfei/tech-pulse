@@ -18,7 +18,8 @@ permissions:
 jobs:
   deploy:
     name: Deploy frontend to Cloudflare Pages
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
+    environment: Default
     defaults:
       run:
         working-directory: frontend
