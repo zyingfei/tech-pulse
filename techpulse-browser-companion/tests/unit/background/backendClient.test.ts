@@ -88,6 +88,52 @@ describe('backendClient.sendEvents', () => {
     } satisfies Partial<BackendAuthRequiredError>);
   });
 
+  it('throws a typed auth-required error for Cloudflare Access HTML redirects', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        redirected: true,
+        url: 'https://zyingfei.cloudflareaccess.com/cdn-cgi/access/login/backend.example',
+        headers: new Headers({ 'content-type': 'text/html; charset=UTF-8' }),
+        text: async () => '<!DOCTYPE html><html><body>Cloudflare Access</body></html>',
+        json: async () => {
+          throw new SyntaxError("Unexpected token '<'");
+        },
+      })),
+    );
+
+    const client = createBackendClient(configProvider);
+
+    await expect(client.sendEvents([sampleEvent])).rejects.toMatchObject({
+      name: 'BackendAuthRequiredError',
+      requestUrl: 'https://backend.example/api/browser/events:batch',
+      signInUrl: 'https://backend.example',
+      status: 401,
+    } satisfies Partial<BackendAuthRequiredError>);
+  });
+
+  it('surfaces non-HTML invalid JSON responses with backend context', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        redirected: false,
+        url: 'https://backend.example/api/browser/events:batch',
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => {
+          throw new SyntaxError('Unexpected end of JSON input');
+        },
+      })),
+    );
+
+    const client = createBackendClient(configProvider);
+
+    await expect(client.sendEvents([sampleEvent])).rejects.toThrow(
+      /Backend https:\/\/backend\.example\/api\/browser\/events:batch returned invalid JSON: Unexpected end of JSON input/,
+    );
+  });
+
   it('keeps rejected-event logging quiet outside dev builds', async () => {
     vi.spyOn(environment, 'isDevBuild').mockReturnValue(false);
     vi.stubGlobal(
