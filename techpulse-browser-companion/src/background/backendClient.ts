@@ -59,6 +59,33 @@ const toSignInUrl = (backendBaseUrl: string): string => {
   }
 };
 
+const isAccessRedirect = (response: Response): boolean => {
+  const responseUrl = response.url || '';
+  return response.redirected || responseUrl.includes('/cdn-cgi/access/');
+};
+
+const isHtmlResponse = (response: Response): boolean => {
+  const contentType = response.headers?.get('content-type') ?? '';
+  return contentType.toLowerCase().includes('text/html');
+};
+
+const parseJsonResponse = async <T>(
+  response: Response,
+  requestUrl: string,
+  backendBaseUrl: string,
+): Promise<T> => {
+  if (isAccessRedirect(response) || isHtmlResponse(response)) {
+    throw new BackendAuthRequiredError(requestUrl, toSignInUrl(backendBaseUrl));
+  }
+
+  try {
+    return (await response.json()) as T;
+  } catch (cause) {
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    throw new Error(`Backend ${requestUrl} returned invalid JSON: ${detail}`);
+  }
+};
+
 export const createBackendClient = (configProvider: () => Promise<BrowserConfig>): BackendClient => {
   const postJson = async <T>(url: string, body: unknown, backendBaseUrl: string): Promise<T> => {
     let response: Response;
@@ -87,7 +114,7 @@ export const createBackendClient = (configProvider: () => Promise<BrowserConfig>
         `Backend ${url} returned HTTP ${response.status}${bodyText ? `: ${bodyText.slice(0, 500)}` : ''}`,
       );
     }
-    return (await response.json()) as T;
+    return await parseJsonResponse<T>(response, url, backendBaseUrl);
   };
 
   return {
