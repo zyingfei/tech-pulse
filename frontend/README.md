@@ -42,3 +42,45 @@ The browser-facing test environment is deployed by the `Non-Local Integration` G
 4. The container serves static assets and proxies same-origin `/graphql` to the Gateway, so the browser does not need repo-embedded private hostnames.
 
 If you want to reproduce the k3s deploy manually on the runner host, run `./scripts/build_and_load_frontend_k3s_image.sh` before `make deploy`.
+
+## Cloudflare Pages Alpha
+
+The external alpha UI lives on Cloudflare Pages:
+
+```text
+https://techpulse-alpha.pages.dev
+```
+
+Pages serves the static Vite bundle. Pages Functions own `/graphql` and
+`/api/*`, then forward those requests through the `ALPHA_PROXY` service
+binding to the existing `techpulse-alpha-proxy` Worker and its Workers
+VPC gateway path.
+
+This is intentionally different from the k3s NodePort at
+`http://192.168.10.133:30173/`. The NodePort remains an internal/static
+preview shell. In the alpha profile the gateway requires Cloudflare
+Access JWT validation, so direct NodePort `/graphql` calls return `401`
+unless a separate internal-auth path is added later.
+
+One-time Cloudflare setup:
+
+```bash
+export CLOUDFLARE_ACCOUNT_ID=...
+export CLOUDFLARE_API_TOKEN=...
+
+node ../deploy/cloudflare/configure-pages-frontend.mjs
+```
+
+Deploy the current frontend bundle:
+
+```bash
+npm ci
+VITE_GRAPHQL_ENDPOINT=/graphql VITE_ENABLE_MOCK_FALLBACK=false npm run build
+npx wrangler pages deploy dist --project-name techpulse-alpha --branch main
+```
+
+After creating the Pages Access app, add its AUD tag to the alpha
+`cloudflare-access` Kubernetes secret's `audiences` value and restart
+`deployment/gateway`. The gateway accepts multiple Access audiences, so
+the Pages frontend, standard Worker proxy, and admin proxy can share the
+same Spring Security validation path.

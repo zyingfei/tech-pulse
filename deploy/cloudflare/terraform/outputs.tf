@@ -35,3 +35,14 @@ output "admin_aud" {
   value       = cloudflare_zero_trust_access_application.admin.aud
   sensitive   = true
 }
+
+output "pages_frontend_url" {
+  description = "Cloudflare Pages production URL for the external alpha frontend."
+  value       = var.pages_project_enabled ? "https://${local.pages_frontend_domain}" : null
+}
+
+output "pages_frontend_aud" {
+  description = "AUD tag for the Pages frontend Access app. Include it in CLOUDFLARE_ACCESS_AUDS when pages_access_enabled is true."
+  value       = try(cloudflare_zero_trust_access_application.pages_frontend[0].aud, null)
+  sensitive   = true
+}

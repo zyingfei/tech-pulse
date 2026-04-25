@@ -1,6 +1,6 @@
 export const sendRuntimeMessageWithTimeout = async <T>(
   message: unknown,
-  timeoutMs = 10_000,
+  timeoutMs = 30_000,
 ): Promise<T> => {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
