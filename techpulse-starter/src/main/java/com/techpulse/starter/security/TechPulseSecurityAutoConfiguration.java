@@ -147,7 +147,7 @@ public class TechPulseSecurityAutoConfiguration implements InitializingBean {
         @ConditionalOnMissingBean
         JwtDecoder cloudflareAccessJwtDecoder(CloudflareAccessProperties properties) {
             String teamDomain = requireNonBlank(properties.teamDomain(), "team-domain");
-            String audience = requireNonBlank(properties.audience(), "audience");
+            List<String> audiences = requireNonEmpty(properties.audiences(), "audiences");
             String jwkSetUri = stripTrailingSlash(teamDomain) + "/cdn-cgi/access/certs";
             NimbusJwtDecoder decoder =
                     NimbusJwtDecoder.withJwkSetUri(jwkSetUri)
@@ -158,8 +158,8 @@ public class TechPulseSecurityAutoConfiguration implements InitializingBean {
 
             OAuth2TokenValidator<Jwt> issuerValidator = new JwtIssuerValidator(teamDomain);
             OAuth2TokenValidator<Jwt> audienceValidator =
-                    new JwtClaimValidator<List<String>>(
-                            "aud", aud -> aud != null && aud.contains(audience));
+                    new JwtClaimValidator<Object>(
+                            "aud", aud -> containsAllowedAudience(aud, audiences));
             OAuth2TokenValidator<Jwt> defaults = JwtValidators.createDefault();
             decoder.setJwtValidator(
                     new DelegatingOAuth2TokenValidator<>(
@@ -230,6 +230,30 @@ public class TechPulseSecurityAutoConfiguration implements InitializingBean {
                                 + " mode=cloudflare-access.");
             }
             return value;
+        }
+
+        private static List<String> requireNonEmpty(List<String> values, String field) {
+            if (values == null || values.isEmpty()) {
+                throw new IllegalStateException(
+                        "techpulse.security.external-auth."
+                                + field
+                                + " must be set when"
+                                + " mode=cloudflare-access.");
+            }
+            return values;
+        }
+
+        private static boolean containsAllowedAudience(Object audClaim, List<String> audiences) {
+            if (audClaim instanceof String aud) {
+                return audiences.contains(aud);
+            }
+            if (audClaim instanceof List<?> auds) {
+                return auds.stream()
+                        .filter(String.class::isInstance)
+                        .map(String.class::cast)
+                        .anyMatch(audiences::contains);
+            }
+            return false;
         }
 
         private static String stripTrailingSlash(String value) {

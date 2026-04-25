@@ -36,6 +36,18 @@ spec:
           env:
             - name: OTEL_SERVICE_NAME
               value: gateway
+            - name: SPRING_PROFILES_ACTIVE
+              value: alpha
+            - name: CLOUDFLARE_TEAM_DOMAIN
+              valueFrom:
+                secretKeyRef:
+                  name: cloudflare-access
+                  key: team-domain
+            - name: CLOUDFLARE_ACCESS_AUDS
+              valueFrom:
+                secretKeyRef:
+                  name: cloudflare-access
+                  key: audiences
             - name: CATALOG_SERVICE_HOST
               value: entity-catalog
             - name: TREND_SERVICE_HOST

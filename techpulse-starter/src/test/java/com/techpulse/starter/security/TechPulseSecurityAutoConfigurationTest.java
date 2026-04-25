@@ -45,6 +45,25 @@ class TechPulseSecurityAutoConfigurationTest {
     }
 
     @Test
+    void cloudflare_access_mode_accepts_multiple_audiences() {
+        runner.withPropertyValues(
+                        "techpulse.security.external-auth.mode=cloudflare-access",
+                        "techpulse.security.external-auth.team-domain=https://team.cloudflareaccess.com",
+                        "techpulse.security.external-auth.audiences[0]=alpha-aud",
+                        "techpulse.security.external-auth.audiences[1]=admin-aud",
+                        "techpulse.security.external-auth.required=true")
+                .run(
+                        context -> {
+                            assertThat(context).hasNotFailed();
+                            CloudflareAccessProperties properties =
+                                    context.getBean(CloudflareAccessProperties.class);
+                            assertThat(properties.audiences())
+                                    .containsExactly("alpha-aud", "admin-aud");
+                            assertThat(context).hasSingleBean(JwtDecoder.class);
+                        });
+    }
+
+    @Test
     void cloudflare_access_mode_without_team_domain_fails_fast() {
         runner.withPropertyValues(
                         "techpulse.security.external-auth.mode=cloudflare-access",
@@ -68,7 +87,7 @@ class TechPulseSecurityAutoConfigurationTest {
                             assertThat(context).hasFailed();
                             assertThat(context.getStartupFailure())
                                     .rootCause()
-                                    .hasMessageContaining("audience");
+                                    .hasMessageContaining("audiences");
                         });
     }
 

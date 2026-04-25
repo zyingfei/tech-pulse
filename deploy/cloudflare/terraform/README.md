@@ -143,7 +143,16 @@ terraform output -raw tunnel_token | kubectl -n techpulse create secret generic 
 terraform output -raw alpha_aud    | kubectl -n techpulse create secret generic cloudflare-access --from-file=aud=/dev/stdin
 ```
 
-Inject those into the gateway as env vars; never paste the values into a YAML manifest, ConfigMap, or shell history.
+For a Workers VPC rollout with both standard and admin Access apps, store the team domain and both app audience tags in the same secret:
+
+```bash
+kubectl -n techpulse create secret generic cloudflare-access \
+  --from-literal=team-domain="https://<team>.cloudflareaccess.com" \
+  --from-literal=audiences="<alpha-aud>,<admin-aud>" \
+  --from-literal=aud="<alpha-aud>"
+```
+
+The gateway manifest reads `team-domain` and `audiences` directly. The legacy `aud` key is kept for operators and older one-app deploys. Never paste the values into a YAML manifest, ConfigMap, or shell history.
 
 > **State file warning.** `terraform.tfstate` contains `tunnel_secret` in cleartext. Treat the file like a credential: never commit it (gitignore enforces this), keep it on an encrypted disk, and promote to a remote backend with at-rest encryption + access logging before sharing with a second operator.
 
