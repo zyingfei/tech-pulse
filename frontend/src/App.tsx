@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { SearchTechnologiesQuery } from './generated/graphql';
+import { CompareBrief } from './components/CompareBrief';
 import { DiscoverCard } from './components/DiscoverCard';
 import { FreshnessChip } from './components/FreshnessChip';
 import { RelatedTechList } from './components/RelatedTechList';
@@ -104,6 +105,7 @@ export function App() {
   // Compare: track IDs selected for comparison (max 3)
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [compareResult, setCompareResult] = useState<CompareResult | null>(null);
+  const [compareFailed, setCompareFailed] = useState(false);
   const [compareInput, setCompareInput] = useState('');
 
   // Related tech for selected entity
@@ -288,7 +290,17 @@ export function App() {
       setCompareResult(null);
       return;
     }
-    fetchCompareTechnologies(compareIds).then(setCompareResult).catch(() => {});
+    let current = true;
+    setCompareResult(null);
+    setCompareFailed(false);
+    fetchCompareTechnologies(compareIds)
+      .then(result => {
+        if (!current) return;
+        if (result) setCompareResult(result);
+        else setCompareFailed(true);
+      })
+      .catch(() => { if (current) setCompareFailed(true); });
+    return () => { current = false; };
     // detailEntityId intentionally omitted from deps so pill list is owned by
     // compareIds after initial seeding — otherwise selecting elsewhere resets
     // the compare pills.
@@ -795,6 +807,9 @@ export function App() {
                 )}
               </form>
 
+              {compareResult?.missingIds.length ? (
+                <p role="status">Not found — {compareResult.missingIds.join(', ')}</p>
+              ) : null}
               {compareResult && compareResult.items.length > 0 ? (
                 <div className="compare-grid">
                   {compareResult.items.map((tech) => (
@@ -815,14 +830,21 @@ export function App() {
                     </div>
                   ))}
                 </div>
-              ) : compareIds.length >= 2 ? (
-                <div className="empty-state"><p>Loading comparison…</p></div>
+              ) : compareResult ? null : compareIds.length >= 2 ? (
+                <div className="empty-state">
+                  <p>{compareFailed ? 'Could not load the comparison. Check the IDs and try again.' : 'Loading comparison…'}</p>
+                </div>
               ) : (
                 <div className="empty-state">
                   <h3>Add at least 2 technology IDs</h3>
                   <p>Use the input above or click "Add current" when a technology is selected in Search or Discover.</p>
                 </div>
               )}
+              {import.meta.env.VITE_ENABLE_COMPARE_BRIEFS === 'true' &&
+                compareIds.length >= 2 && compareResult?.items.length === compareIds.length &&
+                compareResult.items.every((item, i) => item.id === compareIds[i]) && (
+                  <CompareBrief key={JSON.stringify(compareIds)} ids={compareIds} />
+                )}
             </>
           )}
         </div>
