@@ -9,11 +9,13 @@ import com.techpulse.proto.catalog.Entity;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
 import com.techpulse.proto.catalog.SearchEntitiesResponse;
 import com.techpulse.proto.catalog.SearchHit;
+
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.StreamObserver;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -53,7 +55,8 @@ class SearchTechnologiesDatafetcherTest {
                                                         .setCategory("infrastructure")
                                                         .setMaturity("mature")
                                                         .setDescription(
-                                                                "Open-source orchestration platform.")
+                                                                "Open-source orchestration"
+                                                                    + " platform.")
                                                         .setQualityScore(0.95f)
                                                         .build();
                                         responseObserver.onNext(
@@ -75,7 +78,7 @@ class SearchTechnologiesDatafetcherTest {
         SearchTechnologiesDatafetcher fetcher =
                 new SearchTechnologiesDatafetcher(CatalogServiceGrpc.newBlockingStub(channel));
 
-        TechnologySearchResult result = fetcher.searchTechnologies("kubernetes", 5);
+        TechnologySearchResult result = fetcher.searchTechnologies("kubernetes", 5, false);
 
         assertThat(result.getTotalCount()).isEqualTo(1);
         assertThat(result.getItems()).hasSize(1);

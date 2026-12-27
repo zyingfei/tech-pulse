@@ -32,7 +32,7 @@ type AnalyticsEventResult {
 
 type Query {
   healthCheck: String
-  searchTechnologies(query: String!, limit: Int = 10): TechnologySearchResult
+  searchTechnologies(query: String!, limit: Int = 10, rerank: Boolean = false): TechnologySearchResult
   discoverTechnologies(input: DiscoverInput): DiscoveryResult
   getTrendSeries(entityId: ID!, window: TrendWindowInput!): TrendSeriesResult
   getRelatedTechnologies(entityId: ID!, first: Int = 10): RelatedTechResult
@@ -88,6 +88,8 @@ type CompareTechnologiesResult {
 }
 
 type TechnologyHit {
+  """Raw second-stage logit. Null when skipped or unavailable. Original scores are unchanged."""
+  rerankScore: Float
   technology: Technology!
   lexicalScore: Float
   semanticScore: Float
@@ -127,6 +129,8 @@ type GraphSummary {
 }
 
 input DiscoverInput {
+  """Opt into a top-50 cross-encoder pass for text queries. Skipped for shadow comparisons."""
+  rerank: Boolean = false
   query: String
   entityIds: [ID!]
   limit: Int = 20
@@ -176,6 +180,8 @@ type DiscoveryResult {
 }
 
 type RecommendedTech {
+  """Raw second-stage logit. Null when skipped or unavailable. Original scores are unchanged."""
+  rerankScore: Float
   technology: Technology!
   score: Float!
   rank: Int!
