@@ -83,6 +83,8 @@ See `docs/testing.md` for the full methodology: four-tier progression
 non-negotiables (never tune on test, root-cause over local patches,
 no direct alpha DB writes).
 
+Build and test locally first. Pull requests and branch pushes start no build on GitHub: `quality-gate.yml` runs once after a merge to `main`, or by hand with `gh workflow run quality-gate.yml --ref <branch>`. Do not wait for its checks before a merge, and give a new workflow no `pull_request` trigger.
+
 Quick commands:
 
 ```bash
