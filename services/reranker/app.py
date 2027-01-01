@@ -1,4 +1,4 @@
-"""CPU-only BGE pair scoring. No model downloads or remote calls at serving time."""
+"""CPU-only cross-encoder pair scoring. No model downloads or remote calls at serving time."""
 
 import os
 from contextlib import asynccontextmanager
@@ -28,8 +28,12 @@ class CrossEncoder:
     def __init__(self, directory: Path):
         self.tokenizer = Tokenizer.from_file(str(directory / "tokenizer.json"))
         self.tokenizer.enable_truncation(max_length=128)
+        # DeBERTa and XLM-R exports spell the padding token differently.
+        pad = next(
+            p for p in ("[PAD]", "<pad>") if self.tokenizer.token_to_id(p) is not None
+        )
         self.tokenizer.enable_padding(
-            pad_id=self.tokenizer.token_to_id("<pad>"), pad_token="<pad>"
+            pad_id=self.tokenizer.token_to_id(pad), pad_token=pad
         )
         options = ort.SessionOptions()
         options.intra_op_num_threads = 4
@@ -39,7 +43,7 @@ class CrossEncoder:
         )
 
     def score(self, batch: Batch) -> list[float]:
-        # Encode pairs jointly. BGE returns one uncalibrated relevance logit per pair.
+        # Encode pairs jointly. The model returns one uncalibrated relevance logit per pair.
         pairs = self.tokenizer.encode_batch(
             [(batch.query, name) for name in batch.names]
         )

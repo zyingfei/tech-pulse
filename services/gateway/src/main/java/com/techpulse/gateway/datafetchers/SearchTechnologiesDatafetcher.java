@@ -26,14 +26,12 @@ import com.techpulse.proto.graph.GraphServiceGrpc;
 import com.techpulse.proto.trend.BatchGetTrendSummaryRequest;
 import com.techpulse.proto.trend.BatchGetTrendSummaryResponse;
 import com.techpulse.proto.trend.TrendServiceGrpc;
-
-import org.springframework.beans.factory.annotation.Autowired;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @DgsComponent
 public class SearchTechnologiesDatafetcher {
@@ -95,6 +93,7 @@ public class SearchTechnologiesDatafetcher {
                 SearchEntitiesRequest.newBuilder()
                         .setQuery(query)
                         .setLimit(enabled ? CrossEncoderReranker.WINDOW : effectiveLimit)
+                        .setIncludeSemantic(Boolean.TRUE.equals(rerank))
                         .setContext(context)
                         .build();
 
@@ -109,11 +108,20 @@ public class SearchTechnologiesDatafetcher {
             if (selected.stream().anyMatch(hit -> hit.getLexicalScore() >= 0.9f)) {
                 selected = selected.stream().limit(effectiveLimit).toList();
             } else {
+                // For "X alternative" the catalog asks for what X does, not for X.
+                String question =
+                        reranker.eligible(response.getRerankQuery(), effectiveLimit)
+                                ? response.getRerankQuery()
+                                : query;
                 ranked =
-                        reranker.top(
-                                query,
+                        reranker.blend(
+                                question,
                                 selected,
-                                hit -> hit.getEntity().getCanonicalName(),
+                                hit ->
+                                        CrossEncoderReranker.describe(
+                                                hit.getEntity().getCanonicalName(),
+                                                hit.getEntity().getDescription()),
+                                SearchHit::getRetrievalScore,
                                 effectiveLimit);
                 selected = ranked.stream().map(Hit::item).toList();
             }

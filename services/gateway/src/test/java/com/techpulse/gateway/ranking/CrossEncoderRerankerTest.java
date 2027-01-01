@@ -23,7 +23,6 @@ import com.techpulse.proto.recommendation.Recommendation;
 import com.techpulse.proto.recommendation.RecommendationServiceGrpc;
 import com.techpulse.proto.trend.BatchGetTrendSummaryResponse;
 import com.techpulse.proto.trend.TrendServiceGrpc;
-
 import io.grpc.ManagedChannel;
 import io.grpc.MethodDescriptor;
 import io.grpc.Server;
@@ -31,19 +30,16 @@ import io.grpc.ServerServiceDefinition;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.ServerCalls;
-
-import okhttp3.mockwebserver.MockResponse;
-import okhttp3.mockwebserver.MockWebServer;
-
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 class CrossEncoderRerankerTest {
     private final MockWebServer server = new MockWebServer();
@@ -92,7 +88,7 @@ class CrossEncoderRerankerTest {
 
     @Test
     @EnabledIfEnvironmentVariable(named = "RERANKER_TEST_URL", matches = ".+")
-    void realBgeServicePromotesRelevantTechnology() {
+    void realServicePromotesRelevantTechnology() {
         var live = new CrossEncoderReranker(System.getenv("RERANKER_TEST_URL"), 3000, mapper);
         var hit =
                 live.top("container orchestration", List.of("TensorFlow", "Kubernetes"), s -> s, 1)
@@ -238,5 +234,68 @@ class CrossEncoderRerankerTest {
         assertThat(result.getItems()).hasSize(1);
         assertThat(result.getItems().getFirst().getTechnology().getId()).isEqualTo("b");
         assertThat(result.getItems().getFirst().getRerankScore()).isEqualTo(4d);
+    }
+
+    @Test
+    void blendMovesCloseCallsButKeepsClearLeads() {
+        var first = Map.of("A", 1.0, "B", 0.95, "C", 0.2);
+        server.enqueue(new MockResponse().setBody("{\"scores\":[-4,2,9]}"));
+        // C has the best logit by far, yet trails A by more than the model may move it.
+        assertThat(reranker.blend("q", List.of("A", "B", "C"), s -> s, first::get, 3))
+                .containsExactly(new Hit<>("B", 2d), new Hit<>("A", -4d), new Hit<>("C", 9d));
+        server.enqueue(new MockResponse().setBody("{\"scores\":[5,5,5]}"));
+        assertThat(reranker.blend("q", List.of("C", "B", "A"), s -> s, first::get, 2))
+                .extracting(Hit::item)
+                .containsExactly("A", "B");
+        server.enqueue(new MockResponse().setResponseCode(503));
+        assertThat(reranker.blend("q", List.of("C", "A"), s -> s, first::get, 2))
+                .containsExactly(new Hit<>("C", null), new Hit<>("A", null));
+    }
+
+    @Test
+    void describeFitsTheServiceLimit() {
+        assertThat(CrossEncoderReranker.describe("A", "does things")).isEqualTo("A: does things");
+        assertThat(CrossEncoderReranker.describe("A", " ")).isEqualTo("A");
+        assertThat(CrossEncoderReranker.describe("A", "x".repeat(300))).hasSize(256);
+    }
+
+    @Test
+    void searchAsksWhatTheCatalogSuggestsAndSendsDescriptions() throws Exception {
+        var contexts = mock(RequestContextFactory.class);
+        when(contexts.create()).thenReturn(RequestContext.getDefaultInstance());
+        var clients =
+                clients(
+                        unary(
+                                CatalogServiceGrpc.getSearchEntitiesMethod(),
+                                req -> {
+                                    assertThat(req.getIncludeSemantic()).isTrue();
+                                    return SearchEntitiesResponse.newBuilder()
+                                            .setRerankQuery("runs nightly jobs")
+                                            .addResults(hit("a", "A", "word games", .9f))
+                                            .addResults(hit("b", "B", "runs jobs", .85f))
+                                            .setTotalCount(2)
+                                            .build();
+                                }));
+        server.enqueue(new MockResponse().setBody("{\"scores\":[-3,3]}"));
+        var result =
+                new SearchTechnologiesDatafetcher(clients, contexts, reranker)
+                        .searchTechnologies("Foo alternative", 1, true);
+        assertThat(result.getItems().getFirst().getTechnology().getId()).isEqualTo("b");
+        assertThat(mapper.readTree(server.takeRequest().getBody().readUtf8()))
+                .isEqualTo(
+                        mapper.readTree(
+                                "{\"query\":\"runs nightly jobs\","
+                                        + "\"names\":[\"A: word games\",\"B: runs jobs\"]}"));
+    }
+
+    private static SearchHit hit(String id, String name, String description, float score) {
+        return SearchHit.newBuilder()
+                .setEntity(
+                        Entity.newBuilder()
+                                .setId(id)
+                                .setCanonicalName(name)
+                                .setDescription(description))
+                .setRetrievalScore(score)
+                .build();
     }
 }

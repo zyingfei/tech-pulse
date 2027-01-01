@@ -59,6 +59,13 @@ def exact_metrics(ranked, expected):
     }
 
 
+def blend(first_stage, logits, weight=0.1):
+    """Same blend as the gateway's CrossEncoderReranker: standardized logits nudge the score."""
+    mean = fmean(logits)
+    spread = math.sqrt(fmean((x - mean) ** 2 for x in logits)) + 1e-6
+    return [s + weight * (x - mean) / spread for s, x in zip(first_stage, logits)]
+
+
 def legacy_metrics(ranked, expected):
     return {
         "ndcg@5": metrics.ndcg_at_k(ranked, expected, 5),
@@ -103,17 +110,20 @@ def replay(snapshot, split, endpoint, output, catalog=None):
     queries = metrics.load_queries(DATA / "queries.csv")
     truth = metrics.load_ground_truth(DATA / "ground_truth.csv")
     pools = defaultdict(list)
-    base_ms = {}
+    base_ms, semantic = {}, {}
     if catalog:
         for run in json.loads(catalog.read_text()):
             query = run["query"]
             if (
                 queries[query]["split"] != split
-                or len(run["names"]) != 50
+                # The semantic path drops the product named in an "alternative" query.
+                or not 48 <= len(run["names"]) <= 50
                 or query in pools
             ):
                 raise ValueError("Unexpected catalog pool")
             base_ms[query] = run["elapsedMs"]
+            if run.get("scores"):
+                semantic[query] = run
             pools[query] = [
                 {"canonical_name": name, "rank": i + 1}
                 for i, name in enumerate(run["names"])
@@ -135,8 +145,12 @@ def replay(snapshot, split, endpoint, output, catalog=None):
                 f"Invalid candidate pool or missing judgments for {query!r}"
             )
         start = time.perf_counter()
-        logits = score(endpoint, query, names)
-        order = sorted(range(len(rows)), key=logits.__getitem__, reverse=True)
+        if run := semantic.get(query):
+            logits = score(endpoint, run["rerankQuery"], run["texts"])
+            ranking = blend(run["scores"], logits)
+        else:
+            ranking = logits = score(endpoint, query, names)
+        order = sorted(range(len(rows)), key=ranking.__getitem__, reverse=True)
         elapsed = (time.perf_counter() - start) * 1000
         pairs.append(
             {

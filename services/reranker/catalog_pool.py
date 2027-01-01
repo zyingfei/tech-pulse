@@ -58,13 +58,18 @@ def build(model, split):
                 "name": name,
                 "id": slug,
                 "aliases": seed["aliases"],
+                "description": seed["description"],
                 "embedding": vector.tolist(),
             }
         )
     assert len({c["id"] for c in catalog}) == len(seeds)
     for query, vector in zip(queries, vectors[len(seeds) :]):
         indices = np.argsort(-(vectors[: len(seeds)] @ vector), kind="stable")[:50]
-        yield {"query": query, "candidates": [catalog[i] for i in indices]}
+        yield {
+            "query": query,
+            "embedding": vector.tolist(),
+            "candidates": [catalog[i] for i in indices],
+        }
 
 
 if __name__ == "__main__":

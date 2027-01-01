@@ -18,8 +18,9 @@ type Query {
 }
 ```
 
-Search and Discover accept `rerank: true` for an optional [BGE cross-encoder pass](../../services/reranker/README.md).
+Search and Discover accept `rerank: true` for an optional [cross-encoder pass](../../services/reranker/README.md).
 When enabled, the gateway ranks up to 50 candidates before applying the requested limit.
+For Search it also answers a multi-word query by meaning when nothing contains the whole text.
 A null `rerankScore` indicates that the pass was skipped or unavailable.
 The original scores still refer to the first stage.
 

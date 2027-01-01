@@ -118,6 +118,7 @@ message SearchEntitiesRequest {
   repeated techpulse.registry.TaxonomyRef maturity_refs = 5;
 
   // Hybrid-search knobs.
+  // Answer a multi-word query by meaning when no name, alias or description contains it.
   bool include_semantic = 6;
   bool include_lexical = 7;
 
@@ -132,6 +133,9 @@ message SearchEntitiesResponse {
   repeated SearchHit results = 1;
   int32 total_count = 2;
   techpulse.common.PageResponse page = 3;
+  // What a reranker should ask instead of the raw query; empty means the raw query.
+  // "Kafka alternative" becomes what Kafka does, because rerankers score relevance.
+  string rerank_query = 4;
   techpulse.common.ResponseMetadata metadata = 10;
 }
 
@@ -149,6 +153,8 @@ message SearchHit {
   float lexical_score = 2;
   float semantic_score = 3;
   repeated string matched_aliases = 4;
+  // First-stage score this hit was ordered by. A reranker adds to it.
+  float retrieval_score = 5;
 }
 
 message AliasEnrichment {
