@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from app import Batch, CrossEncoder, app, available, rerank
+from app import Batch, CrossEncoder, InstructionReranker, app, available, load, rerank
 
 
 def test_limits_and_whitespace():
@@ -59,10 +59,61 @@ def test_pairs_are_joint_and_outputs_are_checked():
             encoder.score(batch)
 
 
-@pytest.mark.skipif("MODEL_DIR" not in os.environ, reason="needs local ONNX weights")
+def test_reused_prefix_gives_the_scores_of_a_full_read(tmp_path):
+    """A tiny random model: scoring in a batch after a cached prefix equals one long input."""
+    torch = pytest.importorskip("torch")
+    transformers = pytest.importorskip("transformers")
+    from tokenizers import Tokenizer, models, pre_tokenizers
+
+    words = ["[UNK]", "yes", "no", "Kafka", "queue", "log", "broker", "for", "streams"]
+    tokenizer = Tokenizer(
+        models.WordLevel({w: i for i, w in enumerate(words)}, unk_token="[UNK]")
+    )
+    tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
+    tokenizer.save(str(tmp_path / "tokenizer.json"))
+    torch.manual_seed(0)
+    transformers.Qwen3ForCausalLM(
+        transformers.Qwen3Config(
+            vocab_size=len(words),
+            hidden_size=32,
+            intermediate_size=32,
+            num_hidden_layers=2,
+            num_attention_heads=2,
+            num_key_value_heads=1,
+            head_dim=16,
+        )
+    ).save_pretrained(tmp_path)
+    os.environ["RERANKER_DTYPE"] = "float32"
+    try:
+        model = load(tmp_path)
+    finally:
+        del os.environ["RERANKER_DTYPE"]
+    assert isinstance(model, InstructionReranker)
+    model.BATCH = 2
+    names = ["Kafka streams for log", "queue", "broker for log"]
+    scores = model.score(Batch(query="Kafka queue", names=names))
+
+    full = transformers.AutoModelForCausalLM.from_pretrained(tmp_path).eval()
+    for name, score in zip(names, scores):
+        text = (
+            f"<|im_start|>system\n{model.SYSTEM}<|im_end|>\n<|im_start|>user\n"
+            f"<Instruct>: {model.INSTRUCTION}\n<Query>: Kafka queue\n<Document>: {name}"
+        )
+        ids = tokenizer.encode(text).ids + model.suffix
+        with torch.inference_mode():
+            last = full(torch.tensor([ids])).logits[0, -1]
+        assert score == pytest.approx(float(last[1] - last[2]), abs=1e-4)
+
+
+@pytest.mark.skipif("MODEL_DIR" not in os.environ, reason="needs local weights")
 def test_real_model():
-    model = CrossEncoder(Path(os.environ["MODEL_DIR"]))
+    model = load(Path(os.environ["MODEL_DIR"]))
     scores = model.score(
         Batch(query="container orchestration", names=["TensorFlow", "Kubernetes"])
     )
     assert scores[1] > scores[0]
+    if isinstance(model, InstructionReranker):
+        names = ["Kafka Streams: client library for Kafka", "Pulsar: message broker"]
+        question = "alternative to Kafka (distributed event streaming platform)"
+        scores = model.score(Batch(query=question, names=names))
+        assert scores[1] > scores[0]

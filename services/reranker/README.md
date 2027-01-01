@@ -1,18 +1,25 @@
 # Optional reranker
 
 The gateway can send a question and up to 50 candidate texts to this
-private CPU service. It tokenizes each pair together and runs one ONNX
-batch with the INT8 export of mixedbread-ai/mxbai-rerank-xsmall-v1
-(Apache-2.0). The model returns one logit per input position.
+private CPU service, and gets one score per text. The service loads what it
+finds in `MODEL_DIR`:
+
+| Model | 50 texts, 4 CPUs | Use it when |
+|---|---|---|
+| Qwen3-Reranker-0.6B (Apache-2.0, 1.2 GB) | 0.9 s with AMX or AVX512-BF16, 3.2 s without | the CPU has those instructions |
+| mxbai-rerank-xsmall-v1 taught from Qwen's answers, INT8 ONNX (87 MB) | 0.27 s | any other host |
+
+Qwen follows an instruction, so it can tell a replacement for X from an add-on
+for X. The taught copy keeps about half of its gain. Its weights are not on
+Hugging Face: they come as a file next to this patch. See the
+[results](../../data/eval/20270101-0700/README.md).
 
 **Search** with `rerank: true` answers a sentence from the stored embeddings
-when no name, alias or description contains it. Then it blends. Each candidate is sent as `name: description`. The
-logits are standardized per query and added to the first-stage score with
-weight 0.1, so the model settles close calls and a clear first-stage lead
-stays. For a query such as "X alternative", the catalog returns
-`rerank_query`, which is what X does plus the remaining words. A reranker
-scores whether a text fits the question, so asking for "X alternative"
-puts X and its add-ons first.
+when no name, alias or description contains it. Then it blends. Each candidate
+is sent as `name: description`. The scores are standardized per query and added
+to the first-stage score with weight 0.3. For a query such as "X alternative",
+"X or something lighter" or "switching from X", the catalog returns
+`rerank_query`: "alternative to X (what X does)" plus the remaining words.
 
 **Discover** still orders names by the model alone.
 
@@ -28,15 +35,17 @@ export MODELS="$HOME/.cache/techpulse-rerank"
 services/reranker/fetch-models.sh "$MODELS" --catalog
 uv venv --python 3.12 /tmp/tp-reranker
 source /tmp/tp-reranker/bin/activate
-uv pip install -r services/reranker/requirements-dev.txt
-export MODEL_DIR="$MODELS/reranker" TOKENIZERS_PARALLELISM=false
+uv pip install -r services/reranker/requirements-dev.txt -r services/reranker/requirements-instruct.txt
+export MODEL_DIR="$MODELS/instruct" TOKENIZERS_PARALLELISM=false
 uvicorn app:app --app-dir services/reranker --host 127.0.0.1 --port 8112
 ```
 
-For inference alone, omit `--catalog` and use `requirements.txt`.
+For the small ONNX model, leave out `requirements-instruct.txt` and point
+`MODEL_DIR` at the folder with its `model.onnx` and `tokenizer.json`. `--small`
+downloads the untaught original. For inference alone, omit `--catalog`.
 The downloader checks pinned digests. Weights stay outside Git. Keep
 the unauthenticated endpoint on loopback or a restricted internal network.
-The service only needs local files at runtime. It uses four ONNX threads
+The service only needs local files at runtime. It uses four threads
 and admits one batch at a time per process. Additional calls return 503.
 
 Set `TECHPULSE_RERANKER_URL=http://127.0.0.1:8112/v1/rerank` in the gateway
@@ -61,11 +70,12 @@ Both the URL and the per-request opt-in are required. A null
 `rerankScore` indicates no second-stage score. Missing names, fewer than
 two candidates, malformed replies, HTTP errors and timeouts preserve
 the first-stage order within the fetched window. The gateway timeout is
-`techpulse.reranker.timeout-ms` (1500 by default). A larger requested
+`techpulse.reranker.timeout-ms` (1500 by default). Qwen without hardware
+bfloat16 needs more than that, so every call would fall back. A larger requested
 window can affect Discover candidate generation even when scoring fails.
 
 Queries must be nonblank and at most 512 characters. Limits must be 1–50.
-Texts are cut or capped at 256 characters, and pairs are truncated at 128 tokens.
+Texts are cut or capped at 256 characters, and pairs are truncated at 128 tokens (80 per text for Qwen).
 Exact name, ID or alias search results keep their first-stage order.
 Discover bypasses the pass for shadow comparisons and non-active scorer
 overrides. Omit `rerank` to keep the normal request path and pool size.
@@ -75,14 +85,14 @@ overrides. Omit `rerank` to keep the normal request path and pool size.
 With the model service running, activate the same Python environment and run
 
 ```bash
-export MODEL_DIR="$HOME/.cache/techpulse-rerank/reranker"
+export MODEL_DIR="$HOME/.cache/techpulse-rerank/instruct"
 python -m pytest services/reranker pipeline/tests/test_benchmark_reranker.py
 RERANKER_TEST_URL=http://127.0.0.1:8112/v1/rerank ./gradlew :services:gateway:test --tests '*CrossEncoderRerankerTest'
 ```
 
 ## Reproduce the paired benchmark
 
-See the [blend results](../../data/eval/20261231-2100/README.md), the
+See the [instruction model results](../../data/eval/20270101-0700/README.md), the [blend results](../../data/eval/20261231-2100/README.md), the
 [earlier BGE results](../../data/eval/20261227-0100/README.md) and the
 [split protocol](../../docs/eval/README.md). Use a fresh output directory.
 Use train for iteration, val once for selection and test once at handoff.

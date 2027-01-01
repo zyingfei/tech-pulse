@@ -14,7 +14,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -43,40 +42,106 @@ final class SemanticSearchRanker {
 
     private static final Pattern TOKEN =
             Pattern.compile("[a-z0-9+#][a-z0-9+#.\\-]*[a-z0-9+#]|[a-z0-9+#]");
+    private static final String MARKER =
+            "(?:alternatives?|replacements?|substitutes?|competitors?|rivals?|equivalents?)";
+    // "Foo open source alternative": the adjectives belong to the wish, not to the name.
+    private static final String QUALIFIERS =
+            "(?:(?:an?|the|some|any|free|open[- ]?source|oss|self[- ]?host(?:ed|able)?|lighter"
+                    + "|lightweight|cheaper|simpler|easier|faster|better|modern|newer|local|good"
+                    + "|best|drop[- ]?in)\\s+)*";
     private static final Pattern NAMED_FIRST =
             Pattern.compile(
-                    "^(.+?)\\s+(?:alternatives?|replacements?|competitors?)\\b(.*)$",
+                    "^(?<name>.+?)\\s+" + QUALIFIERS + MARKER + "\\b(?<rest>.*)$",
                     Pattern.CASE_INSENSITIVE);
     private static final Pattern NAMED_LAST =
             Pattern.compile(
-                    "^(.*?)\\b(?:alternatives? to|replacements? for|instead of|similar to|like"
-                            + "|beyond|competitors? (?:to|of))\\s+(.+)$",
+                    "^(?<rest>.*?)\\b" + MARKER + "\\s+(?:to|for|of)\\s+(?<name>.+)$",
                     Pattern.CASE_INSENSITIVE);
+    private static final Pattern COMPARED =
+            Pattern.compile(
+                    "^(?<rest>.*?)\\b(?:instead of|similar to|other than|better than|rather than"
+                            + "|like|beyond|(?:switch(?:ing)?|migrat(?:e|ing)|mov(?:e|ing))"
+                            + " (?:away )?from|replac(?:e|ing)|compatible with)\\s+(?<name>.+)$",
+                    Pattern.CASE_INSENSITIVE);
+    private static final Pattern VERSUS =
+            Pattern.compile(
+                    "^(?<name>.+?)\\s+(?:vs\\.?|versus|or (?:something|anything))\\b(?<rest>.*)$",
+                    Pattern.CASE_INSENSITIVE);
+    // "Foo alternative for batch jobs" names Foo; "alternative for Foo" has nothing before it.
+    private static final Pattern PURPOSE =
+            Pattern.compile(MARKER + "\\s+for\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LEADING_QUALIFIERS =
+            Pattern.compile("^" + QUALIFIERS, Pattern.CASE_INSENSITIVE);
+    private static final Pattern TRAILING_QUALIFIERS =
+            Pattern.compile("\\b" + QUALIFIERS + "$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TRAILING_FILLER =
+            Pattern.compile(
+                    "\\b(?:an?|the|something|anything|some|but|and)\\s*$",
+                    Pattern.CASE_INSENSITIVE);
+    private static final int MAX_NAME_TOKENS = 5;
 
-    /** Phrases that may name the product to replace, longest first, and the words around them. */
-    record Alternative(List<String> phrases, String rest) {
-        static Optional<Alternative> parse(String query) {
-            Matcher first = NAMED_FIRST.matcher(query.trim());
-            if (first.matches()) {
-                List<String> words = tokens(first.group(1));
-                return Optional.of(
-                        new Alternative(
-                                IntStream.range(0, words.size())
-                                        .mapToObj(i -> join(words.subList(i, words.size())))
-                                        .toList(),
-                                first.group(2).trim()));
+    /** Single words that are also product names or aliases, but not in a sentence like these. */
+    private static final Set<String> NOT_A_NAME =
+            Set.of(
+                    ("is are was it its in on of to and but not my our ms after before with what"
+                                    + " which can new old small big zero one two open source self"
+                                    + " hosted free something thing an a the alternative for vs"
+                                    + " local other better web build data time cloud server tools"
+                                    + " tool app apps code")
+                            .split(" "));
+
+    /** A phrase that may name the product to replace, and what else the query asks for. */
+    record Alternative(String name, String rest) {
+        /** Longer names first, then names next to the marker. Only one pattern applies. */
+        static List<Alternative> parse(String query) {
+            String text = query.trim();
+            Matcher first = NAMED_FIRST.matcher(text);
+            Matcher last = NAMED_LAST.matcher(text);
+            Matcher compared = COMPARED.matcher(text);
+            Matcher versus = VERSUS.matcher(text);
+            boolean named = first.matches();
+            if (named && PURPOSE.matcher(text).find() && !onlyQualifiers(first.group("name"))) {
+                return read(first, false);
             }
-            Matcher last = NAMED_LAST.matcher(query.trim());
-            if (last.matches()) {
-                List<String> words = tokens(last.group(2));
-                return Optional.of(
-                        new Alternative(
-                                IntStream.range(0, words.size())
-                                        .mapToObj(i -> join(words.subList(0, words.size() - i)))
-                                        .toList(),
-                                last.group(1).trim()));
+            if (last.matches()) return read(last, true);
+            if (named) return read(first, false);
+            if (compared.matches()) return read(compared, true);
+            return versus.matches() ? read(versus, false) : List.of();
+        }
+
+        private static boolean onlyQualifiers(String text) {
+            return LEADING_QUALIFIERS.matcher(text + " ").replaceFirst("").isBlank();
+        }
+
+        private static List<Alternative> read(Matcher m, boolean nameFollows) {
+            List<Alternative> out = new ArrayList<>();
+            List<String> words =
+                    tokens(
+                            TRAILING_QUALIFIERS
+                                    .matcher(m.group("name").strip() + " ")
+                                    .replaceFirst(""));
+            if (words.isEmpty()) words = tokens(m.group("name"));
+            int n = words.size();
+            for (int length = Math.min(MAX_NAME_TOKENS, n); length > 0; length--) {
+                for (int offset = 0; offset + length <= n; offset++) {
+                    int from = nameFollows ? offset : n - length - offset;
+                    List<String> name = words.subList(from, from + length);
+                    if (length == 1
+                            && (name.getFirst().length() < 2
+                                    || NOT_A_NAME.contains(name.getFirst()))) continue;
+                    List<String> left = new ArrayList<>();
+                    if (nameFollows) {
+                        left.addAll(words.subList(0, from));
+                        left.addAll(words.subList(from + length, n));
+                    }
+                    String rest = (m.group("rest").strip() + " " + join(left)).strip();
+                    out.add(
+                            new Alternative(
+                                    join(name),
+                                    TRAILING_FILLER.matcher(rest).replaceFirst("").strip()));
+                }
             }
-            return Optional.empty();
+            return out;
         }
     }
 
@@ -99,8 +164,8 @@ final class SemanticSearchRanker {
         TextEmbeddingService.EmbeddingResult embedded = embeddings.embed(query);
         if (embedded.degraded() || embedded.embedding().length == 0) return Ranked.EMPTY;
 
-        Alternative alternative = Alternative.parse(query).orElse(null);
-        Entity anchor = alternative == null ? null : resolve(alternative.phrases()).orElse(null);
+        Anchor replaced = resolve(Alternative.parse(query));
+        Entity anchor = replaced == null ? null : replaced.entity();
         float[] anchorVector = anchor == null ? null : storedVector(anchor.getId());
 
         Map<String, Double> toQuery = new LinkedHashMap<>(nearest(embedded.embedding()));
@@ -138,24 +203,31 @@ final class SemanticSearchRanker {
                         .thenComparing(hit -> hit.getEntity().getId()));
         return new Ranked(
                 List.copyOf(hits.subList(0, Math.min(WINDOW, hits.size()))),
-                anchor == null ? query : describe(anchor, alternative.rest()));
+                anchor == null ? query : ask(replaced));
     }
 
-    /** What the product does, not its name: a reranker scores relevance, not substitution. */
-    private static String describe(Entity anchor, String rest) {
+    /** Says what the product is, for a reader that may not know the name. */
+    private static String ask(Anchor replaced) {
+        Entity entity = replaced.entity();
         String what =
-                anchor.getDescription().isBlank()
-                        ? anchor.getCanonicalName()
-                        : anchor.getDescription().strip().replaceAll("\\.+$", "");
-        return (what + " " + rest).trim();
+                entity.getDescription().isBlank()
+                        ? entity.getCanonicalName()
+                        : entity.getCanonicalName() + " (" + entity.getDescription().strip() + ")";
+        return ("alternative to " + what + " " + replaced.rest()).strip();
     }
 
-    private Optional<Entity> resolve(List<String> phrases) {
-        return phrases.stream()
-                .map(repository::resolveAlias)
-                .flatMap(Optional::stream)
-                .findFirst()
-                .flatMap(repository::getEntity);
+    private record Anchor(Entity entity, String rest) {}
+
+    private Anchor resolve(List<Alternative> readings) {
+        for (Alternative reading : readings) {
+            Entity entity =
+                    repository
+                            .resolveAlias(reading.name())
+                            .flatMap(repository::getEntity)
+                            .orElse(null);
+            if (entity != null) return new Anchor(entity, reading.rest());
+        }
+        return null;
     }
 
     private static boolean sameProduct(Entity entity, Entity anchor) {

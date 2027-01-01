@@ -136,15 +136,34 @@ class SemanticSearchRankerTest {
                 .toList();
     }
 
+    private static List<String> readings(String query) {
+        return Alternative.parse(query).stream().map(r -> r.name() + "|" + r.rest()).toList();
+    }
+
     @Test
     void findsTheProductToReplaceOnEitherSideOfThePhrase() {
-        assertThat(Alternative.parse("Foo Bar alternative for batch jobs"))
-                .contains(new Alternative(List.of("foo bar", "bar"), "for batch jobs"));
-        assertThat(Alternative.parse("a job runner like Foo Bar"))
-                .contains(new Alternative(List.of("foo bar", "foo"), "a job runner"));
-        assertThat(Alternative.parse("alternatives to C++"))
-                .contains(new Alternative(List.of("c++"), ""));
-        assertThat(Alternative.parse("likely job runners")).isEmpty();
+        // Longer names first, then the ones next to the phrase.
+        assertThat(readings("Foo Bar alternative for batch jobs"))
+                .containsExactly(
+                        "foo bar|for batch jobs", "bar|for batch jobs", "foo|for batch jobs");
+        assertThat(readings("a job runner like Foo Bar"))
+                .containsExactly(
+                        "foo bar|a job runner", "foo|a job runner bar", "bar|a job runner foo");
+        assertThat(readings("alternatives to C++")).containsExactly("c++|");
+        assertThat(readings("likely job runners")).isEmpty();
+    }
+
+    @Test
+    void readsOtherWaysToAskForAReplacement() {
+        assertThat(readings("open source alternative to Foo")).containsExactly("foo|open source");
+        assertThat(readings("lighter alternative to Foo")).containsExactly("foo|lighter");
+        assertThat(readings("Foo open source alternative")).containsExactly("foo|");
+        assertThat(readings("self hosted equivalent of Foo")).containsExactly("foo|self hosted");
+        assertThat(readings("Foo or something lighter")).containsExactly("foo|lighter");
+        assertThat(readings("Foo vs")).containsExactly("foo|");
+        assertThat(readings("switching from Foo")).containsExactly("foo|");
+        // Common words can be package names, but not here.
+        assertThat(readings("an alternative to our old app")).doesNotContain("old|", "app|");
     }
 
     @Test
@@ -163,7 +182,8 @@ class SemanticSearchRankerTest {
                 .isCloseTo(
                         0.5f + 0.3f * 0.1f + 0.5f * (0.6f * 0.5f + 0.8f * 0.866f),
                         org.assertj.core.data.Offset.offset(1e-4f));
-        assertThat(response.getRerankQuery()).isEqualTo("Runs nightly jobs for batch");
+        assertThat(response.getRerankQuery())
+                .isEqualTo("alternative to Foo (Runs nightly jobs.) for batch");
         assertThat(response.getResults(0).getLexicalScore()).isLessThan(0.9f);
     }
 

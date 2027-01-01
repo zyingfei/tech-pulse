@@ -25,8 +25,8 @@ public class CrossEncoderReranker {
     public static final int WINDOW = 50;
     private static final int MAX_TEXT = 256;
     private static final int MAX_QUERY = 512;
-    // Chosen on the train split only; see data/eval/20261231-2100/README.md.
-    private static final double BLEND_WEIGHT = 0.1;
+    // Chosen on draft-graded development queries; see data/eval/20270101-0700/README.md.
+    private static final double BLEND_WEIGHT = 0.3;
     private final URI endpoint;
     private final Duration timeout;
     private final ObjectMapper mapper;

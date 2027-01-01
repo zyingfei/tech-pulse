@@ -1,0 +1,3140 @@
+query,result,draft_grade,part
+where did Kafka come from,Apache Kafka,3,dev
+where did Kafka come from,ksqlDB,1,dev
+collaborative editing with conflict resolution,ACE,2,dev
+collaborative editing with conflict resolution,Apache Wave,2,dev
+collaborative editing with conflict resolution,BitKeeper,1,dev
+collaborative editing with conflict resolution,Code Co-op,1,dev
+collaborative editing with conflict resolution,Confluence,1,dev
+collaborative editing with conflict resolution,CVS,1,dev
+collaborative editing with conflict resolution,Darcs,1,dev
+collaborative editing with conflict resolution,Dropbox Paper,2,dev
+collaborative editing with conflict resolution,Etherpad,3,dev
+collaborative editing with conflict resolution,Figma,1,dev
+collaborative editing with conflict resolution,Git,1,dev
+collaborative editing with conflict resolution,GNU arch,1,dev
+collaborative editing with conflict resolution,GNU Bazaar,1,dev
+collaborative editing with conflict resolution,Hackpad,2,dev
+collaborative editing with conflict resolution,Mercurial,1,dev
+collaborative editing with conflict resolution,Microsoft Loop,2,dev
+collaborative editing with conflict resolution,Overleaf,2,dev
+collaborative editing with conflict resolution,Unison,1,dev
+container runtimes beyond docker,Anbox,1,dev
+container runtimes beyond docker,Apptainer,3,dev
+container runtimes beyond docker,containerd,3,dev
+container runtimes beyond docker,Garden Windows,1,dev
+container runtimes beyond docker,Guardian,2,dev
+container runtimes beyond docker,Kubernetes,1,dev
+container runtimes beyond docker,Linux-VServer,1,dev
+container runtimes beyond docker,LXC,3,dev
+container runtimes beyond docker,Moby,1,dev
+container runtimes beyond docker,Open Container Initiative,1,dev
+container runtimes beyond docker,OpenShift,1,dev
+container runtimes beyond docker,Podman,3,dev
+container runtimes beyond docker,Solaris Containers,1,dev
+container runtimes beyond docker,WSL Container,2,dev
+container runtimes beyond docker,z/OS Container Extensions,1,dev
+what has Cloudflare open sourced,Cloudflare,2,dev
+top observability platforms,Istio,1,dev
+top observability platforms,OpenTelemetry,3,dev
+DynamoDB compatible database not on AWS,Apache Cassandra,1,dev
+DynamoDB compatible database not on AWS,Apache CouchDB,1,dev
+DynamoDB compatible database not on AWS,Apache HBase,1,dev
+DynamoDB compatible database not on AWS,Azure Cosmos DB,1,dev
+DynamoDB compatible database not on AWS,Cassandra,1,dev
+DynamoDB compatible database not on AWS,Cloud Bigtable,1,dev
+DynamoDB compatible database not on AWS,Cosmos DB,1,dev
+DynamoDB compatible database not on AWS,Couchbase Server,1,dev
+DynamoDB compatible database not on AWS,Dynamo,1,dev
+DynamoDB compatible database not on AWS,Google Cloud Datastore,1,dev
+DynamoDB compatible database not on AWS,MongoDB,1,dev
+validate json against a schema,@hapi/joi,2,dev
+validate json against a schema,@peculiar/json-schema,1,dev
+validate json against a schema,ajv,3,dev
+validate json against a schema,ajv-keywords,1,dev
+validate json against a schema,FastAPI,1,dev
+validate json against a schema,har-schema,1,dev
+validate json against a schema,har-validator,1,dev
+validate json against a schema,json-schema,2,dev
+validate json against a schema,json-schema-traverse,1,dev
+validate json against a schema,OpenAPI,1,dev
+validate json against a schema,openapi-schema-validator,2,dev
+validate json against a schema,schema-utils,2,dev
+validate json against a schema,yup,2,dev
+Microsoft programming languages,C#,3,dev
+Microsoft programming languages,Classic Visual Basic,2,dev
+Microsoft programming languages,Common Intermediate Language,2,dev
+Microsoft programming languages,DirectX,1,dev
+Microsoft programming languages,F#,3,dev
+Microsoft programming languages,JScript .NET,2,dev
+Microsoft programming languages,Microsoft C,2,dev
+Microsoft programming languages,Microsoft Small Basic,2,dev
+Microsoft programming languages,Microsoft Visual C#,3,dev
+Microsoft programming languages,MSX BASIC,2,dev
+Microsoft programming languages,QuickBASIC,2,dev
+Microsoft programming languages,Visual Basic .NET,3,dev
+Microsoft programming languages,Visual Basic for Applications,2,dev
+Microsoft programming languages,Visual Basic Script,2,dev
+Microsoft programming languages,Visual C++,2,dev
+Unity alternative for 2d games,Allegro,2,dev
+Unity alternative for 2d games,Blender,1,dev
+Unity alternative for 2d games,Construct,3,dev
+Unity alternative for 2d games,DirectX,1,dev
+Unity alternative for 2d games,Dunia,1,dev
+Unity alternative for 2d games,GameMaker,3,dev
+Unity alternative for 2d games,Godot,3,dev
+Unity alternative for 2d games,HeroEngine,1,dev
+Unity alternative for 2d games,Metal,1,dev
+Unity alternative for 2d games,Microsoft XNA,1,dev
+Unity alternative for 2d games,Odyssey Engine,1,dev
+Unity alternative for 2d games,OpenGL,1,dev
+Unity alternative for 2d games,RenderWare,1,dev
+Unity alternative for 2d games,Stencyl,2,dev
+Unity alternative for 2d games,Ubisoft Anvil,1,dev
+Unity alternative for 2d games,Wintermute Engine,1,dev
+modern replacements for unix commands,fish,2,dev
+modern replacements for unix commands,GNU Bash,1,dev
+modern replacements for unix commands,GNU Core Utilities,1,dev
+modern replacements for unix commands,PowerShell,1,dev
+modern replacements for unix commands,toybox,2,dev
+modern replacements for unix commands,Z shell,1,dev
+mongodb alternative with sql support,Amazon DynamoDB,1,dev
+mongodb alternative with sql support,Amazon RDS,1,dev
+mongodb alternative with sql support,Apache Cassandra,1,dev
+mongodb alternative with sql support,Apache CouchDB,1,dev
+mongodb alternative with sql support,Apache HBase,1,dev
+mongodb alternative with sql support,ArangoDB,1,dev
+mongodb alternative with sql support,ArcadeDB,3,dev
+mongodb alternative with sql support,Azure Cosmos DB,3,dev
+mongodb alternative with sql support,BigCouch,1,dev
+mongodb alternative with sql support,Cassandra,1,dev
+mongodb alternative with sql support,Couchbase Server,3,dev
+mongodb alternative with sql support,Elasticsearch,1,dev
+mongodb alternative with sql support,FoundationDB,1,dev
+mongodb alternative with sql support,Google Cloud Datastore,1,dev
+mongodb alternative with sql support,IBM DB2,1,dev
+mongodb alternative with sql support,MarkLogic,2,dev
+mongodb alternative with sql support,MySQL,2,dev
+mongodb alternative with sql support,Oracle NoSQL Database,2,dev
+mongodb alternative with sql support,OrientDB,2,dev
+mongodb alternative with sql support,PostgreSQL,3,dev
+mongodb alternative with sql support,RavenDB,1,dev
+mongodb alternative with sql support,RethinkDB,1,dev
+mongodb alternative with sql support,Riak,1,dev
+mongodb alternative with sql support,Scylla,1,dev
+mongodb alternative with sql support,SQLite,1,dev
+mongodb alternative with sql support,Supabase,2,dev
+mongodb alternative with sql support,Tarantool,2,dev
+load balancing solutions,Apache HTTP Server,2,dev
+load balancing solutions,Envoy,3,dev
+load balancing solutions,Envoy Proxy,3,dev
+load balancing solutions,Kubernetes,1,dev
+load balancing solutions,Linux Virtual Server,3,dev
+load balancing solutions,Linux-HA,1,dev
+load balancing solutions,NGINX,3,dev
+load balancing solutions,Pen,2,dev
+load balancing solutions,RoadRunner,2,dev
+promising zig projects,Kiesel,3,dev
+promising zig projects,Zig,2,dev
+host private git server,Atlassian,1,dev
+host private git server,Bitbucket,1,dev
+host private git server,Bitbucket Data Center,3,dev
+host private git server,Git,1,dev
+host private git server,Gitea,3,dev
+host private git server,GitHub,1,dev
+host private git server,GitLab,3,dev
+host private git server,Gitorious,1,dev
+host private git server,Kallithea,2,dev
+host private git server,OneDev Community Edition,2,dev
+metrics and alerting system,Centreon,2,dev
+metrics and alerting system,Checkmk,2,dev
+metrics and alerting system,GKrellM,1,dev
+metrics and alerting system,Grafana,3,dev
+metrics and alerting system,Icinga,2,dev
+metrics and alerting system,Nagios,3,dev
+metrics and alerting system,OpenTelemetry,1,dev
+metrics and alerting system,Prometheus,3,dev
+metrics and alerting system,System Center Operations Manager,2,dev
+metrics and alerting system,Zabbix,3,dev
+Node.js creator,io.js,1,dev
+Node.js creator,Node.js,3,dev
+Node.js creator,npm,1,dev
+vector database for semantic search inside Postgres,Amazon RDS,1,dev
+vector database for semantic search inside Postgres,Apache Lucene,1,dev
+vector database for semantic search inside Postgres,Apache Solr,1,dev
+vector database for semantic search inside Postgres,Cohere,1,dev
+vector database for semantic search inside Postgres,Elasticsearch,1,dev
+vector database for semantic search inside Postgres,OpenSearch,1,dev
+vector database for semantic search inside Postgres,PostgreSQL,2,dev
+vector database for semantic search inside Postgres,Supabase,2,dev
+VSCode alternative,Ace,1,dev
+VSCode alternative,AppCode,1,dev
+VSCode alternative,Atom,2,dev
+VSCode alternative,Brackets,2,dev
+VSCode alternative,Code::Blocks,2,dev
+VSCode alternative,CodeLite,2,dev
+VSCode alternative,Codelobster,2,dev
+VSCode alternative,CodeMirror 5,1,dev
+VSCode alternative,Cursor,3,dev
+VSCode alternative,Light Table,1,dev
+VSCode alternative,Microsoft Visual Studio 2010,1,dev
+VSCode alternative,Microsoft Visual Studio Express,1,dev
+VSCode alternative,Monaco Editor,1,dev
+VSCode alternative,Quanta Plus,1,dev
+VSCode alternative,SharpDevelop,1,dev
+VSCode alternative,TextMate,2,dev
+VSCode alternative,Visual C++,1,dev
+VSCode alternative,Visual Studio,2,dev
+VSCode alternative,Visual Studio 2005,1,dev
+VSCode alternative,VSCodium,3,dev
+VSCode alternative,Xcode,1,dev
+VSCode alternative,Zed,3,dev
+forecast sales from historical data,Apache Spark,1,dev
+forecast sales from historical data,BigQuery,2,dev
+forecast sales from historical data,Crystal Reports,1,dev
+forecast sales from historical data,Data Studio,1,dev
+forecast sales from historical data,Databricks,1,dev
+forecast sales from historical data,Gretl,2,dev
+forecast sales from historical data,InfluxDB,1,dev
+forecast sales from historical data,Microsoft Dynamics,1,dev
+forecast sales from historical data,Microsoft Dynamics 365 Sales,2,dev
+forecast sales from historical data,Microsoft Power BI,2,dev
+forecast sales from historical data,Minitab,2,dev
+forecast sales from historical data,NumPy,1,dev
+forecast sales from historical data,Palantir,1,dev
+forecast sales from historical data,Pandas,1,dev
+forecast sales from historical data,Power Pivot,1,dev
+forecast sales from historical data,Salesforce,2,dev
+forecast sales from historical data,SAP,1,dev
+forecast sales from historical data,scikit-learn,2,dev
+forecast sales from historical data,Stata,2,dev
+forecast sales from historical data,STATISTICA,2,dev
+Ansible alternatives,CFEngine,2,dev
+Ansible alternatives,Chef,3,dev
+Ansible alternatives,Cobbler,1,dev
+Ansible alternatives,HashiCorp,1,dev
+Ansible alternatives,HashiCorp Vagrant,1,dev
+Ansible alternatives,Kubernetes,1,dev
+Ansible alternatives,PowerShell,1,dev
+Ansible alternatives,Puppet,3,dev
+Ansible alternatives,Rundeck,2,dev
+Ansible alternatives,Salt,3,dev
+Ansible alternatives,StackStorm,2,dev
+Ansible alternatives,Terraform,2,dev
+origin of the Julia language,Julia,3,dev
+TensorFlow alternative for ML,Apache Mahout,1,dev
+TensorFlow alternative for ML,Apache MXNet,2,dev
+TensorFlow alternative for ML,Apache Singa,2,dev
+TensorFlow alternative for ML,Apache Spark,1,dev
+TensorFlow alternative for ML,Apache SystemDS,1,dev
+TensorFlow alternative for ML,Caffe,2,dev
+TensorFlow alternative for ML,CNTK,2,dev
+TensorFlow alternative for ML,DirectML,1,dev
+TensorFlow alternative for ML,Hugging Face,1,dev
+TensorFlow alternative for ML,Keras,2,dev
+TensorFlow alternative for ML,Kubeflow,1,dev
+TensorFlow alternative for ML,LIBSVM,1,dev
+TensorFlow alternative for ML,MediaPipe,1,dev
+TensorFlow alternative for ML,Mindspore,2,dev
+TensorFlow alternative for ML,ML.NET,2,dev
+TensorFlow alternative for ML,MLflow,1,dev
+TensorFlow alternative for ML,mlpack,2,dev
+TensorFlow alternative for ML,mlpy,1,dev
+TensorFlow alternative for ML,OpenNN,2,dev
+TensorFlow alternative for ML,PyTorch,3,dev
+TensorFlow alternative for ML,rnn,1,dev
+TensorFlow alternative for ML,scikit-learn,2,dev
+TensorFlow alternative for ML,Theano,2,dev
+TensorFlow alternative for ML,Torch,2,dev
+TensorFlow alternative for ML,Vertex AI,1,dev
+TensorFlow alternative for ML,Weka,1,dev
+Redis maintainers,Redict,1,dev
+Redis maintainers,Redis,3,dev
+Redis maintainers,Valkey,1,dev
+up and coming frontend frameworks,Angular,2,dev
+up and coming frontend frameworks,Bootstrap,1,dev
+up and coming frontend frameworks,Foundation,1,dev
+up and coming frontend frameworks,Next.js,2,dev
+up and coming frontend frameworks,Prototype JavaScript Framework,1,dev
+up and coming frontend frameworks,qooxdoo,1,dev
+up and coming frontend frameworks,React,2,dev
+up and coming frontend frameworks,Vercel,1,dev
+up and coming frontend frameworks,Vue.js,2,dev
+state of the art speech recognition libraries,CMU Sphinx,1,dev
+state of the art speech recognition libraries,Cohere,1,dev
+state of the art speech recognition libraries,Dragon NaturallySpeaking,1,dev
+state of the art speech recognition libraries,Google Voice Search,1,dev
+state of the art speech recognition libraries,Groq,1,dev
+state of the art speech recognition libraries,Hugging Face,1,dev
+state of the art speech recognition libraries,IBM ViaVoice,1,dev
+state of the art speech recognition libraries,Julius,1,dev
+state of the art speech recognition libraries,Kaldi,2,dev
+state of the art speech recognition libraries,Mistral AI,1,dev
+state of the art speech recognition libraries,Modular Audio Recognition Framework,1,dev
+state of the art speech recognition libraries,python-speech-features,1,dev
+state of the art speech recognition libraries,PyTorch,1,dev
+state of the art speech recognition libraries,speechrecognition,2,dev
+state of the art speech recognition libraries,TensorFlow,1,dev
+state of the art speech recognition libraries,Whisper,3,dev
+state of the art speech recognition libraries,Windows Speech Recognition,1,dev
+VS Code alternative that isn't electron,Ace,1,dev
+VS Code alternative that isn't electron,AppCode,1,dev
+VS Code alternative that isn't electron,Atom,1,dev
+VS Code alternative that isn't electron,Bluefish,2,dev
+VS Code alternative that isn't electron,Brackets,1,dev
+VS Code alternative that isn't electron,Code::Blocks,2,dev
+VS Code alternative that isn't electron,CodeLite,2,dev
+VS Code alternative that isn't electron,Codelobster,2,dev
+VS Code alternative that isn't electron,CodeMirror 5,1,dev
+VS Code alternative that isn't electron,Cursor,1,dev
+VS Code alternative that isn't electron,Delphi,1,dev
+VS Code alternative that isn't electron,FlashDevelop,1,dev
+VS Code alternative that isn't electron,Light Table,1,dev
+VS Code alternative that isn't electron,Microsoft Visual Studio Express,1,dev
+VS Code alternative that isn't electron,Monaco Editor,1,dev
+VS Code alternative that isn't electron,Quanta Plus,1,dev
+VS Code alternative that isn't electron,Sublime Text,3,dev
+VS Code alternative that isn't electron,TextMate,2,dev
+VS Code alternative that isn't electron,Visual C++,1,dev
+VS Code alternative that isn't electron,Visual Studio,2,dev
+VS Code alternative that isn't electron,VSCodium,1,dev
+VS Code alternative that isn't electron,WebStorm,2,dev
+VS Code alternative that isn't electron,Zed,3,dev
+write infrastructure as code in python,HashiCorp,1,dev
+write infrastructure as code in python,Python,1,dev
+write infrastructure as code in python,Terraform,1,dev
+open source from Amazon,Amazon Appstore,1,dev
+open source from Amazon,Amazon EC2,1,dev
+open source from Amazon,Amazon Linux,2,dev
+open source from Amazon,Amazon Lumberyard,2,dev
+open source from Amazon,Amazon RDS,1,dev
+open source from Amazon,Amazon S3,1,dev
+open source from Amazon,Amazon SimpleDB,1,dev
+open source from Amazon,Amazon Web Services,2,dev
+trending api gateway solutions,Apache Camel,1,dev
+trending api gateway solutions,Cloudflare,1,dev
+trending api gateway solutions,Envoy,2,dev
+trending api gateway solutions,Envoy Proxy,2,dev
+trending api gateway solutions,Google Cloud Platform,1,dev
+trending api gateway solutions,GraphQL,1,dev
+trending api gateway solutions,Istio,1,dev
+trending api gateway solutions,NGINX,2,dev
+trending api gateway solutions,OpenAPI,1,dev
+trending api gateway solutions,Postman,1,dev
+trending api gateway solutions,Service Mesh,1,dev
+trending api gateway solutions,Swagger,1,dev
+message queue like RabbitMQ,Amazon Simple Queue Service,3,dev
+message queue like RabbitMQ,Amazon Web Services,1,dev
+message queue like RabbitMQ,Apache ActiveMQ,3,dev
+message queue like RabbitMQ,Apache Kafka,3,dev
+message queue like RabbitMQ,Apache Qpid,2,dev
+message queue like RabbitMQ,Eclipse Paho,1,dev
+message queue like RabbitMQ,IBM WebSphere MQ,2,dev
+message queue like RabbitMQ,Jakarta Messaging,1,dev
+message queue like RabbitMQ,NATS,3,dev
+message queue like RabbitMQ,Open Message Queue,2,dev
+message queue like RabbitMQ,Redis,2,dev
+message queue like RabbitMQ,Starling,1,dev
+message queue like RabbitMQ,ZeroMQ,2,dev
+mock http requests in tests,HttpUnit,1,dev
+mock http requests in tests,Jasmine,1,dev
+mock http requests in tests,JUnit,1,dev
+mock http requests in tests,Laravel,1,dev
+mock http requests in tests,Mockito,1,dev
+mock http requests in tests,NUnit,1,dev
+mock http requests in tests,PHPUnit,1,dev
+mock http requests in tests,pytest,1,dev
+mock http requests in tests,QUnit,1,dev
+mock http requests in tests,Requests,1,dev
+mock http requests in tests,responselike,2,dev
+mock http requests in tests,SoapUI,2,dev
+mock http requests in tests,TestNG,1,dev
+Docker who created it,containerd,1,dev
+Docker who created it,Docker,3,dev
+Docker who created it,Docker Compose,1,dev
+Docker who created it,Moby,1,dev
+Red Hat container tools,Apptainer,1,dev
+Red Hat container tools,containerd,1,dev
+Red Hat container tools,Docker,1,dev
+Red Hat container tools,Helm,1,dev
+Red Hat container tools,Kubernetes,1,dev
+Red Hat container tools,Open Container Initiative,1,dev
+Red Hat container tools,OpenShift,3,dev
+Red Hat container tools,Podman,3,dev
+trending ml inference frameworks,Apache MXNet,1,dev
+trending ml inference frameworks,Groq,1,dev
+trending ml inference frameworks,H2O,1,dev
+trending ml inference frameworks,Hugging Face,2,dev
+trending ml inference frameworks,Keras,1,dev
+trending ml inference frameworks,LangChain,1,dev
+trending ml inference frameworks,ML.NET,1,dev
+trending ml inference frameworks,MLflow,1,dev
+trending ml inference frameworks,PyTorch,2,dev
+trending ml inference frameworks,SambaNova,1,dev
+trending ml inference frameworks,scikit-learn,1,dev
+trending ml inference frameworks,SGLang,3,dev
+trending ml inference frameworks,TensorFlow,2,dev
+trending ml inference frameworks,XGBoost,1,dev
+state management libraries people use now,Angular,1,dev
+state management libraries people use now,React,1,dev
+state management libraries people use now,Redux,3,dev
+popular game engines for indie devs,Adventure Game Interpreter,1,dev
+popular game engines for indie devs,Amazon Lumberyard,1,dev
+popular game engines for indie devs,BANG!,1,dev
+popular game engines for indie devs,Blender Game Engine,1,dev
+popular game engines for indie devs,Build,1,dev
+popular game engines for indie devs,Chrome Engine,1,dev
+popular game engines for indie devs,Decima,1,dev
+popular game engines for indie devs,DirectX,1,dev
+popular game engines for indie devs,EGO,1,dev
+popular game engines for indie devs,Essence Engine,1,dev
+popular game engines for indie devs,Fox Engine,1,dev
+popular game engines for indie devs,Gamebryo,1,dev
+popular game engines for indie devs,GameMaker,3,dev
+popular game engines for indie devs,GDevelop,2,dev
+popular game engines for indie devs,Genie,1,dev
+popular game engines for indie devs,Godot,3,dev
+popular game engines for indie devs,id Tech 1,1,dev
+popular game engines for indie devs,id Tech 2,1,dev
+popular game engines for indie devs,id Tech 5,1,dev
+popular game engines for indie devs,Ignite,1,dev
+popular game engines for indie devs,Infinity Engine,1,dev
+popular game engines for indie devs,jMonkeyEngine,2,dev
+popular game engines for indie devs,Luminous Engine,1,dev
+popular game engines for indie devs,LyN,1,dev
+popular game engines for indie devs,OpenGL,1,dev
+popular game engines for indie devs,REDengine,1,dev
+popular game engines for indie devs,Rockstar Advanced Game Engine,1,dev
+popular game engines for indie devs,Snowdrop,1,dev
+popular game engines for indie devs,Source,1,dev
+popular game engines for indie devs,Source 2,1,dev
+popular game engines for indie devs,Stratagus,1,dev
+popular game engines for indie devs,UbiArt Framework,1,dev
+popular game engines for indie devs,Ubisoft Anvil,1,dev
+popular game engines for indie devs,Unigine,1,dev
+popular game engines for indie devs,Unreal Engine 1,1,dev
+popular game engines for indie devs,Unreal Engine 4,3,dev
+popular game engines for indie devs,XnGine,1,dev
+detect secrets committed to git,Git,1,dev
+detect secrets committed to git,GitHub,2,dev
+detect secrets committed to git,GitLab,2,dev
+detect secrets committed to git,HashiCorp,1,dev
+new robotics middleware and simulators,AirSim,1,dev
+new robotics middleware and simulators,Gazebo simulator,3,dev
+new robotics middleware and simulators,Middleware for Robotic Applications,1,dev
+new robotics middleware and simulators,Nvidia,1,dev
+new robotics middleware and simulators,Open Dynamics Engine,1,dev
+new robotics middleware and simulators,OpenRTM-aist,2,dev
+new robotics middleware and simulators,PhysX,1,dev
+new robotics middleware and simulators,QDriverStation,1,dev
+new robotics middleware and simulators,RoboBlockly,1,dev
+new robotics middleware and simulators,Robot Operating System,3,dev
+new robotics middleware and simulators,Robotics Toolbox for MATLAB,1,dev
+new robotics middleware and simulators,Simulink,1,dev
+new robotics middleware and simulators,URBI,1,dev
+new robotics middleware and simulators,urbiscript,1,dev
+new robotics middleware and simulators,Webots,3,dev
+RabbitMQ or something lighter,Apache ActiveMQ,1,dev
+RabbitMQ or something lighter,Apache Kafka,1,dev
+RabbitMQ or something lighter,Apache Qpid,1,dev
+RabbitMQ or something lighter,IBM WebSphere MQ,1,dev
+RabbitMQ or something lighter,NATS,3,dev
+RabbitMQ or something lighter,Open Message Queue,1,dev
+RabbitMQ or something lighter,ZeroMQ,3,dev
+animate ui transitions in web pages,Adobe Animate,1,dev
+animate ui transitions in web pages,Adobe Edge Animate,1,dev
+animate ui transitions in web pages,Adobe Flash,1,dev
+animate ui transitions in web pages,Ajax Animator,1,dev
+animate ui transitions in web pages,Angular,1,dev
+animate ui transitions in web pages,Animate.css,3,dev
+animate ui transitions in web pages,Cascading Style Sheets,3,dev
+animate ui transitions in web pages,Core Animation,1,dev
+animate ui transitions in web pages,JavaScript,1,dev
+animate ui transitions in web pages,jQuery UI,2,dev
+animate ui transitions in web pages,React,1,dev
+animate ui transitions in web pages,Vue.js,2,dev
+generate fake test data,Csmith,1,dev
+generate fake test data,Factory Bot,2,dev
+generate fake test data,Faker,3,dev
+generate fake test data,QuickCheck,1,dev
+generate fake test data,random.org,1,dev
+projects from Meta engineering,LLaMA,3,dev
+projects from Meta engineering,Meta Platforms,2,dev
+projects from Meta engineering,PyTorch,3,dev
+hottest serverless databases,Amazon RDS,2,dev
+hottest serverless databases,Amazon SimpleDB,1,dev
+hottest serverless databases,BigQuery,2,dev
+hottest serverless databases,Cloud Bigtable,1,dev
+hottest serverless databases,Databricks,1,dev
+hottest serverless databases,Firebase,2,dev
+hottest serverless databases,MongoDB,1,dev
+hottest serverless databases,Snowflake,1,dev
+hottest serverless databases,Spanner,2,dev
+hottest serverless databases,Supabase,3,dev
+who wrote SQLite,SQLite,3,dev
+Basecamp 37signals frameworks,Basecamp Classic,1,dev
+React alternative for building UIs,Angular,3,dev
+React alternative for building UIs,Electron,1,dev
+React alternative for building UIs,Flutter,2,dev
+React alternative for building UIs,GTK,1,dev
+React alternative for building UIs,htmx,2,dev
+React alternative for building UIs,Jakarta Faces,1,dev
+React alternative for building UIs,Polymer,2,dev
+React alternative for building UIs,PrimeFaces,1,dev
+React alternative for building UIs,Vue.js,3,dev
+React alternative for building UIs,Webix Javascript UI Library,2,dev
+React alternative for building UIs,wxWidgets,1,dev
+who develops Blender,Blender,3,dev
+new testing frameworks 2026,AUnit,1,dev
+new testing frameworks 2026,Automated Testing Framework,1,dev
+new testing frameworks 2026,CppUnit,1,dev
+new testing frameworks 2026,Cypress,2,dev
+new testing frameworks 2026,DejaGnu,1,dev
+new testing frameworks 2026,HttpUnit,1,dev
+new testing frameworks 2026,Jasmine,1,dev
+new testing frameworks 2026,Jtest,1,dev
+new testing frameworks 2026,JUnit,1,dev
+new testing frameworks 2026,Kyua,1,dev
+new testing frameworks 2026,lime,1,dev
+new testing frameworks 2026,Mockito,1,dev
+new testing frameworks 2026,NUnit,1,dev
+new testing frameworks 2026,PHPUnit,1,dev
+new testing frameworks 2026,Playwright,3,dev
+new testing frameworks 2026,QF-Test,1,dev
+new testing frameworks 2026,QUnit,1,dev
+new testing frameworks 2026,Robot Framework,1,dev
+new testing frameworks 2026,RSpec,1,dev
+new testing frameworks 2026,Selenium,1,dev
+new testing frameworks 2026,Software Testing Automation Framework,1,dev
+new testing frameworks 2026,Tape,1,dev
+new testing frameworks 2026,TestNG,1,dev
+new testing frameworks 2026,Windmill,1,dev
+new testing frameworks 2026,xUnit.net,1,dev
+Redis alternative for caching,Amazon Web Services,1,dev
+Redis alternative for caching,Apache Cassandra,1,dev
+Redis alternative for caching,cacache,1,dev
+Redis alternative for caching,cachecontrol,1,dev
+Redis alternative for caching,cachetools,1,dev
+Redis alternative for caching,cachey,1,dev
+Redis alternative for caching,Cassandra,1,dev
+Redis alternative for caching,Ehcache,2,dev
+Redis alternative for caching,flask-caching,1,dev
+Redis alternative for caching,Infinispan,2,dev
+Redis alternative for caching,Memcached,3,dev
+Redis alternative for caching,NGINX,1,dev
+Redis alternative for caching,Redict,2,dev
+Redis alternative for caching,requests-cache,1,dev
+Redis alternative for caching,Valkey,3,dev
+Redis alternative for caching,Voldemort,1,dev
+new observability tools,Checkmk,1,dev
+new observability tools,Envoy,1,dev
+new observability tools,Istio,1,dev
+new observability tools,MLflow,1,dev
+new observability tools,OpenTelemetry,3,dev
+new observability tools,Prometheus,2,dev
+what does HashiCorp make,HashiCorp,2,dev
+what does HashiCorp make,HashiCorp Vagrant,3,dev
+what does HashiCorp make,Terraform,3,dev
+notable ebpf projects,CNCF,1,dev
+Prometheus origin story,Prometheus,3,dev
+Java alternative that runs on JVM,Apache Groovy,3,dev
+Java alternative that runs on JVM,C#,1,dev
+Java alternative that runs on JVM,Ceylon,2,dev
+Java alternative that runs on JVM,Clojure,3,dev
+Java alternative that runs on JVM,Go,1,dev
+Java alternative that runs on JVM,Java virtual machine,1,dev
+Java alternative that runs on JVM,Join Java,1,dev
+Java alternative that runs on JVM,JRuby,2,dev
+Java alternative that runs on JVM,Kotlin,3,dev
+Java alternative that runs on JVM,Scala,3,dev
+modern authentication libraries,Apache Shiro,2,dev
+modern authentication libraries,Django,1,dev
+modern authentication libraries,Firebase,2,dev
+modern authentication libraries,Google Authenticator,1,dev
+modern authentication libraries,Higgins project,1,dev
+modern authentication libraries,Keycloak,2,dev
+modern authentication libraries,OpenLDAP,1,dev
+modern authentication libraries,Supabase,2,dev
+cache layer instead of Redis,Amazon Web Services,1,dev
+cache layer instead of Redis,Apache Cassandra,1,dev
+cache layer instead of Redis,cacache,1,dev
+cache layer instead of Redis,cache-manager-fs-hash,1,dev
+cache layer instead of Redis,cachecontrol,1,dev
+cache layer instead of Redis,cachelib,1,dev
+cache layer instead of Redis,cachey,1,dev
+cache layer instead of Redis,Cassandra,1,dev
+cache layer instead of Redis,Cloudflare,1,dev
+cache layer instead of Redis,Ehcache,2,dev
+cache layer instead of Redis,Infinispan,2,dev
+cache layer instead of Redis,Memcached,3,dev
+cache layer instead of Redis,NGINX,1,dev
+cache layer instead of Redis,Redict,2,dev
+cache layer instead of Redis,requests-cache,1,dev
+cache layer instead of Redis,Valkey,3,dev
+multi-cloud strategy tools,Amazon Web Services,1,dev
+multi-cloud strategy tools,Cloud Foundry,2,dev
+multi-cloud strategy tools,Cloudevo,1,dev
+multi-cloud strategy tools,Cloudflare,1,dev
+multi-cloud strategy tools,CNCF,1,dev
+multi-cloud strategy tools,Envoy,1,dev
+multi-cloud strategy tools,GitLab,1,dev
+multi-cloud strategy tools,Google Cloud Platform,1,dev
+multi-cloud strategy tools,HashiCorp,2,dev
+multi-cloud strategy tools,IBM,1,dev
+multi-cloud strategy tools,Kubernetes,3,dev
+multi-cloud strategy tools,Microsoft Azure,1,dev
+multi-cloud strategy tools,Open Policy Agent,1,dev
+multi-cloud strategy tools,OpenNebula,2,dev
+multi-cloud strategy tools,OpenShift,2,dev
+multi-cloud strategy tools,OpenStack,1,dev
+multi-cloud strategy tools,Oracle Cloud Infrastructure,1,dev
+multi-cloud strategy tools,Rclone,1,dev
+multi-cloud strategy tools,Snowflake,1,dev
+multi-cloud strategy tools,Terraform,3,dev
+single sign on for self hosted apps,Accounts & SSO,1,dev
+single sign on for self hosted apps,Cloudflare,1,dev
+single sign on for self hosted apps,Firebase,1,dev
+single sign on for self hosted apps,GNOME Online Accounts,1,dev
+single sign on for self hosted apps,HP IceWall SSO,1,dev
+single sign on for self hosted apps,Keycloak,3,dev
+single sign on for self hosted apps,LemonLDAP::NG,3,dev
+single sign on for self hosted apps,Microsoft Azure,1,dev
+single sign on for self hosted apps,Mozilla Persona,1,dev
+single sign on for self hosted apps,Sign in with Apple,1,dev
+single sign on for self hosted apps,Supabase,1,dev
+single sign on for self hosted apps,Ubuntu Single Sign On,1,dev
+something like tmux but easier,Byobu,3,dev
+something like tmux but easier,GNOME Terminator,2,dev
+something like tmux but easier,GNU Screen,2,dev
+something like tmux but easier,Guake,1,dev
+something like tmux but easier,iTerm2,2,dev
+something like tmux but easier,Konsole,1,dev
+something like tmux but easier,Mosh,1,dev
+something like tmux but easier,Windows Terminal,1,dev
+Heroku alternative self hosted,Amazon Web Services,1,dev
+Heroku alternative self hosted,Firebase,1,dev
+Heroku alternative self hosted,Kubernetes,1,dev
+Heroku alternative self hosted,Microsoft Azure,1,dev
+Heroku alternative self hosted,OpenShift,2,dev
+Heroku alternative self hosted,Supabase,1,dev
+Heroku alternative self hosted,Vercel,1,dev
+modern data stack tools,Apache Pig,1,dev
+modern data stack tools,Apache Spark,2,dev
+modern data stack tools,ClickHouse,3,dev
+modern data stack tools,Data Studio,2,dev
+modern data stack tools,Databricks,3,dev
+modern data stack tools,DataGrip,1,dev
+modern data stack tools,DBeaver,1,dev
+modern data stack tools,Grafana,1,dev
+modern data stack tools,Hadoop,1,dev
+modern data stack tools,OpenRefine,1,dev
+modern data stack tools,Palantir,1,dev
+modern data stack tools,PostgreSQL,1,dev
+modern data stack tools,Snowflake,3,dev
+modern data stack tools,Sqoop,1,dev
+LaunchDarkly open source equivalent,GitLab,1,dev
+new lakehouse table formats,Apache ORC,1,dev
+new lakehouse table formats,Apache Parquet,1,dev
+new lakehouse table formats,Apache Spark,1,dev
+new lakehouse table formats,DuckDB,1,dev
+rich text editor component for react,CKEditor,3,dev
+rich text editor component for react,CodeMirror 5,1,dev
+rich text editor component for react,Froala Editor,2,dev
+rich text editor component for react,TinyMCE,3,dev
+rich text editor component for react,Trix,2,dev
+rich text editor component for react,YUI Rich Text Editor,1,dev
+infrastructure as code tools,Docker,1,dev
+infrastructure as code tools,GitLab,1,dev
+infrastructure as code tools,HashiCorp,2,dev
+infrastructure as code tools,Kubernetes,1,dev
+infrastructure as code tools,OpenTofu,3,dev
+infrastructure as code tools,Semaphore UI,1,dev
+infrastructure as code tools,Terraform,3,dev
+low-code platforms 2026,HCL Domino,1,dev
+low-code platforms 2026,LiveCode,2,dev
+low-code platforms 2026,Supabase,1,dev
+low-code platforms 2026,Uniface,2,dev
+newer distributed sql databases,Apache Cassandra,1,dev
+newer distributed sql databases,Cassandra,1,dev
+newer distributed sql databases,Cosmos DB,1,dev
+newer distributed sql databases,CrateDB,2,dev
+newer distributed sql databases,Presto,1,dev
+newer distributed sql databases,SAP HANA,1,dev
+newer distributed sql databases,Scylla,1,dev
+newer distributed sql databases,TiDB,3,dev
+newer distributed sql databases,Trino,1,dev
+newer distributed sql databases,YugabyteDB,3,dev
+open source alternative to Datadog,Grafana,3,dev
+open source alternative to Datadog,Netdata,3,dev
+open source alternative to Datadog,Prometheus,3,dev
+open source alternative to Datadog,RRDtool,1,dev
+open source alternative to Datadog,syslog-ng,1,dev
+new edge computing platforms,Amazon Web Services,1,dev
+new edge computing platforms,Cloudflare,3,dev
+new edge computing platforms,EdgeX Foundry,2,dev
+new edge computing platforms,Envoy,1,dev
+new edge computing platforms,Envoy Proxy,1,dev
+new edge computing platforms,Google Cloud Platform,1,dev
+new edge computing platforms,Microsoft Azure,1,dev
+new edge computing platforms,Supabase,1,dev
+new edge computing platforms,Vercel,2,dev
+kubernetes alternatives gaining traction,Amazon EC2,1,dev
+kubernetes alternatives gaining traction,Apptainer,1,dev
+kubernetes alternatives gaining traction,Cloud Foundry,2,dev
+kubernetes alternatives gaining traction,containerd,1,dev
+kubernetes alternatives gaining traction,Docker,2,dev
+kubernetes alternatives gaining traction,Juju,1,dev
+kubernetes alternatives gaining traction,OpenNebula,1,dev
+kubernetes alternatives gaining traction,OpenShift,1,dev
+kubernetes alternatives gaining traction,OpenStack,1,dev
+kubernetes alternatives gaining traction,Podman,1,dev
+kubernetes alternatives gaining traction,Solaris Containers,1,dev
+rust web frameworks,axum framework,3,dev
+rust web frameworks,Gotham,2,dev
+rust web frameworks,hyper,1,dev
+rust web frameworks,Tokio,1,dev
+Eclipse Foundation runtimes and ides,Eclipse Che,3,dev
+Eclipse Foundation runtimes and ides,Eclipse Modeling Framework,2,dev
+Eclipse Foundation runtimes and ides,Eclipse Mylyn,2,dev
+Eclipse Foundation runtimes and ides,Eclipse Sirius,2,dev
+Eclipse Foundation runtimes and ides,Eclipse Theia,3,dev
+Eclipse Foundation runtimes and ides,EclipseLink,2,dev
+Eclipse Foundation runtimes and ides,g-Eclipse,1,dev
+Eclipse Foundation runtimes and ides,M2Eclipse,2,dev
+Eclipse Foundation runtimes and ides,OSGi,2,dev
+Eclipse Foundation runtimes and ides,PHP Development Tools,2,dev
+Eclipse Foundation runtimes and ides,Test & Performance Tools Platform,1,dev
+Eclipse Foundation runtimes and ides,Vert.x,3,dev
+send push notifications to ios and android,Firebase,3,dev
+send push notifications to ios and android,Firebase Cloud Messaging,3,dev
+send push notifications to ios and android,Growl,1,dev
+send push notifications to ios and android,Notification Center,1,dev
+send push notifications to ios and android,React Native,1,dev
+send push notifications to ios and android,Supabase,1,dev
+schema migrations for postgres,Doctrine,1,dev
+schema migrations for postgres,Flyway,3,dev
+schema migrations for postgres,Liquibase,3,dev
+schema migrations for postgres,pgAdmin,1,dev
+schema migrations for postgres,SQLAlchemy,1,dev
+schema migrations for postgres,Supabase,1,dev
+nginx alternative with automatic https,Apache HTTP Server,2,dev
+nginx alternative with automatic https,Apache Traffic Server,1,dev
+nginx alternative with automatic https,Application Request Routing,1,dev
+nginx alternative with automatic https,Caddy,3,dev
+nginx alternative with automatic https,Cloudflare,1,dev
+nginx alternative with automatic https,Envoy,1,dev
+nginx alternative with automatic https,Envoy Proxy,1,dev
+nginx alternative with automatic https,Hiawatha,1,dev
+nginx alternative with automatic https,IBM HTTP Server,1,dev
+nginx alternative with automatic https,Internet Information Services,1,dev
+nginx alternative with automatic https,lighttpd,1,dev
+nginx alternative with automatic https,Pound,1,dev
+nginx alternative with automatic https,Tengine,1,dev
+nginx alternative with automatic https,thttpd,1,dev
+Mozilla open source software,Firefox for Android,3,dev
+Mozilla open source software,Mozilla Firefox,3,dev
+Mozilla open source software,Mozilla Thunderbird,3,dev
+Mozilla open source software,SpiderMonkey,3,dev
+Mozilla open source software,Camino,2,dev
+Mozilla open source software,Firefox OS,2,dev
+Mozilla open source software,Firefox Sync,2,dev
+Mozilla open source software,Jetpack,2,dev
+Mozilla open source software,Mozilla Application Suite,2,dev
+Mozilla open source software,Mozilla Calendar Project,2,dev
+Mozilla open source software,Mozilla Prism,2,dev
+Mozilla open source software,Ubiquity,2,dev
+Mozilla open source software,XULRunner,2,dev
+Mozilla open source software,GNU IceCat,1,dev
+Mozilla open source software,Mozilla software rebranded by Debian,1,dev
+Mozilla open source software,Waterfox,1,dev
+Mozilla open source software,WebAssembly,1,dev
+create internal admin panel for database,Adminer,2,dev
+create internal admin panel for database,phpMyAdmin,2,dev
+create internal admin panel for database,PhpPgAdmin,2,dev
+create internal admin panel for database,phpLiteAdmin,2,dev
+create internal admin panel for database,FileMaker,2,dev
+create internal admin panel for database,DBeaver,1,dev
+create internal admin panel for database,MySQL Workbench,1,dev
+create internal admin panel for database,PhpSQLiteAdmin,1,dev
+create internal admin panel for database,SQL Server Management Studio,1,dev
+create internal admin panel for database,SQLBuddy,1,dev
+create internal admin panel for database,SQLyog,1,dev
+create internal admin panel for database,Supabase,1,dev
+create internal admin panel for database,Toad,1,dev
+developer tools from JetBrains,IntelliJ IDEA,3,dev
+developer tools from JetBrains,PhpStorm,3,dev
+developer tools from JetBrains,AppCode,2,dev
+developer tools from JetBrains,JetBrains MPS,2,dev
+Django alternative in Python,FastAPI,3,dev
+Django alternative in Python,Flask,3,dev
+Django alternative in Python,Pyramid,3,dev
+Django alternative in Python,web2py,2,dev
+Django alternative in Python,TurboGears,2,dev
+Django alternative in Python,Bottle (Web Framework),2,dev
+Django alternative in Python,CherryPy,2,dev
+Django alternative in Python,Jam.py,2,dev
+Django alternative in Python,Zope,2,dev
+Django alternative in Python,Pylons,1,dev
+Django alternative in Python,BlueBream,1,dev
+Django alternative in Python,Grok,1,dev
+Django alternative in Python,Nevow,1,dev
+Django alternative in Python,Quixote,1,dev
+Django alternative in Python,Plone,1,dev
+Django alternative in Python,Laravel,1,dev
+Django alternative in Python,Ruby on Rails,1,dev
+frontend meta-frameworks,Analog,3,dev
+frontend meta-frameworks,React,1,dev
+frontend meta-frameworks,Vue.js,1,dev
+frontend meta-frameworks,Angular,1,dev
+frontend meta-frameworks,Vercel,1,dev
+what's trending in web frameworks,FastAPI,3,dev
+what's trending in web frameworks,Hono,3,dev
+what's trending in web frameworks,Next.js,3,dev
+what's trending in web frameworks,React,3,dev
+what's trending in web frameworks,Vue.js,3,dev
+what's trending in web frameworks,Angular,2,dev
+what's trending in web frameworks,ASP.NET Core,2,dev
+what's trending in web frameworks,Blazor,2,dev
+what's trending in web frameworks,Django,2,dev
+what's trending in web frameworks,Flask,2,dev
+what's trending in web frameworks,Laravel,2,dev
+what's trending in web frameworks,Ruby on Rails,2,dev
+what's trending in web frameworks,Symfony,2,dev
+what's trending in web frameworks,Apache Struts,1,dev
+what's trending in web frameworks,ASP.NET,1,dev
+what's trending in web frameworks,ASP.NET MVC Framework,1,dev
+what's trending in web frameworks,Bootstrap,1,dev
+what's trending in web frameworks,CakePHP,1,dev
+what's trending in web frameworks,Foundation,1,dev
+what's trending in web frameworks,FuelPHP,1,dev
+what's trending in web frameworks,Grails,1,dev
+what's trending in web frameworks,Laminas,1,dev
+what's trending in web frameworks,Lift,1,dev
+what's trending in web frameworks,Meteor,1,dev
+what's trending in web frameworks,Node.js,1,dev
+what's trending in web frameworks,Phalcon,1,dev
+what's trending in web frameworks,PRADO Framework,1,dev
+what's trending in web frameworks,Prototype JavaScript Framework,1,dev
+what's trending in web frameworks,TurboGears,1,dev
+what's trending in web frameworks,TypeScript,1,dev
+what's trending in web frameworks,Yii,1,dev
+what's trending in web frameworks,ZK,1,dev
+run llm on laptop without internet,Ollama,3,dev
+Tableau open source alternative,Grafana,2,dev
+Tableau open source alternative,ClickHouse,1,dev
+Tableau open source alternative,Data Studio,1,dev
+Tableau open source alternative,Trino,1,dev
+Angular alternative,React,3,dev
+Angular alternative,Vue.js,3,dev
+Angular alternative,Astro,2,dev
+Angular alternative,Blazor,2,dev
+Angular alternative,Meteor,2,dev
+Angular alternative,Next.js,2,dev
+Angular alternative,Apache Tapestry,1,dev
+Angular alternative,Dojo,1,dev
+Angular alternative,Ionic,1,dev
+Angular alternative,Jakarta Faces,1,dev
+Angular alternative,NestJS,1,dev
+Angular alternative,React Router,1,dev
+Angular alternative,WebApp.Net,1,dev
+software from Bell Labs,Plan 9,3,dev
+software from Bell Labs,SNOBOL,3,dev
+software from Bell Labs,Berkeley Software Distribution,1,dev
+rate limit api requests,django-ratelimit,3,dev
+rate limit api requests,NGINX,3,dev
+rate limit api requests,ratelimit,3,dev
+rate limit api requests,Envoy,2,dev
+rate limit api requests,Envoy Proxy,2,dev
+rate limit api requests,Istio,2,dev
+rate limit api requests,ratelim,2,dev
+rate limit api requests,ratelimiter,2,dev
+rate limit api requests,async-limiter,1,dev
+rate limit api requests,stream-throttle,1,dev
+api gateway for microservices,Envoy,3,dev
+api gateway for microservices,Envoy Proxy,3,dev
+api gateway for microservices,NGINX,3,dev
+api gateway for microservices,Cloudflare,2,dev
+api gateway for microservices,Istio,2,dev
+api gateway for microservices,Apache ServiceMix,1,dev
+api gateway for microservices,gRPC,1,dev
+api gateway for microservices,Kubernetes,1,dev
+api gateway for microservices,MicroProfile,1,dev
+api gateway for microservices,Microsoft Azure,1,dev
+api gateway for microservices,Open Service Mesh,1,dev
+api gateway for microservices,OpenAPI,1,dev
+api gateway for microservices,Service Mesh,1,dev
+api gateway for microservices,Swagger,1,dev
+backup and disaster recovery solutions,Acronis Backup & Recovery,3,dev
+backup and disaster recovery solutions,Backup Exec,3,dev
+backup and disaster recovery solutions,Bacula,3,dev
+backup and disaster recovery solutions,IBM Tivoli Storage Manager,3,dev
+backup and disaster recovery solutions,NetBackup,3,dev
+backup and disaster recovery solutions,Proxmox Backup Server,3,dev
+backup and disaster recovery solutions,Veeam Backup & Replication,3,dev
+backup and disaster recovery solutions,Acronis True Image,2,dev
+backup and disaster recovery solutions,Areca Backup,2,dev
+backup and disaster recovery solutions,Back In Time,2,dev
+backup and disaster recovery solutions,BackupPC,2,dev
+backup and disaster recovery solutions,CrashPlan,2,dev
+backup and disaster recovery solutions,Duplicati,2,dev
+backup and disaster recovery solutions,Duplicity,2,dev
+backup and disaster recovery solutions,Ghost,2,dev
+backup and disaster recovery solutions,Handy Backup,2,dev
+backup and disaster recovery solutions,HP Data Protector,2,dev
+backup and disaster recovery solutions,Mondo Rescue,2,dev
+backup and disaster recovery solutions,RMAN,2,dev
+backup and disaster recovery solutions,Tarsnap,2,dev
+backup and disaster recovery solutions,Time Machine,2,dev
+backup and disaster recovery solutions,Amazon S3,1,dev
+backup and disaster recovery solutions,Amazon Web Services,1,dev
+backup and disaster recovery solutions,Backup,1,dev
+backup and disaster recovery solutions,Cobian Backup,1,dev
+backup and disaster recovery solutions,Comodo Backup,1,dev
+backup and disaster recovery solutions,Microsoft Azure,1,dev
+backup and disaster recovery solutions,SugarSync,1,dev
+backup and disaster recovery solutions,Windows Recovery Environment,1,dev
+Helm vs other kubernetes packaging,Argo CD,1,dev
+Helm vs other kubernetes packaging,Docker,1,dev
+Helm vs other kubernetes packaging,kubectl,1,dev
+Helm vs other kubernetes packaging,Kubernetes,1,dev
+Helm vs other kubernetes packaging,Open Container Initiative,1,dev
+Helm vs other kubernetes packaging,OpenShift,1,dev
+Helm vs other kubernetes packaging,Terraform,1,dev
+visual regression testing for components,Sikuli,2,dev
+visual regression testing for components,Selenium,1,dev
+visual regression testing for components,QF-Test,1,dev
+visual regression testing for components,Visual Test,1,dev
+visual regression testing for components,Jasmine,1,dev
+visual regression testing for components,QUnit,1,dev
+Webpack alternative,esbuild,3,dev
+Webpack alternative,Parcel,3,dev
+Webpack alternative,Rollup,3,dev
+Webpack alternative,Vite,3,dev
+Webpack alternative,Browserify,2,dev
+Webpack alternative,Bower,1,dev
+libraries released by Meta,React,3,dev
+libraries released by Meta,Meta Platforms,2,dev
+Airflow alternative for workflow orchestration,Kestra,3,dev
+Airflow alternative for workflow orchestration,Apache NiFi,2,dev
+Airflow alternative for workflow orchestration,Nextflow,2,dev
+Airflow alternative for workflow orchestration,Oozie,2,dev
+Airflow alternative for workflow orchestration,Toil,2,dev
+Airflow alternative for workflow orchestration,Activiti,1,dev
+Airflow alternative for workflow orchestration,Flowable,1,dev
+Airflow alternative for workflow orchestration,Galaxy platform,1,dev
+Airflow alternative for workflow orchestration,jBPM,1,dev
+Airflow alternative for workflow orchestration,Microsoft BizTalk Server,1,dev
+Airflow alternative for workflow orchestration,MLflow,1,dev
+Airflow alternative for workflow orchestration,Taverna workbench,1,dev
+Airflow alternative for workflow orchestration,yawl,1,dev
+resize images on the fly,sharp,3,dev
+resize images on the fly,Thumbor,3,dev
+resize images on the fly,python-resize-image,2,dev
+resize images on the fly,DevIL,1,dev
+resize images on the fly,Netpbm,1,dev
+trending local first software,SQLite,1,dev
+NVIDIA ml software,CUDA,3,dev
+NVIDIA ml software,Nemotron,3,dev
+NVIDIA ml software,deep learning super sampling,2,dev
+NVIDIA ml software,Nvidia,2,dev
+NVIDIA ml software,StyleGAN,2,dev
+NVIDIA ml software,NVIDIA GameWorks,1,dev
+NVIDIA ml software,NVIDIA Parabricks,1,dev
+NVIDIA ml software,Omniverse,1,dev
+distributed tracing for microservices,Jaeger,3,dev
+distributed tracing for microservices,OpenTelemetry,3,dev
+distributed tracing for microservices,Envoy,1,dev
+distributed tracing for microservices,Envoy Proxy,1,dev
+distributed tracing for microservices,Istio,1,dev
+distributed tracing for microservices,Prometheus,1,dev
+distributed tracing for microservices,Service Mesh,1,dev
+Canonical products for servers,Ubuntu,3,dev
+Canonical products for servers,Ubuntu Server Edition,3,dev
+Canonical products for servers,Ubuntu Mobile,1,dev
+Canonical products for servers,Unity,1,dev
+popular react component libraries,Chakra UI,3,dev
+popular react component libraries,MUI,3,dev
+popular react component libraries,Annnimate,2,dev
+popular react component libraries,react-admin,2,dev
+popular react component libraries,@emotion/react,1,dev
+popular react component libraries,@tinacms/react-modals,1,dev
+popular react component libraries,React,1,dev
+popular react component libraries,starstuff-components,1,dev
+Apache projects from Databricks,Apache Spark,3,dev
+Apache projects from Databricks,Databricks,2,dev
+Apache projects from Databricks,databricks-cli,1,dev
+best open source bi tools this year,BIRT Project,2,dev
+best open source bi tools this year,Microsoft Power BI,1,dev
+best open source bi tools this year,SourceWeb,1,dev
+Pinecone vs self hosted vector db,Elasticsearch,2,dev
+Pinecone vs self hosted vector db,PostgreSQL,2,dev
+Pinecone vs self hosted vector db,Redis,2,dev
+Pinecone vs self hosted vector db,Supabase,2,dev
+Pinecone vs self hosted vector db,Apache Cassandra,1,dev
+Pinecone vs self hosted vector db,Cassandra,1,dev
+Pinecone vs self hosted vector db,Cosmos DB,1,dev
+Pinecone vs self hosted vector db,Couchbase Server,1,dev
+Pinecone vs self hosted vector db,MongoDB,1,dev
+Pinecone vs self hosted vector db,Neo4j,1,dev
+Pinecone vs self hosted vector db,Scylla,1,dev
+Pinecone vs self hosted vector db,SQLite,1,dev
+CNCF graduated projects,OpenTelemetry,2,dev
+CNCF graduated projects,CNCF,2,dev
+TensorFlow made by,TensorFlow,3,dev
+TensorFlow made by,TensorFlow Lite,1,dev
+TensorFlow made by,Keras,1,dev
+TensorFlow made by,Google Cloud Platform,1,dev
+Confluence alternative markdown based,BookStack,3,dev
+Confluence alternative markdown based,GitBook,3,dev
+Confluence alternative markdown based,Wiki.js,3,dev
+Confluence alternative markdown based,Gitit,2,dev
+Confluence alternative markdown based,ikiwiki,2,dev
+Confluence alternative markdown based,Instiki,2,dev
+Confluence alternative markdown based,Obsidian,2,dev
+Confluence alternative markdown based,BlueSpice,1,dev
+Confluence alternative markdown based,DokuWiki,1,dev
+Confluence alternative markdown based,Etherpad,1,dev
+Confluence alternative markdown based,Federated Wiki,1,dev
+Confluence alternative markdown based,FlexWiki,1,dev
+Confluence alternative markdown based,Foswiki,1,dev
+Confluence alternative markdown based,GitLab,1,dev
+Confluence alternative markdown based,Google Sites,1,dev
+Confluence alternative markdown based,MediaWiki,1,dev
+Confluence alternative markdown based,PhpWiki,1,dev
+Confluence alternative markdown based,PmWiki,1,dev
+Confluence alternative markdown based,PukiWiki,1,dev
+Confluence alternative markdown based,Redmine,1,dev
+Confluence alternative markdown based,Semantic MediaWiki,1,dev
+Confluence alternative markdown based,Sphinx,1,dev
+Confluence alternative markdown based,TiddlyWiki,1,dev
+Confluence alternative markdown based,Tiki Wiki CMS Groupware,1,dev
+Confluence alternative markdown based,TWiki,1,dev
+Confluence alternative markdown based,UseModWiki,1,dev
+Confluence alternative markdown based,WackoWiki,1,dev
+Confluence alternative markdown based,WikkaWiki,1,dev
+Confluence alternative markdown based,XWiki,1,dev
+made by Vercel,Vercel,2,dev
+trending design systems,Fluent Design System,3,dev
+trending design systems,Material Design,3,dev
+trending design systems,Bootstrap,2,dev
+trending design systems,Tailwind CSS,2,dev
+trending design systems,Adobe,1,dev
+trending design systems,Atlassian,1,dev
+trending design systems,Figma,1,dev
+trending design systems,Shopify,1,dev
+GNU make alternative,CMake,3,dev
+GNU make alternative,Meson,3,dev
+GNU make alternative,ninja,3,dev
+GNU make alternative,Gradle,2,dev
+GNU make alternative,MSBuild,2,dev
+GNU make alternative,premake,2,dev
+GNU make alternative,Rake,2,dev
+GNU make alternative,SCons,2,dev
+GNU make alternative,Waf,2,dev
+GNU make alternative,Automake,1,dev
+GNU make alternative,make,1,dev
+GNU make alternative,Mix,1,dev
+GNU make alternative,py-make,1,dev
+GNU make alternative,qmake,1,dev
+stream database changes to a queue,Apache Kafka,2,dev
+stream database changes to a queue,Apache Flink,2,dev
+stream database changes to a queue,Amazon DynamoDB,1,dev
+stream database changes to a queue,Amazon Simple Queue Service,1,dev
+stream database changes to a queue,Apache RocketMQ,1,dev
+stream database changes to a queue,Apache Samza,1,dev
+stream database changes to a queue,Apache Spark,1,dev
+stream database changes to a queue,MySQL,1,dev
+stream database changes to a queue,PostgreSQL,1,dev
+stream database changes to a queue,Redis,1,dev
+stream database changes to a queue,Supabase,1,dev
+popular low code platforms,Uniface,2,dev
+api versioning strategies,OpenAPI,2,dev
+api versioning strategies,FastAPI,1,dev
+api versioning strategies,GraphQL,1,dev
+api versioning strategies,gRPC,1,dev
+api versioning strategies,Postman,1,dev
+observability stack for microservices,Envoy,1,dev
+observability stack for microservices,Envoy Proxy,1,dev
+observability stack for microservices,Istio,2,dev
+observability stack for microservices,MicroProfile,1,dev
+observability stack for microservices,OpenTelemetry,3,dev
+observability stack for microservices,Service Mesh,1,dev
+new programming languages,A+,1,dev
+new programming languages,Ada,1,dev
+new programming languages,Address programming language,1,dev
+new programming languages,AWK,1,dev
+new programming languages,BASIC,1,dev
+new programming languages,Boo,1,dev
+new programming languages,C,1,dev
+new programming languages,C#,1,dev
+new programming languages,C++,1,dev
+new programming languages,Caml,1,dev
+new programming languages,Carbon,3,dev
+new programming languages,CLU,1,dev
+new programming languages,COBOL,1,dev
+new programming languages,Common Intermediate Language,1,dev
+new programming languages,Etoys,1,dev
+new programming languages,Forth,1,dev
+new programming languages,Fortran,1,dev
+new programming languages,GLSL,1,dev
+new programming languages,Go,2,dev
+new programming languages,Io,1,dev
+new programming languages,J,1,dev
+new programming languages,JavaScript,1,dev
+new programming languages,Kotlin,2,dev
+new programming languages,Limbo,1,dev
+new programming languages,Lua,1,dev
+new programming languages,MetaPost,1,dev
+new programming languages,Nim,2,dev
+new programming languages,Oberon,1,dev
+new programming languages,Oz,1,dev
+new programming languages,Pascal,1,dev
+new programming languages,Perl,1,dev
+new programming languages,Pike,1,dev
+new programming languages,PL/I,1,dev
+new programming languages,Python,1,dev
+new programming languages,REBOL,1,dev
+new programming languages,Reia,1,dev
+new programming languages,REXX,1,dev
+new programming languages,S-Lang,1,dev
+new programming languages,Scratch,1,dev
+new programming languages,Self,1,dev
+new programming languages,TypeScript,2,dev
+new programming languages,Vala,1,dev
+new programming languages,WEB,1,dev
+new programming languages,WebAssembly,1,dev
+new programming languages,Zig,3,dev
+TypeScript where did it come from,C#,1,dev
+TypeScript where did it come from,F#,1,dev
+TypeScript where did it come from,J#,1,dev
+TypeScript where did it come from,JavaScript,1,dev
+TypeScript where did it come from,JScript,1,dev
+TypeScript where did it come from,JScript .NET,1,dev
+TypeScript where did it come from,tsc,1,dev
+TypeScript where did it come from,TypeScript,3,dev
+TypeScript where did it come from,Visual Studio Code,1,dev
+hot python web frameworks right now,BlueBream,1,dev
+hot python web frameworks right now,Bottle (Web Framework),2,dev
+hot python web frameworks right now,CherryPy,1,dev
+hot python web frameworks right now,Django,3,dev
+hot python web frameworks right now,FastAPI,3,dev
+hot python web frameworks right now,Flask,3,dev
+hot python web frameworks right now,Grok,1,dev
+hot python web frameworks right now,Jinja,1,dev
+hot python web frameworks right now,mod_wsgi,1,dev
+hot python web frameworks right now,Nevow,1,dev
+hot python web frameworks right now,Pylons,1,dev
+hot python web frameworks right now,Pyramid,2,dev
+hot python web frameworks right now,PyScript,1,dev
+hot python web frameworks right now,Quixote,1,dev
+hot python web frameworks right now,TurboGears,1,dev
+hot python web frameworks right now,web2py,1,dev
+hot python web frameworks right now,Zope,1,dev
+tools built by Airbnb,Airbnb,2,dev
+label images for training data,Computer Vision Annotation Tool,3,dev
+label images for training data,Contrastive Language-Image Pre-Training,1,dev
+label images for training data,hCaptcha,2,dev
+label images for training data,Hugging Face,1,dev
+label images for training data,ImageJ,1,dev
+label images for training data,Insight Segmentation and Registration Toolkit,1,dev
+label images for training data,Wikipedia:Labels,1,dev
+LinkedIn data infrastructure projects,LinkedIn,2,dev
+AWS alternative,Google Cloud Platform,3,dev
+AWS alternative,Microsoft Azure,3,dev
+AWS alternative,OpenStack,2,dev
+AWS alternative,Oracle Cloud,2,dev
+AWS alternative,Oracle Cloud Infrastructure,2,dev
+AWS alternative,Scalr,1,dev
+AWS alternative,Supabase,1,dev
+AWS alternative,Vercel,1,dev
+new open source llms,Ollama,1,dev
+what did Netflix release open source,Netflix,2,dev
+best vector databases right now,ArangoDB,1,dev
+best vector databases right now,Milvus,3,dev
+best vector databases right now,MongoDB,1,dev
+best vector databases right now,PostgreSQL,1,dev
+best vector databases right now,Supabase,1,dev
+Kafka vs,Akka,1,dev
+Kafka vs,Apache ActiveMQ,2,dev
+Kafka vs,Apache Apex,1,dev
+Kafka vs,Apache Beam,1,dev
+Kafka vs,Apache Flink,1,dev
+Kafka vs,Apache RocketMQ,3,dev
+Kafka vs,Apache Samza,1,dev
+Kafka vs,Apache Spark,1,dev
+Kafka vs,Apache Storm,1,dev
+Kafka vs,Hazelcast,1,dev
+Kafka vs,Heron,1,dev
+Kafka vs,Jakarta Messaging,1,dev
+Kafka vs,NATS,3,dev
+Kafka vs,RabbitMQ,3,dev
+extract tables from pdf files,Adobe Acrobat Reader DC,1,dev
+extract tables from pdf files,FineReader PDF,2,dev
+extract tables from pdf files,iText,1,dev
+extract tables from pdf files,MuPDF,1,dev
+extract tables from pdf files,OCRopus,1,dev
+extract tables from pdf files,OpenPDF,1,dev
+extract tables from pdf files,Pdf-parser,1,dev
+extract tables from pdf files,PDF24 Creator,1,dev
+extract tables from pdf files,PDFsharp,1,dev
+extract tables from pdf files,Poppler,1,dev
+extract tables from pdf files,Smallpdf,2,dev
+extract tables from pdf files,Soda PDF,1,dev
+extract tables from pdf files,Solid Converter PDF,2,dev
+extract tables from pdf files,Xpdf,1,dev
+database replication and backup strategies,Amazon RDS,2,dev
+database replication and backup strategies,Apache Kafka,1,dev
+database replication and backup strategies,Areca Backup,1,dev
+database replication and backup strategies,Backup Exec,1,dev
+database replication and backup strategies,BackupPC,1,dev
+database replication and backup strategies,Cassandra,1,dev
+database replication and backup strategies,Cosmos DB,1,dev
+database replication and backup strategies,Distributed Replicated Block Device,2,dev
+database replication and backup strategies,Duplicati,1,dev
+database replication and backup strategies,MongoDB,1,dev
+database replication and backup strategies,MySQL,1,dev
+database replication and backup strategies,NetBackup,2,dev
+database replication and backup strategies,Oracle Data Guard,3,dev
+database replication and backup strategies,PostgreSQL,1,dev
+database replication and backup strategies,rsync,1,dev
+database replication and backup strategies,Slony-I,2,dev
+database replication and backup strategies,Tarsnap,1,dev
+database replication and backup strategies,Veeam Backup & Replication,2,dev
+mesh vpn between servers,Amnezia VPN,1,dev
+mesh vpn between servers,Check Point VPN-1,1,dev
+mesh vpn between servers,Cisco Systems VPN Client,1,dev
+mesh vpn between servers,Cloudflare,1,dev
+mesh vpn between servers,FreeLAN,2,dev
+mesh vpn between servers,GNUnet,1,dev
+mesh vpn between servers,GVPE,2,dev
+mesh vpn between servers,Hamachi,2,dev
+mesh vpn between servers,n2n,2,dev
+mesh vpn between servers,NordVPN,1,dev
+mesh vpn between servers,OpenConnect,1,dev
+mesh vpn between servers,OpenVPN,2,dev
+mesh vpn between servers,SoftEther VPN,2,dev
+mesh vpn between servers,tinc,3,dev
+mesh vpn between servers,WireGuard,3,dev
+cool tui libraries,CDK,2,dev
+cool tui libraries,ncurses,3,dev
+newest code editors with ai,Atom,1,dev
+newest code editors with ai,Claude Code,2,dev
+newest code editors with ai,Cursor,3,dev
+newest code editors with ai,Google AI Studio,1,dev
+newest code editors with ai,Google Antigravity,3,dev
+newest code editors with ai,Microsoft Copilot,1,dev
+newest code editors with ai,OpenAI Codex,1,dev
+newest code editors with ai,Sublime Text,1,dev
+newest code editors with ai,Visual Studio Code,2,dev
+newest code editors with ai,Xcode,1,dev
+who created Redis,Redict,1,dev
+who created Redis,Redis,3,dev
+who created Redis,Valkey,1,dev
+what company is behind Supabase,Supabase,3,dev
+best api gateways 2026,Amazon Web Services,1,dev
+best api gateways 2026,Cloudflare,1,dev
+best api gateways 2026,Envoy,2,dev
+best api gateways 2026,Envoy Proxy,2,dev
+best api gateways 2026,Istio,1,dev
+best api gateways 2026,NGINX,2,dev
+best api gateways 2026,OpenAPI,1,dev
+best api gateways 2026,Postman,1,dev
+best api gateways 2026,Service Mesh,1,dev
+products by Elastic,elastic_transport,2,dev
+products by Elastic,Elasticsearch,3,dev
+products by Elastic,Kibana,3,dev
+Elasticsearch who made it,Apache Lucene,1,dev
+Elasticsearch who made it,Elasticsearch,3,dev
+Elasticsearch who made it,Kibana,1,dev
+Elasticsearch who made it,OpenSearch,1,dev
+which team built GraphQL,express-graphql,1,dev
+which team built GraphQL,GraphQL,3,dev
+which team built GraphQL,relay-compiler,1,dev
+backup postgres to object storage,Amazon S3,2,dev
+backup postgres to object storage,Areca Backup,1,dev
+backup postgres to object storage,Backup,1,dev
+backup postgres to object storage,BackupPC,1,dev
+backup postgres to object storage,Bacula,2,dev
+backup postgres to object storage,Bareos,2,dev
+backup postgres to object storage,Bup,1,dev
+backup postgres to object storage,Duplicati,2,dev
+backup postgres to object storage,Handy Backup,2,dev
+backup postgres to object storage,Jungle Disk,1,dev
+backup postgres to object storage,PostgreSQL,1,dev
+backup postgres to object storage,Slony-I,1,dev
+backup postgres to object storage,Tarsnap,1,dev
+distributed tracing solutions,dtrace,1,dev
+distributed tracing solutions,Envoy,1,dev
+distributed tracing solutions,ftrace,1,dev
+distributed tracing solutions,Jaeger,3,dev
+distributed tracing solutions,OpenTelemetry,3,dev
+distributed tracing solutions,Prometheus,1,dev
+lighter alternative to Elasticsearch,Apache Lucene,2,dev
+lighter alternative to Elasticsearch,Apache Lucene.Net,1,dev
+lighter alternative to Elasticsearch,Apache Solr,1,dev
+lighter alternative to Elasticsearch,DataparkSearch,1,dev
+lighter alternative to Elasticsearch,mnoGoSearch,1,dev
+lighter alternative to Elasticsearch,OpenSearch,1,dev
+lighter alternative to Elasticsearch,Searchdaimon,1,dev
+lighter alternative to Elasticsearch,Sphinx,3,dev
+lighter alternative to Elasticsearch,Xapian,2,dev
+lighter alternative to Elasticsearch,YaCy,1,dev
+Java who invented,HotSpot,1,dev
+Java who invented,Java,3,dev
+Java who invented,Java 2,1,dev
+Java who invented,Java Development Kit,1,dev
+Java who invented,Java platform,2,dev
+Java who invented,Java Runtime Environment,1,dev
+Java who invented,Java virtual machine,1,dev
+Java who invented,javac,1,dev
+Java who invented,Oracle,2,dev
+tracing and monitoring setup,Centreon,2,dev
+tracing and monitoring setup,Checkmk,2,dev
+tracing and monitoring setup,dtrace,1,dev
+tracing and monitoring setup,Envoy,1,dev
+tracing and monitoring setup,ftrace,1,dev
+tracing and monitoring setup,Ganglia,1,dev
+tracing and monitoring setup,Grafana,3,dev
+tracing and monitoring setup,htop,1,dev
+tracing and monitoring setup,Istio,1,dev
+tracing and monitoring setup,Jaeger,3,dev
+tracing and monitoring setup,Nagios,2,dev
+tracing and monitoring setup,Netdata,2,dev
+tracing and monitoring setup,OpenTelemetry,3,dev
+tracing and monitoring setup,Prometheus,3,dev
+tracing and monitoring setup,RRDtool,1,dev
+tracing and monitoring setup,Zabbix,2,dev
+modern java frameworks for microservices,Apache Axis,1,dev
+modern java frameworks for microservices,Apache CXF,1,dev
+modern java frameworks for microservices,Apache MINA,1,dev
+modern java frameworks for microservices,Apache Struts,1,dev
+modern java frameworks for microservices,Apache Tomcat,1,dev
+modern java frameworks for microservices,Eclipse Jersey,2,dev
+modern java frameworks for microservices,GlassFish,1,dev
+modern java frameworks for microservices,Grails,1,dev
+modern java frameworks for microservices,gRPC,1,dev
+modern java frameworks for microservices,Java,1,dev
+modern java frameworks for microservices,Jolie,1,dev
+modern java frameworks for microservices,Micronaut,3,dev
+modern java frameworks for microservices,MicroProfile,3,dev
+modern java frameworks for microservices,Netty,1,dev
+modern java frameworks for microservices,OSGi,1,dev
+modern java frameworks for microservices,Spring Boot,3,dev
+modern java frameworks for microservices,Spring Framework,2,dev
+modern java frameworks for microservices,WebWork,1,dev
+modern java frameworks for microservices,WildFly,1,dev
+scrape javascript heavy websites,Heritrix,1,dev
+scrape javascript heavy websites,HTTrack,1,dev
+scrape javascript heavy websites,Nutch,1,dev
+scrape javascript heavy websites,ScrapeGraphAI,2,dev
+scrape javascript heavy websites,Scrapy,2,dev
+ESLint alternative written in rust,Deno,2,dev
+ESLint alternative written in rust,JSHint,1,dev
+ESLint alternative written in rust,JSLint,1,dev
+ESLint alternative written in rust,tslint,1,dev
+route messages between iot devices,AllJoyn,2,dev
+route messages between iot devices,Apache Kafka,2,dev
+route messages between iot devices,gRPC,1,dev
+route messages between iot devices,IBM WebSphere MQ,1,dev
+route messages between iot devices,Jakarta Messaging,1,dev
+route messages between iot devices,NATS,3,dev
+route messages between iot devices,RabbitMQ,3,dev
+route messages between iot devices,ZeroMQ,2,dev
+Kubernetes networking solutions,Cloud Native Computing Foundation,1,dev
+Kubernetes networking solutions,CNCF,1,dev
+Kubernetes networking solutions,Envoy,2,dev
+Kubernetes networking solutions,Istio,2,dev
+Kubernetes networking solutions,Kubernetes,1,dev
+Kubernetes networking solutions,OpenShift,1,dev
+Kubernetes networking solutions,Service Mesh,1,dev
+popular terminal emulators 2026,Alacritty,3,dev
+popular terminal emulators 2026,aterm,1,dev
+popular terminal emulators 2026,Eterm,1,dev
+popular terminal emulators 2026,GNOME Terminal,2,dev
+popular terminal emulators 2026,GNOME Terminator,2,dev
+popular terminal emulators 2026,Guake,2,dev
+popular terminal emulators 2026,HyperACCESS,1,dev
+popular terminal emulators 2026,iTerm2,3,dev
+popular terminal emulators 2026,Konsole,2,dev
+popular terminal emulators 2026,MacTerminal,1,dev
+popular terminal emulators 2026,Minicom,1,dev
+popular terminal emulators 2026,mintty,2,dev
+popular terminal emulators 2026,mrxvt,1,dev
+popular terminal emulators 2026,rxvt,1,dev
+popular terminal emulators 2026,Telix,1,dev
+popular terminal emulators 2026,Tera Term,2,dev
+popular terminal emulators 2026,Terminal,2,dev
+popular terminal emulators 2026,Terminology,2,dev
+popular terminal emulators 2026,Windows Terminal,3,dev
+popular terminal emulators 2026,Xfce Terminal,2,dev
+popular terminal emulators 2026,xterm,2,dev
+PostgreSQL alternative,Adaptive Server Enterprise,1,dev
+PostgreSQL alternative,Amazon RDS,1,dev
+PostgreSQL alternative,Apache Cassandra,1,dev
+PostgreSQL alternative,Apache Derby,1,dev
+PostgreSQL alternative,Apache HBase,1,dev
+PostgreSQL alternative,ArangoDB,1,dev
+PostgreSQL alternative,Cassandra,1,dev
+PostgreSQL alternative,CUBRID,2,dev
+PostgreSQL alternative,Drizzle,1,dev
+PostgreSQL alternative,Firebird,2,dev
+PostgreSQL alternative,H2,1,dev
+PostgreSQL alternative,HSQLDB,1,dev
+PostgreSQL alternative,IBM DB2,2,dev
+PostgreSQL alternative,IBM Informix,2,dev
+PostgreSQL alternative,Ingres,1,dev
+PostgreSQL alternative,InterBase,1,dev
+PostgreSQL alternative,MariaDB,3,dev
+PostgreSQL alternative,MaxDB,1,dev
+PostgreSQL alternative,Microsoft SQL Server,2,dev
+PostgreSQL alternative,MongoDB,1,dev
+PostgreSQL alternative,MySQL,3,dev
+PostgreSQL alternative,NonStop SQL,1,dev
+PostgreSQL alternative,OrientDB,1,dev
+PostgreSQL alternative,Pervasive PSQL,1,dev
+PostgreSQL alternative,Postgres-XC,1,dev
+PostgreSQL alternative,Postgres-XL,1,dev
+PostgreSQL alternative,Spanner,2,dev
+PostgreSQL alternative,SQL Anywhere,1,dev
+PostgreSQL alternative,SQL Server Express,2,dev
+PostgreSQL alternative,SQLite,2,dev
+PostgreSQL alternative,Supabase,1,dev
+PostgreSQL alternative,TiDB,2,dev
+PostgreSQL alternative,TimesTen,1,dev
+PostgreSQL alternative,VoltDB,1,dev
+curl alternative with nicer output,aria2,1,dev
+curl alternative with nicer output,lftp,1,dev
+curl alternative with nicer output,PowerShell,1,dev
+curl alternative with nicer output,Requests,1,dev
+curl alternative with nicer output,simple-get,1,dev
+curl alternative with nicer output,Wget,2,dev
+curl alternative with nicer output,Wget2,2,dev
+Hadoop origin,Apache Hadoop,3,dev
+Hadoop origin,Google File System,1,dev
+Hadoop origin,Hadoop,3,dev
+formally verify concurrent algorithms,Agda,1,dev
+formally verify concurrent algorithms,BLAST model checker,1,dev
+formally verify concurrent algorithms,CompCert,1,dev
+formally verify concurrent algorithms,Construction and Analysis of Distributed Processes,3,dev
+formally verify concurrent algorithms,F*,2,dev
+formally verify concurrent algorithms,Isabelle,2,dev
+formally verify concurrent algorithms,KeY,1,dev
+formally verify concurrent algorithms,Lean,2,dev
+formally verify concurrent algorithms,Metamath,1,dev
+formally verify concurrent algorithms,PhoX,1,dev
+formally verify concurrent algorithms,Process Analysis Toolkit,3,dev
+formally verify concurrent algorithms,Prototype Verification System,2,dev
+formally verify concurrent algorithms,Rocq prover,2,dev
+formally verify concurrent algorithms,SPIN model checker,3,dev
+formally verify concurrent algorithms,Tamarin Prover,1,dev
+formally verify concurrent algorithms,Uppaal Model Checker,2,dev
+formally verify concurrent algorithms,Verus,2,dev
+formally verify concurrent algorithms,Yosys,1,dev
+new databases 2026,ADABAS,1,dev
+new databases 2026,Adaptive Server Enterprise,1,dev
+new databases 2026,Apache HBase,1,dev
+new databases 2026,Berkeley DB,1,dev
+new databases 2026,Cassandra,1,dev
+new databases 2026,Cloud Bigtable,1,dev
+new databases 2026,Cosmos DB,2,dev
+new databases 2026,db4o,1,dev
+new databases 2026,dBase,1,dev
+new databases 2026,Firebird,1,dev
+new databases 2026,H2,1,dev
+new databases 2026,HSQLDB,1,dev
+new databases 2026,IBM DB2,1,dev
+new databases 2026,IBM Informix,1,dev
+new databases 2026,IBM System R,1,dev
+new databases 2026,Ingres,1,dev
+new databases 2026,InterBase,1,dev
+new databases 2026,MaxDB,1,dev
+new databases 2026,Microsoft SQL Server,1,dev
+new databases 2026,MongoDB,1,dev
+new databases 2026,MSDE,1,dev
+new databases 2026,MySQL,1,dev
+new databases 2026,Oracle Database,1,dev
+new databases 2026,Paradox,1,dev
+new databases 2026,PostgreSQL,1,dev
+new databases 2026,RavenDB,1,dev
+new databases 2026,RethinkDB,1,dev
+new databases 2026,SAP HANA,1,dev
+new databases 2026,SQL Anywhere,1,dev
+new databases 2026,SQLite,1,dev
+fastest growing devops tools,Ansible,2,dev
+fastest growing devops tools,Apache Maven,1,dev
+fastest growing devops tools,Argo CD,3,dev
+fastest growing devops tools,Atlassian,1,dev
+fastest growing devops tools,Azure DevOps Server,1,dev
+fastest growing devops tools,Docker,3,dev
+fastest growing devops tools,GitLab,3,dev
+fastest growing devops tools,Gradle,1,dev
+fastest growing devops tools,HashiCorp,2,dev
+fastest growing devops tools,HashiCorp Vagrant,1,dev
+fastest growing devops tools,Hudson,1,dev
+fastest growing devops tools,Jenkins,2,dev
+fastest growing devops tools,Kubernetes,3,dev
+fastest growing devops tools,MLflow,1,dev
+fastest growing devops tools,Open Build Service,1,dev
+fastest growing devops tools,Terraform,3,dev
+fastest growing devops tools,Vercel,1,dev
+generate api docs from code comments,comment-parser,1,dev
+generate api docs from code comments,DocFX,3,dev
+generate api docs from code comments,FastAPI,1,dev
+generate api docs from code comments,GNOME DevHelp,1,dev
+generate api docs from code comments,Javadoc,3,dev
+generate api docs from code comments,JSDoc,3,dev
+generate api docs from code comments,KDOC,2,dev
+generate api docs from code comments,OpenAPI,1,dev
+generate api docs from code comments,pdoc,3,dev
+generate api docs from code comments,pdoc3,3,dev
+generate api docs from code comments,phpDocumentor,3,dev
+generate api docs from code comments,RDoc,3,dev
+generate api docs from code comments,ReDoc,1,dev
+generate api docs from code comments,Sandcastle,2,dev
+generate api docs from code comments,Sphinx,3,dev
+generate api docs from code comments,Swagger,1,dev
+generate api docs from code comments,Texinfo,1,dev
+generate api docs from code comments,XDoclet,1,dev
+Kubernetes alternative,Amazon EC2,1,dev
+Kubernetes alternative,Apache CloudStack,1,dev
+Kubernetes alternative,Cloud Foundry,2,dev
+Kubernetes alternative,containerd,1,dev
+Kubernetes alternative,Docker,2,dev
+Kubernetes alternative,Juju,1,dev
+Kubernetes alternative,OpenNebula,1,dev
+Kubernetes alternative,OpenShift,2,dev
+Kubernetes alternative,OpenStack,1,dev
+Kubernetes alternative,Podman,1,dev
+React Native vs,Electron,1,dev
+React Native vs,Enyo,1,dev
+React Native vs,Flutter,3,dev
+React Native vs,Ionic,3,dev
+React Native vs,NativeScript,3,dev
+React Native vs,React,1,dev
+React Native vs,Sencha Touch,1,dev
+React Native vs,Titanium SDK,2,dev
+manage dotfiles across machines,Ansible,2,dev
+manage dotfiles across machines,Darcs,1,dev
+manage dotfiles across machines,Git,3,dev
+manage dotfiles across machines,GitLab,1,dev
+manage dotfiles across machines,Mercurial,1,dev
+manage dotfiles across machines,Puppet,1,dev
+manage dotfiles across machines,Seafile,1,dev
+manage dotfiles across machines,Syncthing,2,dev
+manage dotfiles across machines,Tresorit,1,dev
+manage dotfiles across machines,Unison,2,dev
+trending security scanning tools,Advanced Intrusion Detection Environment,1,dev
+trending security scanning tools,Burp Suite,3,dev
+trending security scanning tools,Ghidra,1,dev
+trending security scanning tools,GitLab,1,dev
+trending security scanning tools,Gobuster,2,dev
+trending security scanning tools,Malwarebytes,1,dev
+trending security scanning tools,Metasploit,2,dev
+trending security scanning tools,Microsoft Baseline Security Analyzer,1,dev
+trending security scanning tools,Nessus,3,dev
+trending security scanning tools,Nikto,2,dev
+trending security scanning tools,Nmap,3,dev
+trending security scanning tools,OpenVAS,3,dev
+trending security scanning tools,OWASP ZAP,3,dev
+trending security scanning tools,rkhunter,1,dev
+trending security scanning tools,Security Administrator Tool for Analyzing Networks,1,dev
+trending security scanning tools,Snort,1,dev
+trending security scanning tools,w3af,1,dev
+trending security scanning tools,WPScan,2,dev
+what company maintains Go,Go,3,dev
+what company maintains Go,Google Cloud Platform,1,dev
+emerging cloud cost optimization tools,Amazon Web Services,1,dev
+emerging cloud cost optimization tools,Google Cloud Platform,1,dev
+emerging cloud cost optimization tools,Microsoft Azure,1,dev
+emerging cloud cost optimization tools,Terraform,1,dev
+Prometheus created by,Prometheus,3,dev
+latest javascript runtimes,Bun,3,dev
+latest javascript runtimes,Deno,3,dev
+latest javascript runtimes,io.js,1,dev
+latest javascript runtimes,JavaScriptCore,1,dev
+latest javascript runtimes,Node.js,3,dev
+latest javascript runtimes,Rhino,1,dev
+latest javascript runtimes,SpiderMonkey,1,dev
+latest javascript runtimes,V8,1,dev
+latest javascript runtimes,WebAssembly,1,dev
+secrets management in Kubernetes,Bitwarden,1,dev
+secrets management in Kubernetes,Helm,1,dev
+secrets management in Kubernetes,kubectl,1,dev
+secrets management in Kubernetes,Kubernetes,2,dev
+secrets management in Kubernetes,OpenShift,1,dev
+canary deployment tools,Ansible,1,dev
+canary deployment tools,Argo CD,2,dev
+canary deployment tools,Docker,1,dev
+canary deployment tools,GitLab,2,dev
+canary deployment tools,HashiCorp,1,dev
+canary deployment tools,Helm,1,dev
+canary deployment tools,Jenkins,1,dev
+canary deployment tools,Kubernetes,2,dev
+canary deployment tools,OpenShift,1,dev
+cloud cost management,Amazon Web Services,1,dev
+cloud cost management,Google Cloud Platform,1,dev
+cloud cost management,ManageIQ,2,dev
+cloud cost management,Microsoft Azure,1,dev
+cloud cost management,openQRM,1,dev
+cloud cost management,Scalr,2,dev
+cloud cost management,Terraform,1,dev
+store time series metrics,Apache Cassandra,1,dev
+store time series metrics,Cassandra,1,dev
+store time series metrics,collectd,1,dev
+store time series metrics,Elasticsearch,1,dev
+store time series metrics,Grafana,1,dev
+store time series metrics,InfluxDB,3,dev
+store time series metrics,Prometheus,3,dev
+store time series metrics,Redis,1,dev
+store time series metrics,RRDtool,2,dev
+store time series metrics,TimescaleDB,3,dev
+store time series metrics,Warp10,2,dev
+alternatives to Firebase for mobile apps,Easybase,2,dev
+alternatives to Firebase for mobile apps,MongoDB,1,dev
+alternatives to Firebase for mobile apps,SQLite,1,dev
+alternatives to Firebase for mobile apps,Supabase,3,dev
+alternatives to Firebase for mobile apps,Vercel,1,dev
+MongoDB alternatives for document storage,Amazon DynamoDB,3,dev
+MongoDB alternatives for document storage,Apache Cassandra,1,dev
+MongoDB alternatives for document storage,Apache CouchDB,3,dev
+MongoDB alternatives for document storage,Apache HBase,1,dev
+MongoDB alternatives for document storage,ArangoDB,2,dev
+MongoDB alternatives for document storage,ArcadeDB,2,dev
+MongoDB alternatives for document storage,Azure Cosmos DB,3,dev
+MongoDB alternatives for document storage,BigCouch,1,dev
+MongoDB alternatives for document storage,Cassandra,1,dev
+MongoDB alternatives for document storage,Cloud Bigtable,1,dev
+MongoDB alternatives for document storage,Couchbase Server,3,dev
+MongoDB alternatives for document storage,Elasticsearch,1,dev
+MongoDB alternatives for document storage,eXist,1,dev
+MongoDB alternatives for document storage,FoundationDB,1,dev
+MongoDB alternatives for document storage,Google Cloud Datastore,2,dev
+MongoDB alternatives for document storage,Hibari,1,dev
+MongoDB alternatives for document storage,Indexed Database API,1,dev
+MongoDB alternatives for document storage,MarkLogic,2,dev
+MongoDB alternatives for document storage,MySQL,1,dev
+MongoDB alternatives for document storage,OrientDB,2,dev
+MongoDB alternatives for document storage,PostgreSQL,2,dev
+MongoDB alternatives for document storage,RavenDB,2,dev
+MongoDB alternatives for document storage,RethinkDB,2,dev
+MongoDB alternatives for document storage,Riak,1,dev
+MongoDB alternatives for document storage,Scylla,1,dev
+MongoDB alternatives for document storage,Supabase,1,dev
+MongoDB alternatives for document storage,Tarantool,1,dev
+alternatives to Auth0,Apache Shiro,1,dev
+alternatives to Auth0,authlib,1,dev
+alternatives to Auth0,Firebase,2,dev
+alternatives to Auth0,FreeIPA,1,dev
+alternatives to Auth0,Higgins project,1,dev
+alternatives to Auth0,JOSSO,2,dev
+alternatives to Auth0,Keycloak,3,dev
+alternatives to Auth0,Mozilla Persona,1,dev
+alternatives to Auth0,MultiOTP,1,dev
+alternatives to Auth0,OpenLDAP,1,dev
+alternatives to Auth0,Shibboleth,2,dev
+alternatives to Auth0,Supabase,2,dev
+history of PostgreSQL,IBM System R,1,dev
+history of PostgreSQL,Ingres,2,dev
+history of PostgreSQL,POSTGRES,3,dev
+history of PostgreSQL,Postgres-XL,1,dev
+history of PostgreSQL,PostgreSQL,3,dev
+Kafka alternative for streaming,Akka,1,dev
+Kafka alternative for streaming,Apache ActiveMQ,2,dev
+Kafka alternative for streaming,Apache Apex,1,dev
+Kafka alternative for streaming,Apache Beam,1,dev
+Kafka alternative for streaming,Apache Flink,1,dev
+Kafka alternative for streaming,Apache RocketMQ,3,dev
+Kafka alternative for streaming,Apache Samza,1,dev
+Kafka alternative for streaming,Apache Spark,1,dev
+Kafka alternative for streaming,Hazelcast,1,dev
+Kafka alternative for streaming,Heron,1,dev
+Kafka alternative for streaming,Jakarta Messaging,1,dev
+Kafka alternative for streaming,Lightstreamer,1,dev
+Kafka alternative for streaming,NATS,3,dev
+Weights & Biases alternative self hosted,MLflow,3,dev
+embed a scripting language in my app,AngelScript,3,dev
+embed a scripting language in my app,AppleScript,1,dev
+embed a scripting language in my app,Bean Scripting Framework,2,dev
+embed a scripting language in my app,JavaScript,2,dev
+embed a scripting language in my app,JScript,1,dev
+embed a scripting language in my app,Script.NET,2,dev
+embed a scripting language in my app,Tcl,3,dev
+embed a scripting language in my app,Visual Basic Script,1,dev
+Swagger UI alternatives,FastAPI,1,dev
+Swagger UI alternatives,OpenAPI,1,dev
+Swagger UI alternatives,Postman,2,dev
+Swagger UI alternatives,SoapUI,1,dev
+who invented Lua,Lua,3,dev
+Hugging Face libraries,datasets,3,dev
+Hugging Face libraries,Hugging Face,2,dev
+Hugging Face libraries,huggingface_hub,3,dev
+Hugging Face libraries,langchain-huggingface,1,dev
+Hugging Face libraries,LeRobot,3,dev
+Hibernate alternative for java,Apache Cayenne,2,dev
+Hibernate alternative for java,Apache Commons DbUtils,1,dev
+Hibernate alternative for java,Apache Empire-db,2,dev
+Hibernate alternative for java,Apache OpenJPA,2,dev
+Hibernate alternative for java,EclipseLink,3,dev
+Hibernate alternative for java,Entity Framework,1,dev
+Hibernate alternative for java,IBATIS,1,dev
+Hibernate alternative for java,Java Database Connectivity,1,dev
+Hibernate alternative for java,Java Object Oriented Querying,3,dev
+Hibernate alternative for java,MyBatis,3,dev
+Hibernate alternative for java,ObjectDB,2,dev
+Hibernate alternative for java,Ojb,1,dev
+Hibernate alternative for java,Oracle Application Development Framework,1,dev
+Hibernate alternative for java,Persist,1,dev
+Hibernate alternative for java,Spring Boot,1,dev
+Hibernate alternative for java,Spring Framework,1,dev
+Django alternative for async apis,aiohttp,3,dev
+Django alternative for async apis,Bottle (Web Framework),1,dev
+Django alternative for async apis,CherryPy,1,dev
+Django alternative for async apis,FastAPI,3,dev
+Django alternative for async apis,Flask,1,dev
+Django alternative for async apis,Nevow,1,dev
+Django alternative for async apis,Node.js,1,dev
+Django alternative for async apis,Pylons,1,dev
+Django alternative for async apis,Pyramid,1,dev
+Django alternative for async apis,Tornado,2,dev
+Django alternative for async apis,TurboGears,1,dev
+Django alternative for async apis,web2py,1,dev
+orchestrate long running workflows with retries,Activiti,2,dev
+orchestrate long running workflows with retries,Apache Airflow,3,dev
+orchestrate long running workflows with retries,Celery,2,dev
+orchestrate long running workflows with retries,cron,1,dev
+orchestrate long running workflows with retries,Cuneiform,1,dev
+orchestrate long running workflows with retries,Flowable,2,dev
+orchestrate long running workflows with retries,Galaxy platform,1,dev
+orchestrate long running workflows with retries,jBPM,2,dev
+orchestrate long running workflows with retries,Kestra,3,dev
+orchestrate long running workflows with retries,Microsoft BizTalk Server,1,dev
+orchestrate long running workflows with retries,Oozie,2,dev
+orchestrate long running workflows with retries,Taverna workbench,1,dev
+orchestrate long running workflows with retries,yawl,1,dev
+AWS open source databases and engines,Amazon Aurora,2,dev
+AWS open source databases and engines,Amazon DynamoDB,1,dev
+AWS open source databases and engines,Amazon RDS,2,dev
+AWS open source databases and engines,Amazon Relational Database Service,2,dev
+AWS open source databases and engines,Amazon SimpleDB,1,dev
+AWS open source databases and engines,Amazon Web Services,2,dev
+AWS open source databases and engines,Elasticsearch,1,dev
+AWS open source databases and engines,MariaDB,1,dev
+AWS open source databases and engines,MySQL,1,dev
+AWS open source databases and engines,PostgreSQL,1,dev
+GitHub Copilot alternative that runs locally,Apertus,1,dev
+GitHub Copilot alternative that runs locally,AutoGPT,1,dev
+GitHub Copilot alternative that runs locally,ChatGPT,1,dev
+GitHub Copilot alternative that runs locally,Claude,1,dev
+GitHub Copilot alternative that runs locally,Gemini,1,dev
+GitHub Copilot alternative that runs locally,Ollama,2,dev
+GitHub Copilot alternative that runs locally,Open Assistant,1,dev
+GitHub Copilot alternative that runs locally,OpenClaw,1,dev
+GitHub Copilot alternative that runs locally,Qwen,1,dev
+React who built it,Meta Platforms,3,dev
+React who built it,React,3,dev
+React who built it,React Native,1,dev
+modern package managers,APT,2,dev
+modern package managers,Bower,1,dev
+modern package managers,Chocolatey,2,dev
+modern package managers,Conary,1,dev
+modern package managers,DNF,2,dev
+modern package managers,dpkg,1,dev
+modern package managers,GNU Guix,2,dev
+modern package managers,Helm,2,dev
+modern package managers,Homebrew,3,dev
+modern package managers,ipkg,1,dev
+modern package managers,Lix,2,dev
+modern package managers,Nix,3,dev
+modern package managers,NuGet,2,dev
+modern package managers,opkg,1,dev
+modern package managers,PackageKit,1,dev
+modern package managers,Pacman,2,dev
+modern package managers,Paludis,1,dev
+modern package managers,pip,2,dev
+modern package managers,pkgsrc,1,dev
+modern package managers,Portage,1,dev
+modern package managers,RPM Package Manager,1,dev
+modern package managers,RubyGems,2,dev
+modern package managers,slapt-get,1,dev
+modern package managers,Smart Package Manager,1,dev
+modern package managers,urpmi,1,dev
+modern package managers,Windows Package Manager,3,dev
+modern package managers,Xbps,2,dev
+modern package managers,Yarn,3,dev
+modern package managers,Yellowdog Updater,1,dev
+modern package managers,ZYpp,1,dev
+redis alternative with disk persistence,Apache Cassandra,1,dev
+redis alternative with disk persistence,Cassandra,1,dev
+redis alternative with disk persistence,Dynamo,1,dev
+redis alternative with disk persistence,MongoDB,1,dev
+redis alternative with disk persistence,Redict,2,dev
+redis alternative with disk persistence,Valkey,3,dev
+redis alternative with disk persistence,Voldemort,1,dev
+Google open source projects,Android Open Source Project,3,dev
+Google open source projects,Angular,3,dev
+Google open source projects,Firebase,1,dev
+Google open source projects,Gears,1,dev
+Google open source projects,Go,3,dev
+Google open source projects,Google Cloud Platform,1,dev
+Google open source projects,Google Guava,3,dev
+Google open source projects,Google Guice,2,dev
+Google open source projects,Google Native Client,1,dev
+Google open source projects,Google Web Toolkit,2,dev
+Google open source projects,OR-Tools,2,dev
+Google open source projects,TensorFlow,3,dev
+Google open source projects,V8,3,dev
+HashiCorp Vault alternative,Amazon Web Services,1,dev
+HashiCorp Vault alternative,ansible-vault,1,dev
+HashiCorp Vault alternative,Google Cloud Platform,1,dev
+HashiCorp Vault alternative,KeePass,1,dev
+HashiCorp Vault alternative,LastPass,1,dev
+HashiCorp Vault alternative,Microsoft Azure,1,dev
+Oh My Zsh alternative faster,Almquist shell,1,dev
+Oh My Zsh alternative faster,Debian Almquist shell,1,dev
+Oh My Zsh alternative faster,fish,3,dev
+Oh My Zsh alternative faster,GNU Bash,1,dev
+Oh My Zsh alternative faster,KornShell,1,dev
+Oh My Zsh alternative faster,Nushell,2,dev
+Oh My Zsh alternative faster,tcsh,1,dev
+Oh My Zsh alternative faster,Xiki shell,1,dev
+Oh My Zsh alternative faster,yash,1,dev
+fast build systems,Apache Ant,1,dev
+fast build systems,Apache Maven,1,dev
+fast build systems,Automake,1,dev
+fast build systems,Buck,3,dev
+fast build systems,CMake,2,dev
+fast build systems,distcc,2,dev
+fast build systems,Gradle,2,dev
+fast build systems,make,2,dev
+fast build systems,Meson,3,dev
+fast build systems,MSBuild,1,dev
+fast build systems,ninja,3,dev
+fast build systems,premake,1,dev
+fast build systems,Qbs,2,dev
+fast build systems,qmake,1,dev
+fast build systems,sbt,1,dev
+fast build systems,SCons,1,dev
+fast build systems,Waf,1,dev
+open source projects by Netflix,Netflix,2,dev
+run cron jobs in kubernetes,anacron,1,dev
+run cron jobs in kubernetes,cron,1,dev
+run cron jobs in kubernetes,cronie,1,dev
+run cron jobs in kubernetes,Helm,1,dev
+run cron jobs in kubernetes,Jenkins,1,dev
+run cron jobs in kubernetes,kubectl,1,dev
+run cron jobs in kubernetes,Kubernetes,3,dev
+run cron jobs in kubernetes,Open-source Job Scheduler,1,dev
+run cron jobs in kubernetes,OpenShift,2,dev
+run cron jobs in kubernetes,Quartz,1,dev
+new shells better than bash,Almquist shell,1,dev
+new shells better than bash,Bourne shell,1,dev
+new shells better than bash,C shell,1,dev
+new shells better than bash,Debian Almquist shell,1,dev
+new shells better than bash,es,1,dev
+new shells better than bash,fish,3,dev
+new shells better than bash,Hamilton C shell,1,dev
+new shells better than bash,IPython,1,dev
+new shells better than bash,KornShell,1,dev
+new shells better than bash,Perl Shell,1,dev
+new shells better than bash,rc,1,dev
+new shells better than bash,tcsh,1,dev
+new shells better than bash,Thompson shell,1,dev
+new shells better than bash,Xiki shell,1,dev
+new shells better than bash,yash,1,dev
+new shells better than bash,Z shell,3,dev
+Heroku alternative self hosted,Cloudflare,1,dev
+Heroku alternative self hosted,Helm,1,dev
+Heroku alternative self hosted,Phusion Passenger,1,dev
+formally verify concurrent algorithms,Ada,1,dev
+formally verify concurrent algorithms,Concurrent Euclid,1,dev
+formally verify concurrent algorithms,Euclid,1,dev
+validate json against a schema,is-json,1,dev
+validate json against a schema,Jackson,1,dev
+validate json against a schema,parse-json,1,dev
+validate json against a schema,swagger-spec-validator,1,dev
+NVIDIA ml software,OpenCL,1,dev
+NVIDIA ml software,Theano,1,dev
+Java alternative that runs on JVM,Apache Harmony,1,dev
+Java alternative that runs on JVM,AspectJ,1,dev
+Java alternative that runs on JVM,BeanShell,2,dev
+Java alternative that runs on JVM,Kawa,2,dev
+Java alternative that runs on JVM,NetRexx,2,dev
+popular react component libraries,react-bootstrap,3,dev
+popular react component libraries,YUI Library,1,dev
+modern java frameworks for microservices,Jakarta EE,2,dev
+modern java frameworks for microservices,JBoss Seam,1,dev
+modern java frameworks for microservices,Jetty,1,dev
+modern java frameworks for microservices,Kotlin,1,dev
+modern java frameworks for microservices,Metro WSIT,1,dev
+modern java frameworks for microservices,Play Framework,2,dev
+modern java frameworks for microservices,Vaadin,1,dev
+modern java frameworks for microservices,Vert.x,3,dev
+low-code platforms 2026,Classic Visual Basic,1,dev
+low-code platforms 2026,Simulink,1,dev
+AWS alternative,BigQuery,1,dev
+AWS alternative,Cloud Bigtable,1,dev
+AWS alternative,Cloudflare,2,dev
+AWS alternative,Cosmos DB,1,dev
+AWS alternative,Firebase,2,dev
+AWS alternative,HashiCorp,1,dev
+AWS alternative,IBM,2,dev
+AWS alternative,Kubernetes,1,dev
+AWS alternative,MinIO,1,dev
+AWS alternative,OpenShift,1,dev
+AWS alternative,Oracle,2,dev
+AWS alternative,SAP,1,dev
+AWS alternative,Snowflake,1,dev
+generate fake test data,fake-factory,3,dev
+popular low code platforms,Classic Visual Basic,1,dev
+popular low code platforms,Simulink,1,dev
+popular low code platforms,Visual FoxPro,1,dev
+best open source bi tools this year,LibreOffice Base,1,dev
+best open source bi tools this year,OpenOffice Base,1,dev
+kubernetes alternatives gaining traction,Amazon Web Services,1,dev
+kubernetes alternatives gaining traction,Ansible,1,dev
+kubernetes alternatives gaining traction,Google Cloud Platform,1,dev
+kubernetes alternatives gaining traction,libvirt,1,dev
+open source from Amazon,Amazon Redshift,1,dev
+rust web frameworks,egui,1,dev
+backup postgres to object storage,Amazon RDS,1,dev
+backup postgres to object storage,Postgres-XL,1,dev
+history of PostgreSQL,C-Store,1,dev
+generate api docs from code comments,API Platform,1,dev
+trending design systems,Liquid Glass,3,dev
+trending design systems,Motif,1,dev
+trending design systems,OPEN LOOK,1,dev
+new robotics middleware and simulators,Bullet,2,dev
+new robotics middleware and simulators,Python Robotics,1,dev
+new robotics middleware and simulators,Unreal Engine 4,1,dev
+Kafka alternative for streaming,ksqlDB,1,dev
+Kafka alternative for streaming,ZeroMQ,1,dev
+Microsoft programming languages,Q#,3,dev
+Microsoft programming languages,QBasic,2,dev
+Microsoft programming languages,Visual FoxPro,2,dev
+Redis alternative for caching,LevelDB,1,dev
+Redis alternative for caching,MemcacheDB,1,dev
+Redis alternative for caching,Mnesia,1,dev
+Redis alternative for caching,Riak,1,dev
+Redis alternative for caching,RocksDB,1,dev
+Redis alternative for caching,Scylla,1,dev
+Redis alternative for caching,SingleStore,1,dev
+Redis alternative for caching,Tarantool,2,dev
+send push notifications to ios and android,django-push-notifications,2,dev
+send push notifications to ios and android,Notify Hub (messaging gateway),1,dev
+new testing frameworks 2026,Check,1,dev
+new testing frameworks 2026,Factory Bot,1,dev
+new testing frameworks 2026,Google Test,1,dev
+new testing frameworks 2026,pFUnit,1,dev
+new testing frameworks 2026,pytest,1,dev
+new testing frameworks 2026,QuickCheck,1,dev
+new testing frameworks 2026,Unit.js,1,dev
+popular game engines for indie devs,Adventure Game Studio,2,dev
+popular game engines for indie devs,Allegro,1,dev
+popular game engines for indie devs,GoldSrc,1,dev
+popular game engines for indie devs,HPL Engine,1,dev
+popular game engines for indie devs,HydroEngine,1,dev
+popular game engines for indie devs,id Tech 3,1,dev
+popular game engines for indie devs,id Tech 4,1,dev
+popular game engines for indie devs,PLIB,1,dev
+popular game engines for indie devs,Retro Engine,1,dev
+popular game engines for indie devs,Vassal Engine,1,dev
+Confluence alternative markdown based,Fossil,1,dev
+Confluence alternative markdown based,remark,1,dev
+trending security scanning tools,Goanna,1,dev
+trending security scanning tools,pcap,1,dev
+manage dotfiles across machines,Apache Subversion,1,dev
+manage dotfiles across machines,BitKeeper,1,dev
+manage dotfiles across machines,CFEngine,1,dev
+manage dotfiles across machines,Fossil,1,dev
+manage dotfiles across machines,GNU arch,1,dev
+manage dotfiles across machines,GNU Bazaar,1,dev
+manage dotfiles across machines,Monotone,1,dev
+manage dotfiles across machines,Nix,2,dev
+manage dotfiles across machines,Salt,1,dev
+animate ui transitions in web pages,@angular/animations,2,dev
+animate ui transitions in web pages,animejs,3,dev
+animate ui transitions in web pages,Bootstrap,1,dev
+animate ui transitions in web pages,d3-transition,2,dev
+animate ui transitions in web pages,MooTools,1,dev
+animate ui transitions in web pages,Synchronized Multimedia Integration Language,1,dev
+animate ui transitions in web pages,Tailwind CSS,1,dev
+animate ui transitions in web pages,Three.js,1,dev
+new databases 2026,Amazon RDS,1,dev
+new databases 2026,Apache Cassandra,1,dev
+new databases 2026,Apache CouchDB,1,dev
+new databases 2026,Apache Derby,1,dev
+new databases 2026,ArangoDB,1,dev
+new databases 2026,InterSystems Caché,1,dev
+new databases 2026,MariaDB,1,dev
+new databases 2026,Redis,1,dev
+new databases 2026,Snowflake,1,dev
+new databases 2026,SQL Server Express,1,dev
+new databases 2026,TimesTen,1,dev
+alternatives to Firebase for mobile apps,Apache CouchDB,2,dev
+alternatives to Firebase for mobile apps,Couchbase Server,2,dev
+Airflow alternative for workflow orchestration,Common Workflow Language,1,dev
+Airflow alternative for workflow orchestration,Cuneiform,1,dev
+Airflow alternative for workflow orchestration,Joget Workflow,1,dev
+Airflow alternative for workflow orchestration,workflow,1,dev
+curl alternative with nicer output,Guzzle,1,dev
+route messages between iot devices,Akka,1,dev
+route messages between iot devices,OpenRemote,2,dev
+route messages between iot devices,SignalR,1,dev
+route messages between iot devices,ThingSpeak,2,dev
+route messages between iot devices,Twisted,1,dev
+up and coming frontend frameworks,A-Frame,1,dev
+up and coming frontend frameworks,Dojo,1,dev
+up and coming frontend frameworks,ZK,1,dev
+canary deployment tools,Envoy,1,dev
+hot python web frameworks right now,Gunicorn,1,dev
+hot python web frameworks right now,Jam.py,2,dev
+hot python web frameworks right now,web.py,1,dev
+run cron jobs in kubernetes,apache-airflow-providers-cncf-kubernetes,1,dev
+run cron jobs in kubernetes,crontab,1,dev
+run cron jobs in kubernetes,django-crontab,1,dev
+run cron jobs in kubernetes,python-crontab,1,dev
+run cron jobs in kubernetes,Python-kubernetes,1,dev
+DynamoDB compatible database not on AWS,Aerospike database,1,dev
+DynamoDB compatible database not on AWS,FoundationDB,1,dev
+DynamoDB compatible database not on AWS,RavenDB,1,dev
+DynamoDB compatible database not on AWS,Riak,1,dev
+DynamoDB compatible database not on AWS,Scylla,3,dev
+collaborative editing with conflict resolution,Apache Subversion,1,dev
+collaborative editing with conflict resolution,ArX,1,dev
+collaborative editing with conflict resolution,Dat,1,dev
+collaborative editing with conflict resolution,Fossil,1,dev
+collaborative editing with conflict resolution,Mindquarry,1,dev
+collaborative editing with conflict resolution,Monotone,1,dev
+collaborative editing with conflict resolution,TerminusDB,1,dev
+VS Code alternative that isn't electron,Scintilla,1,dev
+new lakehouse table formats,Apache Hive,1,dev
+new lakehouse table formats,ClickHouse,1,dev
+api gateway for microservices,Amazon Web Services,1,dev
+api gateway for microservices,Apache Camel,1,dev
+new programming languages,Crystal,2,dev
+new programming languages,Elixir,2,dev
+new programming languages,F#,1,dev
+new programming languages,Falcon,1,dev
+new programming languages,Hack,1,dev
+new programming languages,Snap!,1,dev
+MongoDB alternatives for document storage,Berkeley DB,1,dev
+MongoDB alternatives for document storage,Dynamo,1,dev
+MongoDB alternatives for document storage,JanusGraph,1,dev
+MongoDB alternatives for document storage,LevelDB,1,dev
+MongoDB alternatives for document storage,Redis,1,dev
+MongoDB alternatives for document storage,RocksDB,1,dev
+MongoDB alternatives for document storage,SingleStore,1,dev
+latest javascript runtimes,Chakra,1,dev
+latest javascript runtimes,KJS,1,dev
+latest javascript runtimes,Nashorn,1,dev
+best api gateways 2026,Apache Camel,1,dev
+best api gateways 2026,Apache HTTP Server,1,dev
+best api gateways 2026,Google Cloud Platform,1,dev
+best api gateways 2026,lighttpd,1,dev
+best api gateways 2026,Microsoft Azure,1,dev
+best api gateways 2026,Oracle Cloud Infrastructure,1,dev
+new shells better than bash,Amber,1,dev
+new shells better than bash,Elvish,3,dev
+new shells better than bash,PowerShell,2,dev
+store time series metrics,Icinga,1,dev
+store time series metrics,MongoDB,1,dev
+store time series metrics,tsfresh,1,dev
+Redis maintainers,hiredis,1,dev
+HashiCorp Vault alternative,Ansible,1,dev
+Pinecone vs self hosted vector db,Azure Cosmos DB,1,dev
+Pinecone vs self hosted vector db,RavenDB,2,dev
+Pinecone vs self hosted vector db,SAP HANA,1,dev
+modern package managers,Anaconda,1,dev
+modern package managers,Apache Ivy,1,dev
+modern package managers,Cabal,1,dev
+modern package managers,Cargo,3,dev
+modern package managers,Composer,2,dev
+modern package managers,Conan,2,dev
+modern package managers,Conda,2,dev
+modern package managers,Cydia,1,dev
+modern package managers,EasyInstall,1,dev
+modern package managers,Emerge,1,dev
+modern package managers,FreeBSD ports,1,dev
+modern package managers,LuaRocks,1,dev
+modern package managers,npm,2,dev
+modern package managers,Perl package manager,1,dev
+modern package managers,Pkgcore,1,dev
+modern package managers,Quelpa,1,dev
+modern package managers,straight.el,2,dev
+modern package managers,Synaptic Package Manager,1,dev
+new observability tools,Zabbix,1,dev
+multi-cloud strategy tools,Ansible,2,dev
+multi-cloud strategy tools,Cloud Native Computing Foundation,1,dev
+multi-cloud strategy tools,Databricks,1,dev
+multi-cloud strategy tools,Envoy Proxy,1,dev
+multi-cloud strategy tools,Helm,1,dev
+what company maintains Go,Google Play,1,dev
+what company maintains Go,Google Search,1,dev
+secrets management in Kubernetes,Amazon Web Services,1,dev
+secrets management in Kubernetes,Open Policy Agent,1,dev
+TensorFlow made by,tensorboard,1,dev
+TensorFlow made by,tensorflow-gan,1,dev
+TensorFlow made by,tensorflow-probability,1,dev
+trending ml inference frameworks,Caffe,1,dev
+trending ml inference frameworks,Catboost,1,dev
+trending ml inference frameworks,Chainer,1,dev
+rich text editor component for react,Ace,1,dev
+rich text editor component for react,MUI,1,dev
+rich text editor component for react,ProseMirror,2,dev
+rich text editor component for react,Tiptap,3,dev
+message queue like RabbitMQ,Akka,1,dev
+message queue like RabbitMQ,Celery,1,dev
+message queue like RabbitMQ,fastq,1,dev
+Kubernetes networking solutions,Envoy Proxy,2,dev
+Kubernetes networking solutions,Netfilter,1,dev
+visual regression testing for components,Robot Framework,1,dev
+observability stack for microservices,Cloud Native Computing Foundation,1,dev
+PostgreSQL alternative,Apache Phoenix,1,dev
+PostgreSQL alternative,Berkeley DB,1,dev
+PostgreSQL alternative,ClickHouse,1,dev
+PostgreSQL alternative,dBase,1,dev
+PostgreSQL alternative,IBM System R,1,dev
+PostgreSQL alternative,MSDE,1,dev
+PostgreSQL alternative,Oracle Database,2,dev
+PostgreSQL alternative,Paradox,1,dev
+PostgreSQL alternative,Picodata,2,dev
+PostgreSQL alternative,RethinkDB,1,dev
+PostgreSQL alternative,SAP HANA,1,dev
+PostgreSQL alternative,Scylla,1,dev
+Hibernate alternative for java,Jakarta EE,1,dev
+mesh vpn between servers,Tor,1,dev
+TensorFlow alternative for ML,Chainer,2,dev
+TensorFlow alternative for ML,Deeplearning4j,2,dev
+TensorFlow alternative for ML,H2O,2,dev
+TensorFlow alternative for ML,NumPy,1,dev
+TensorFlow alternative for ML,ONNX,1,dev
+TensorFlow alternative for ML,OpenVINO,1,dev
+TensorFlow alternative for ML,Shogun,1,dev
+products by Elastic,elastic-apm,2,dev
+products by Elastic,OpenSearch,1,dev
+Oh My Zsh alternative faster,Antigen,2,dev
+host private git server,go-git,1,dev
+host private git server,JGit,1,dev
+host private git server,libgit2,1,dev
+host private git server,Pagure,2,dev
+database replication and backup strategies,Amazon DynamoDB,1,dev
+database replication and backup strategies,Apache Cassandra,1,dev
+database replication and backup strategies,CockroachDB,1,dev
+database replication and backup strategies,MariaDB,1,dev
+database replication and backup strategies,Microsoft SQL Server,1,dev
+database replication and backup strategies,MySQL Cluster,1,dev
+database replication and backup strategies,Oracle Database,1,dev
+database replication and backup strategies,Redis,1,dev
+database replication and backup strategies,RethinkDB,1,dev
+database replication and backup strategies,Riak,1,dev
+database replication and backup strategies,Voldemort,1,dev
+database replication and backup strategies,YugabyteDB,1,dev
+stream database changes to a queue,MongoDB,1,dev
+stream database changes to a queue,RavenDB,1,dev
+React who built it,react-dom,1,dev
+React who built it,react-is,1,dev
+React who built it,react-reconciler,1,dev
+React who built it,Yarn,1,dev
+distributed tracing for microservices,Pandora FMS,1,dev
+distributed tracing for microservices,Zabbix,1,dev
+React Native vs,Cocoa Touch,1,dev
+React Native vs,Jetpack Compose,2,dev
+React Native vs,SwiftUI,2,dev
+resize images on the fly,@jimp/plugin-resize,2,dev
+resize images on the fly,G'MIC,1,dev
+resize images on the fly,GD Graphics Library,2,dev
+resize images on the fly,GEGL,1,dev
+resize images on the fly,Generic Image Library,1,dev
+resize images on the fly,imlib2,1,dev
+resize images on the fly,libjpeg,1,dev
+resize images on the fly,Python Imaging Library,2,dev
+resize images on the fly,resize,1,dev
+resize images on the fly,resize-right,1,dev
+resize images on the fly,scikit-image,1,dev
+single sign on for self hosted apps,Higgins project,1,dev
+modern authentication libraries,authlib,3,dev
+modern authentication libraries,basic-auth,1,dev
+modern authentication libraries,Linux PAM,1,dev
+modern authentication libraries,OpenPAM,1,dev
+metrics and alerting system,Ganglia,2,dev
+metrics and alerting system,Munin,2,dev
+metrics and alerting system,Pandora FMS,2,dev
+metrics and alerting system,RRDtool,1,dev
+metrics and alerting system,Sigar,1,dev
+best vector databases right now,MariaDB,1,dev
+best vector databases right now,SAP HANA,1,dev
+infrastructure as code tools,PowerShell,1,dev
+orchestrate long running workflows with retries,Joget Workflow,1,dev
+VSCode alternative,TECO,1,dev
+hottest serverless databases,Amazon Web Services,1,dev
+cloud cost management,IBM,1,dev
+embed a scripting language in my app,BeanShell,2,dev
+embed a scripting language in my app,JScript .NET,1,dev
+embed a scripting language in my app,Object REXX,1,dev
+embed a scripting language in my app,Perl,1,dev
+embed a scripting language in my app,REXX,1,dev
+mongodb alternative with sql support,Aerospike database,1,dev
+mongodb alternative with sql support,Apache Phoenix,1,dev
+mongodb alternative with sql support,H2,1,dev
+mongodb alternative with sql support,MariaDB,2,dev
+mongodb alternative with sql support,SAP HANA,1,dev
+mongodb alternative with sql support,SQL Server Express,1,dev
+mongodb alternative with sql support,TiDB,2,dev
+mongodb alternative with sql support,VoltDB,1,dev
+load balancing solutions,Amazon Web Services,2,dev
+load balancing solutions,Cloudflare,2,dev
+load balancing solutions,lighttpd,1,dev
+Django alternative in Python,Webware for Python,1,dev
+RabbitMQ or something lighter,Redis,3,dev
+trending local first software,Dat,1,dev
+trending local first software,Fossil,1,dev
+trending local first software,Git,1,dev
+trending local first software,Ollama,1,dev
+nginx alternative with automatic https,Cherokee,1,dev
+nginx alternative with automatic https,H2O,1,dev
+nginx alternative with automatic https,Yaws,1,dev
+Helm vs other kubernetes packaging,Ansible,1,dev
+modern data stack tools,Apache Hadoop,1,dev
+modern data stack tools,SQL,1,dev
+emerging cloud cost optimization tools,IBM,1,dev
+software from Bell Labs,Cyclone,1,dev
+software from Bell Labs,Standard ML,1,dev
+open source alternative to Datadog,Icinga,2,dev
+cache layer instead of Redis,async-cache,1,dev
+cache layer instead of Redis,cache-manager,1,dev
+cache layer instead of Redis,dataloader,1,dev
+cache layer instead of Redis,Mnesia,1,dev
+cache layer instead of Redis,Riak,1,dev
+cache layer instead of Redis,RocksDB,1,dev
+cache layer instead of Redis,Voldemort,1,dev
+fastest growing devops tools,Bazel,1,dev
+fastest growing devops tools,Bitbucket,1,dev
+fastest growing devops tools,Buildbot,1,dev
+fastest growing devops tools,CNCF,1,dev
+fastest growing devops tools,Git,1,dev
+fastest growing devops tools,Google Cloud Platform,1,dev
+fastest growing devops tools,Helm,2,dev
+fastest growing devops tools,Microsoft Azure,1,dev
+fastest growing devops tools,Nix,2,dev
+fastest growing devops tools,Travis CI,1,dev
+schema migrations for postgres,Entity Framework,1,dev
+newer distributed sql databases,CockroachDB,3,dev
+newer distributed sql databases,Drizzle,1,dev
+newer distributed sql databases,Tarantool,1,dev
+newer distributed sql databases,VoltDB,2,dev
+state of the art speech recognition libraries,ALIZÉ,1,dev
+state of the art speech recognition libraries,google-cloud-speech,2,dev
+state of the art speech recognition libraries,pyobjc-framework-Speech,1,dev
+GNU make alternative,Apache Ant,2,dev
+GNU make alternative,Apache Maven,2,dev
+GNU make alternative,Bazel,3,dev
+GNU make alternative,Buck,2,dev
+GNU make alternative,Buildbot,1,dev
+GNU make alternative,Buildout,1,dev
+GNU make alternative,Leiningen,1,dev
+GNU make alternative,Open Build Service,1,dev
+GNU make alternative,Qbs,2,dev
+Ansible alternatives,Nix,1,dev
+Angular alternative,Bootstrap,1,dev
+Angular alternative,ICEfaces,1,dev
+Angular alternative,SolidJS,3,dev
+Angular alternative,Svelte,3,dev
+Angular alternative,ZK,1,dev
+rate limit api requests,limiter,3,dev
+rate limit api requests,p-throttle,3,dev
+rate limit api requests,promise-call-limit,2,dev
+rate limit api requests,Service Mesh,1,dev
+rate limit api requests,throttleit,1,dev
+Google open source projects,Google APIs,1,dev
+Google open source projects,Google Apps Script,1,dev
+Google open source projects,Google Patents,1,dev
+Google open source projects,Google Search,1,dev
+Google open source projects,Google Web Server,1,dev
+Google open source projects,Material Design,2,dev
+Google open source projects,Noop,2,dev
+mock http requests in tests,@serverless/event-mocks,1,dev
+mock http requests in tests,backports.unittest-mock,1,dev
+mock http requests in tests,Cypress,2,dev
+mock http requests in tests,django-webtest,1,dev
+mock http requests in tests,Jest,1,dev
+mock http requests in tests,jest-mock,1,dev
+mock http requests in tests,pytest-mock,1,dev
+mock http requests in tests,SOAtest,1,dev
+mock http requests in tests,WebTest,1,dev
+mock http requests in tests,webtest-aiohttp,1,dev
+top observability platforms,Cloud Native Computing Foundation,1,dev
+top observability platforms,Prometheus,3,dev
+Tableau open source alternative,DuckDB,1,dev
+extract tables from pdf files,Apache PDFBox,2,dev
+extract tables from pdf files,PDF.js,1,dev
+extract tables from pdf files,pdfminer,2,dev
+extract tables from pdf files,pdfminer-six,2,dev
+extract tables from pdf files,pdftotext,2,dev
+trending api gateway solutions,Microsoft Azure,1,dev
+Django alternative for async apis,asyncer,1,dev
+alternatives to Auth0,oauth,1,dev
+alternatives to Auth0,oauth2,1,dev
+alternatives to Auth0,social-auth-core,1,dev
+alternatives to Auth0,U-Prove,1,dev
+lighter alternative to Elasticsearch,ht://Dig,1,dev
+lighter alternative to Elasticsearch,RavenDB,1,dev
+Java who invented,Jakarta EE,1,dev
+Java who invented,Java Class Library,1,dev
+Java who invented,Java Web Start,1,dev
+Java who invented,Oracle Application Development Framework,1,dev
+Java who invented,Swing,1,dev
+Unity alternative for 2d games,Adventure Game Studio,2,dev
+Unity alternative for 2d games,Blender Game Engine,1,dev
+Unity alternative for 2d games,Gamebryo,1,dev
+Unity alternative for 2d games,GDevelop,3,dev
+Unity alternative for 2d games,Irrlicht Engine,1,dev
+Unity alternative for 2d games,Lightweight Java Game Library,1,dev
+Unity alternative for 2d games,Moai,2,dev
+Unity alternative for 2d games,MonoGame,3,dev
+Unity alternative for 2d games,Ogre3d,1,dev
+Unity alternative for 2d games,Panda3D,1,dev
+Unity alternative for 2d games,RPG Maker,2,dev
+Unity alternative for 2d games,Shark 3D,1,dev
+Unity alternative for 2d games,Stratagus,1,dev
+Unity alternative for 2d games,Unreal Engine 4,1,dev
+Unity alternative for 2d games,Vision,1,dev
+distributed tracing solutions,Envoy Proxy,1,dev
+distributed tracing solutions,Pandora FMS,1,dev
+distributed tracing solutions,Service Mesh,1,dev
+distributed tracing solutions,Zabbix,1,dev
+forecast sales from historical data,R,2,dev
+forecast sales from historical data,SAP HANA,1,dev
+forecast sales from historical data,Snowflake,1,dev
+forecast sales from historical data,TimescaleDB,1,dev
+forecast sales from historical data,XGBoost,3,dev
+vector database for semantic search inside Postgres,Apache Cassandra,1,dev
+vector database for semantic search inside Postgres,Oracle Database,1,dev
+vector database for semantic search inside Postgres,Redis,1,dev
+vector database for semantic search inside Postgres,SAP HANA,1,dev
+frontend meta-frameworks,Next.js,3,dev
+Kubernetes alternative,Ansible,1,dev
+Kubernetes alternative,Apptainer,1,dev
+Kubernetes alternative,Puppet,1,dev
+Weights & Biases alternative self hosted,Hugging Face,1,dev
+Weights & Biases alternative self hosted,TensorFlow,1,dev
+popular terminal emulators 2026,ncurses,1,dev
+popular terminal emulators 2026,Windows Console,1,dev
+redis alternative with disk persistence,Apache HBase,1,dev
+redis alternative with disk persistence,Elliptics,1,dev
+redis alternative with disk persistence,Extensible Storage Engine,1,dev
+redis alternative with disk persistence,InterSystems Caché,1,dev
+redis alternative with disk persistence,LevelDB,2,dev
+redis alternative with disk persistence,MemcacheDB,2,dev
+redis alternative with disk persistence,Mnesia,1,dev
+redis alternative with disk persistence,OrientDB,1,dev
+redis alternative with disk persistence,Riak,2,dev
+redis alternative with disk persistence,RocksDB,2,dev
+redis alternative with disk persistence,SAP HANA,1,dev
+redis alternative with disk persistence,Scylla,2,dev
+redis alternative with disk persistence,SingleStore,2,dev
+redis alternative with disk persistence,Tarantool,3,dev
+tracing and monitoring setup,glances,1,dev
+tracing and monitoring setup,Icinga,2,dev
+tracing and monitoring setup,LibreNMS,1,dev
+tracing and monitoring setup,Log4j,1,dev
+tracing and monitoring setup,Multi Router Traffic Grapher,1,dev
+tracing and monitoring setup,Munin,2,dev
+tracing and monitoring setup,Pandora FMS,2,dev
+tracing and monitoring setup,Sigar,1,dev
+tracing and monitoring setup,SLF4J,1,dev
+tracing and monitoring setup,Uptime Kuma,2,dev
+container runtimes beyond docker,Cloud Native Computing Foundation,1,dev
+container runtimes beyond docker,hcsshim,1,dev
+container runtimes beyond docker,libvirt,1,dev
+fast build systems,Bazel,3,dev
+fast build systems,Buildout,1,dev
+fast build systems,Leiningen,1,dev
+Canonical products for servers,LXC,2,dev
+scrape javascript heavy websites,Beautiful Soup,1,dev
+create internal admin panel for database,CakePHP,1,dev
+create internal admin panel for database,CodeIgniter,1,dev
+create internal admin panel for database,Kexi,1,dev
+create internal admin panel for database,LibreOffice Base,1,dev
+create internal admin panel for database,Oracle Application Express,2,dev
+create internal admin panel for database,Symfony,1,dev
+create internal admin panel for database,Yii,1,dev
+what's trending in web frameworks,Apache Cocoon,1,dev
+what's trending in web frameworks,Apache CXF,1,dev
+what's trending in web frameworks,Apache Tapestry,1,dev
+what's trending in web frameworks,Catalyst,1,dev
+what's trending in web frameworks,CherryPy,1,dev
+what's trending in web frameworks,Dojo,1,dev
+what's trending in web frameworks,Flow,1,dev
+what's trending in web frameworks,JBoss Seam,1,dev
+what's trending in web frameworks,Metro WSIT,1,dev
+what's trending in web frameworks,Spring Framework,2,dev
+what's trending in web frameworks,Svelte,3,dev
+what's trending in web frameworks,web2py,1,dev
+what's trending in web frameworks,WebWork,1,dev
+Eclipse Foundation runtimes and ides,Jakarta EE,2,dev
+React alternative for building UIs,Cx Web Framework,1,dev
+React alternative for building UIs,Dojo,1,dev
+React alternative for building UIs,Elm,2,dev
+React alternative for building UIs,JavaFX,1,dev
+React alternative for building UIs,NativeScript,1,dev
+React alternative for building UIs,Next.js,1,dev
+React alternative for building UIs,Nuxt,2,dev
+React alternative for building UIs,Onyx,1,dev
+React alternative for building UIs,Prototype JavaScript Framework,1,dev
+React alternative for building UIs,Sencha Touch,1,dev
+React alternative for building UIs,Titanium SDK,1,dev
+developer tools from JetBrains,Kotlin,3,dev
+Shopify github projects,Shopify,2,hold
+Shopify github projects,shopifyapi,3,hold
+convert html to pdf server side,Apache PDFBox,1,hold
+convert html to pdf server side,FPDF,1,hold
+convert html to pdf server side,img2pdf,1,hold
+convert html to pdf server side,InstantFileConvert,1,hold
+convert html to pdf server side,iText,2,hold
+convert html to pdf server side,jsPDF,1,hold
+convert html to pdf server side,libHaru,1,hold
+convert html to pdf server side,MuPDF,1,hold
+convert html to pdf server side,OpenPDF,2,hold
+convert html to pdf server side,TCPDF,2,hold
+convert html to pdf server side,weasyprint,3,hold
+convert html to pdf server side,WebKit,1,hold
+convert html to pdf server side,xhtml2pdf,3,hold
+track data lineage across pipelines,Dat,1,hold
+track data lineage across pipelines,Databricks,2,hold
+track data lineage across pipelines,LinkedIn,1,hold
+track data lineage across pipelines,MLflow,1,hold
+track data lineage across pipelines,Palantir,1,hold
+track data lineage across pipelines,Snowflake,1,hold
+Terraform open source replacement,Ansible,2,hold
+Terraform open source replacement,Argo CD,1,hold
+Terraform open source replacement,Nix,1,hold
+Terraform open source replacement,Puppet,1,hold
+leading feature stores for ml,Amazon Web Services,1,hold
+leading feature stores for ml,Databricks,2,hold
+leading feature stores for ml,Google Cloud Platform,1,hold
+leading feature stores for ml,Microsoft Azure,1,hold
+leading feature stores for ml,MLflow,1,hold
+leading feature stores for ml,Redis,1,hold
+leading feature stores for ml,Snowflake,1,hold
+who maintains curl,curl,3,hold
+who maintains curl,libcurl,1,hold
+Jupyter notebook alternatives reactive,Databricks,1,hold
+Jupyter notebook alternatives reactive,IPython,1,hold
+Jupyter notebook alternatives reactive,JupyterLab,1,hold
+transcribe audio to text offline,CMU Sphinx,2,hold
+transcribe audio to text offline,Hugging Face,1,hold
+transcribe audio to text offline,Modular Audio Recognition Framework,1,hold
+transcribe audio to text offline,OpenAI,1,hold
+transcribe audio to text offline,Whisper,3,hold
+Google Analytics privacy friendly alternative,Cloudflare,2,hold
+Google Analytics privacy friendly alternative,Vercel,1,hold
+automate android ui tests,Calabash (acceptance testing framework),2,hold
+automate android ui tests,Firebase,1,hold
+automate android ui tests,Jetpack Compose,1,hold
+automate android ui tests,JUnit,1,hold
+automate android ui tests,Katalon Studio,2,hold
+automate android ui tests,Robot Framework,2,hold
+automate android ui tests,Selenium,1,hold
+find memory leaks in c++,LeakCanary,1,hold
+draw charts in the browser,AG Grid,2,hold
+draw charts in the browser,Chart.js,3,hold
+draw charts in the browser,D3.js,3,hold
+draw charts in the browser,Dracula Graph Library,1,hold
+draw charts in the browser,dygraphs,2,hold
+draw charts in the browser,ECharts,3,hold
+draw charts in the browser,FusionCharts,2,hold
+draw charts in the browser,Highcharts,3,hold
+draw charts in the browser,Matplotlib,1,hold
+draw charts in the browser,Ontodia,1,hold
+draw charts in the browser,Plotly,3,hold
+draw charts in the browser,Reactodia,1,hold
+draw charts in the browser,SigmaJS,1,hold
+draw charts in the browser,Three.js,1,hold
+draw charts in the browser,WebGL,1,hold
+compile typescript to single executable,AssemblyScript,1,hold
+compile typescript to single executable,Bun,3,hold
+compile typescript to single executable,Node.js,2,hold
+compile typescript to single executable,swc,1,hold
+compile typescript to single executable,tsc,1,hold
+compile typescript to single executable,TypeScript,1,hold
+compile typescript to single executable,Vite,1,hold
+compile typescript to single executable,webpack,1,hold
+databases built at CMU,VoltDB,1,hold
+manage multiple node versions,Docker,1,hold
+manage multiple node versions,GNU Guix,1,hold
+manage multiple node versions,Homebrew,1,hold
+manage multiple node versions,Nix,1,hold
+manage multiple node versions,Node.js,1,hold
+manage multiple node versions,npm,1,hold
+pandas alternative for large datasets,Apache Hadoop,1,hold
+pandas alternative for large datasets,Apache Spark,3,hold
+pandas alternative for large datasets,BigQuery,1,hold
+pandas alternative for large datasets,Databricks,1,hold
+pandas alternative for large datasets,datasets,1,hold
+pandas alternative for large datasets,Hadoop,1,hold
+pandas alternative for large datasets,NumPy,1,hold
+pandas alternative for large datasets,R,1,hold
+pandas alternative for large datasets,Snowflake,1,hold
+current state of javascript orms,Apache Cayenne,1,hold
+current state of javascript orms,Hibernate,1,hold
+current state of javascript orms,Prisma ORM,3,hold
+current api styles and rpc frameworks,Apache CXF,1,hold
+current api styles and rpc frameworks,ASP.NET Core,1,hold
+current api styles and rpc frameworks,FastAPI,2,hold
+current api styles and rpc frameworks,GraphQL,3,hold
+current api styles and rpc frameworks,gRPC,3,hold
+current api styles and rpc frameworks,OpenAPI,3,hold
+current api styles and rpc frameworks,Spring Boot,1,hold
+current api styles and rpc frameworks,Windows Communication Foundation,1,hold
+process video files programmatically,GStreamer,3,hold
+process video files programmatically,Java Media Framework,1,hold
+process video files programmatically,Libav,1,hold
+process video files programmatically,libavcodec,2,hold
+process video files programmatically,Media Lovin' Toolkit,2,hold
+process video files programmatically,MoviePy,3,hold
+process video files programmatically,OpenH264,1,hold
+process video files programmatically,QuickTime for Java,1,hold
+process video files programmatically,remotion,2,hold
+process video files programmatically,Transcode,1,hold
+process video files programmatically,Video Acceleration API,1,hold
+process video files programmatically,x264,1,hold
+replace Vagrant for local dev environments,Anaconda,1,hold
+replace Vagrant for local dev environments,Ansible,1,hold
+replace Vagrant for local dev environments,Conda,1,hold
+replace Vagrant for local dev environments,containerd,1,hold
+replace Vagrant for local dev environments,Docker,3,hold
+replace Vagrant for local dev environments,Kubernetes,1,hold
+replace Vagrant for local dev environments,libvirt,1,hold
+replace Vagrant for local dev environments,LXC,2,hold
+replace Vagrant for local dev environments,Nix,2,hold
+replace Vagrant for local dev environments,Puppet,1,hold
+which company develops ClickHouse,ClickHouse,3,hold
+which company develops ClickHouse,clickhouse-connect,1,hold
+docker desktop alternative for mac,Apptainer,1,hold
+docker desktop alternative for mac,containerd,1,hold
+docker desktop alternative for mac,Moby,1,hold
+docker desktop alternative for mac,Podman,3,hold
+jenkins alternatives,Apache Continuum,1,hold
+jenkins alternatives,Apache Gump,1,hold
+jenkins alternatives,Argo CD,1,hold
+jenkins alternatives,Bamboo,2,hold
+jenkins alternatives,Buildbot,2,hold
+jenkins alternatives,GitLab,3,hold
+jenkins alternatives,GitLab Runner,1,hold
+jenkins alternatives,Go continuous delivery,2,hold
+jenkins alternatives,Hudson,1,hold
+jenkins alternatives,Rundeck,1,hold
+jenkins alternatives,TeamCity,3,hold
+jenkins alternatives,Travis CI,3,hold
+jenkins alternatives,Zuul,2,hold
+decode and verify jwt tokens,Apache Shiro,1,hold
+decode and verify jwt tokens,Bouncy Castle,1,hold
+decode and verify jwt tokens,drf-jwt,2,hold
+decode and verify jwt tokens,jwt-decode,2,hold
+decode and verify jwt tokens,python-jwt,3,hold
+decode and verify jwt tokens,requests-jwt,1,hold
+decode and verify jwt tokens,sanic-jwt,2,hold
+original author of Vue,Vite,1,hold
+original author of Vue,vue-router,1,hold
+original author of Vue,Vue.js,3,hold
+original author of Vue,Vuex,1,hold
+fuzz testing for parsers,Go,1,hold
+webpack replacement,browser-pack,1,hold
+webpack replacement,esbuild,3,hold
+webpack replacement,Rollup,3,hold
+webpack replacement,Vite,3,hold
+pip replacement faster installs,Anaconda,1,hold
+pip replacement faster installs,Conda,2,hold
+pip replacement faster installs,EasyInstall,1,hold
+pip replacement faster installs,Nix,1,hold
+pip replacement faster installs,pip-tools,1,hold
+pip replacement faster installs,pipfile,1,hold
+pip replacement faster installs,pipx,1,hold
+load test a websocket server,faye-websocket,1,hold
+load test a websocket server,websocket-client,1,hold
+load test a websocket server,WebSocket-Node,1,hold
+load test a websocket server,websockets,1,hold
+load test a websocket server,ws,1,hold
+tools by Charm for the terminal,ncurses,1,hold
+evaluate prompts and model outputs,Anthropic,1,hold
+evaluate prompts and model outputs,Hugging Face,1,hold
+evaluate prompts and model outputs,LangChain,2,hold
+evaluate prompts and model outputs,MLflow,3,hold
+evaluate prompts and model outputs,OpenAI,1,hold
+top open source siem tools,Elasticsearch,2,hold
+Homebrew original developer,Homebrew,3,hold
+JMeter alternative scriptable,Selenium,1,hold
+Twilio alternatives for sms api,Amazon Web Services,2,hold
+Twilio alternatives for sms api,Firebase,1,hold
+Twilio alternatives for sms api,mypy-boto3-pinpoint-sms-voice,1,hold
+Twilio alternatives for sms api,mypy-boto3-sms,1,hold
+Twilio alternatives for sms api,mypy-boto3-sms-voice,1,hold
+Twilio alternatives for sms api,sms-toolkit,1,hold
+share types between frontend and backend,FastAPI,1,hold
+share types between frontend and backend,GraphQL,3,hold
+share types between frontend and backend,gRPC,2,hold
+share types between frontend and backend,Haxe,1,hold
+share types between frontend and backend,Next.js,1,hold
+share types between frontend and backend,Node.js,1,hold
+share types between frontend and backend,OpenAPI,3,hold
+share types between frontend and backend,Supabase,1,hold
+share types between frontend and backend,TypeScript,3,hold
+ngrok alternatives free,Cloudflare,3,hold
+ngrok alternatives free,NGINX,1,hold
+Selenium alternatives for browser testing,Cypress,3,hold
+Selenium alternatives for browser testing,HttpUnit,1,hold
+Selenium alternatives for browser testing,Jasmine,1,hold
+Selenium alternatives for browser testing,Karma,1,hold
+Selenium alternatives for browser testing,Katalon Studio,2,hold
+Selenium alternatives for browser testing,Mocha,1,hold
+Selenium alternatives for browser testing,QUnit,1,hold
+Selenium alternatives for browser testing,Robot Framework,2,hold
+Selenium alternatives for browser testing,Tape,1,hold
+Selenium alternatives for browser testing,Unit.js,1,hold
+Selenium alternatives for browser testing,WebTest,1,hold
+Selenium alternatives for browser testing,Windmill,1,hold
+trending self hosted apps,Docker,1,hold
+trending self hosted apps,MLflow,1,hold
+trending self hosted apps,Plone,1,hold
+trending self hosted apps,Prometheus,1,hold
+trending self hosted apps,Redmine,1,hold
+trending self hosted apps,Supabase,2,hold
+trending self hosted apps,XOOPS,1,hold
+trending self hosted apps,Zikula,1,hold
+render markdown in terminal,goldmark,1,hold
+render markdown in terminal,markdown-it,1,hold
+render markdown in terminal,markdown-it-py,1,hold
+render markdown in terminal,markdown2,1,hold
+render markdown in terminal,mdast-util-from-markdown,1,hold
+render markdown in terminal,ncurses,1,hold
+render markdown in terminal,renderkid,1,hold
+render markdown in terminal,showdownjs,1,hold
+who made the Zig language,Zig,3,hold
+Electron alternative with smaller binaries,Adobe AIR,1,hold
+Electron alternative with smaller binaries,Flutter,2,hold
+Electron alternative with smaller binaries,JavaFX,1,hold
+Electron alternative with smaller binaries,KDE Frameworks,1,hold
+Electron alternative with smaller binaries,NW.js,1,hold
+Electron alternative with smaller binaries,React Native,1,hold
+Electron alternative with smaller binaries,Tauri,3,hold
+new swift server side projects,Swift,1,hold
+things Airbnb open sourced,Airbnb,2,hold
+things Airbnb open sourced,eslint-config-airbnb,3,hold
+things Airbnb open sourced,eslint-config-airbnb-base,3,hold
+supply chain security tools trending,Docker,1,hold
+supply chain security tools trending,GitLab,2,hold
+supply chain security tools trending,Open Container Initiative,1,hold
+Artifactory alternatives,Anaconda,1,hold
+Artifactory alternatives,Apache Ivy,1,hold
+Artifactory alternatives,Apache Maven,1,hold
+Artifactory alternatives,Docker,1,hold
+Artifactory alternatives,GitLab,2,hold
+Artifactory alternatives,Oracle Cloud Infrastructure,1,hold
+keep dependencies up to date automatically,Apache Ivy,1,hold
+keep dependencies up to date automatically,Apache Maven,1,hold
+keep dependencies up to date automatically,Boot,1,hold
+keep dependencies up to date automatically,CocoaPods,1,hold
+keep dependencies up to date automatically,Composer,1,hold
+keep dependencies up to date automatically,GitLab,1,hold
+keep dependencies up to date automatically,Gradle,1,hold
+keep dependencies up to date automatically,Nix,1,hold
+keep dependencies up to date automatically,npm,1,hold
+keep dependencies up to date automatically,NuGet,1,hold
+keep dependencies up to date automatically,pip,1,hold
+keep dependencies up to date automatically,RubyGems,1,hold
+keep dependencies up to date automatically,Yarn,1,hold
+team behind Bun,Anthropic,3,hold
+team behind Bun,Bun,3,hold
+most popular testing frameworks javascript,Cypress,3,hold
+most popular testing frameworks javascript,Jasmine,2,hold
+most popular testing frameworks javascript,Jest,3,hold
+most popular testing frameworks javascript,Mocha,3,hold
+most popular testing frameworks javascript,QUnit,2,hold
+most popular testing frameworks javascript,Selenium,2,hold
+most popular testing frameworks javascript,supertest,2,hold
+most popular testing frameworks javascript,Tape,2,hold
+most popular testing frameworks javascript,Unit.js,1,hold
+languages designed at Google,Carbon,3,hold
+languages designed at Google,Go,3,hold
+languages designed at Google,Noop,2,hold
+Sentry alternative self hosted,Elasticsearch,1,hold
+Sentry alternative self hosted,GitLab,1,hold
+Sentry alternative self hosted,Prometheus,1,hold
+geospatial queries on large datasets,Amazon RDS,1,hold
+geospatial queries on large datasets,Apache DataFusion,1,hold
+geospatial queries on large datasets,Apache Spark,2,hold
+geospatial queries on large datasets,BigQuery,3,hold
+geospatial queries on large datasets,Cosmos DB,1,hold
+geospatial queries on large datasets,Databricks,2,hold
+geospatial queries on large datasets,Elasticsearch,2,hold
+geospatial queries on large datasets,GDAL,1,hold
+geospatial queries on large datasets,GeoPandas,2,hold
+geospatial queries on large datasets,High Performance Geostatistics Library,1,hold
+geospatial queries on large datasets,IBM DB2,1,hold
+geospatial queries on large datasets,MongoDB,2,hold
+geospatial queries on large datasets,MySQL,1,hold
+geospatial queries on large datasets,Oracle Spatial,2,hold
+geospatial queries on large datasets,PostgreSQL,3,hold
+geospatial queries on large datasets,Redis,1,hold
+geospatial queries on large datasets,Snowflake,2,hold
+geospatial queries on large datasets,SQLite,1,hold
+geospatial queries on large datasets,Supabase,1,hold
+geospatial queries on large datasets,Tile38,3,hold
+Contentful alternatives,Cotonti,1,hold
+Contentful alternatives,Novius OS,1,hold
+Contentful alternatives,Plone,2,hold
+Contentful alternatives,ProcessWire,2,hold
+Contentful alternatives,Silverstripe CMS,2,hold
+Contentful alternatives,Tiki Wiki CMS Groupware,1,hold
+Contentful alternatives,TYPO3,2,hold
+Contentful alternatives,XOOPS,1,hold
+Contentful alternatives,Zikula,1,hold
+emerging columnar databases,Apache Cassandra,1,hold
+emerging columnar databases,Apache HBase,1,hold
+emerging columnar databases,BigQuery,2,hold
+emerging columnar databases,Cassandra,1,hold
+emerging columnar databases,ClickHouse,3,hold
+emerging columnar databases,Cloud Bigtable,1,hold
+emerging columnar databases,Databricks,1,hold
+emerging columnar databases,DuckDB,3,hold
+emerging columnar databases,MonetDB,1,hold
+emerging columnar databases,SAP HANA,1,hold
+emerging columnar databases,SciDB,1,hold
+emerging columnar databases,Scylla,1,hold
+emerging columnar databases,Snowflake,2,hold
+popular flutter packages,Dart,1,hold
+popular flutter packages,Firebase,1,hold
+popular flutter packages,Flutter,1,hold
+popular flutter packages,Riverpod,3,hold
+popular python linters and formatters,html-linter,1,hold
+sync data offline first mobile app,Amazon Web Services,1,hold
+sync data offline first mobile app,Firebase,3,hold
+sync data offline first mobile app,Ionic,1,hold
+sync data offline first mobile app,MongoDB,1,hold
+sync data offline first mobile app,NativeScript,1,hold
+sync data offline first mobile app,React Native,1,hold
+sync data offline first mobile app,SQLite,2,hold
+sync data offline first mobile app,Supabase,1,hold
+DuckDB creators,DuckDB,3,hold
+latest rag frameworks,Hugging Face,1,hold
+latest rag frameworks,LangChain,3,hold
+latest rag frameworks,Supabase,1,hold
+write documentation site from markdown,Antora,1,hold
+write documentation site from markdown,Confluence,1,hold
+write documentation site from markdown,DokuWiki,1,hold
+write documentation site from markdown,GitBook,3,hold
+write documentation site from markdown,JSDoc,1,hold
+write documentation site from markdown,markdown-it,1,hold
+write documentation site from markdown,markdown-it-py,1,hold
+write documentation site from markdown,markdown2,1,hold
+write documentation site from markdown,MediaWiki,1,hold
+write documentation site from markdown,Sphinx,2,hold
+write documentation site from markdown,sphinx-markdown-builder,1,hold
+write documentation site from markdown,XWiki,1,hold
+best headless cms today,Ametys CMS,1,hold
+best headless cms today,Plone,2,hold
+best headless cms today,Silverstripe CMS,1,hold
+best headless cms today,Tiki Wiki CMS Groupware,1,hold
+best headless cms today,TYPO3,1,hold
+best headless cms today,XOOPS,1,hold
+best headless cms today,Zikula,1,hold
+recent graph databases,FalkorDB,3,hold
+recent graph databases,Memgraph,3,hold
+recent graph databases,ArcadeDB,3,hold
+recent graph databases,NebulaGraph,3,hold
+recent graph databases,Dgraph,2,hold
+recent graph databases,HugeGraph,2,hold
+recent graph databases,MillenniumDB,2,hold
+recent graph databases,Neo4j,2,hold
+recent graph databases,JanusGraph,2,hold
+recent graph databases,Ontotext GraphDB,1,hold
+recent graph databases,Node Quadstore,1,hold
+recent graph databases,Apache TinkerPop,1,hold
+recent graph databases,Gremlin,1,hold
+recent graph databases,Cypher Query Language,1,hold
+recent graph databases,Cosmos DB,1,hold
+recent graph databases,Titan,1,hold
+recent graph databases,FlockDB,1,hold
+recent graph databases,Sones GraphDB,1,hold
+Istio alternative less complex,Service Mesh,1,hold
+Istio alternative less complex,Envoy,1,hold
+Istio alternative less complex,HashiCorp,1,hold
+S3 compatible alternative to MinIO,Amazon S3,2,hold
+S3 compatible alternative to MinIO,Cloudflare,2,hold
+S3 compatible alternative to MinIO,Supabase,1,hold
+S3 compatible alternative to MinIO,Google Cloud Platform,1,hold
+S3 compatible alternative to MinIO,Oracle Cloud Infrastructure,1,hold
+S3 compatible alternative to MinIO,Amazon Web Services,1,hold
+Elixir language creator,Elixir,3,hold
+Elixir language creator,Mix,1,hold
+projects that came out of Uber engineering,Uber,2,hold
+fuzzy finder for files in shell,fuzzy,1,hold
+fuzzy finder for files in shell,fuzzysearch,1,hold
+fuzzy finder for files in shell,fuzzyset,1,hold
+fuzzy finder for files in shell,fuzzywuzzy,1,hold
+fuzzy finder for files in shell,TheFuzz,1,hold
+fuzzy finder for files in shell,find-up,1,hold
+top gitops tools,Argo CD,3,hold
+top gitops tools,GitLab,1,hold
+top gitops tools,Terraform,1,hold
+top gitops tools,Kubernetes,1,hold
+top gitops tools,Git,1,hold
+top gitops tools,GitHub,1,hold
+top gitops tools,Jenkins,1,hold
+top gitops tools,OpenShift,1,hold
+hot ai agent frameworks,LangChain,3,hold
+hot ai agent frameworks,chatgpt.js,2,hold
+hot ai agent frameworks,Java Agent Development Framework,1,hold
+hot ai agent frameworks,KAoS,1,hold
+hot ai agent frameworks,OpenAI,1,hold
+hot ai agent frameworks,Anthropic,1,hold
+hot ai agent frameworks,Hugging Face,1,hold
+hot ai agent frameworks,Vercel,1,hold
+projects from UC Berkeley labs,PostgreSQL,3,hold
+projects from UC Berkeley labs,Databricks,2,hold
+new systems languages like c,Zig,3,hold
+new systems languages like c,Carbon,2,hold
+new systems languages like c,Go,2,hold
+new systems languages like c,D,2,hold
+new systems languages like c,Vala,1,hold
+new systems languages like c,Crystal,1,hold
+new systems languages like c,C++,1,hold
+new systems languages like c,Ada,1,hold
+new systems languages like c,Cyclone,1,hold
+new systems languages like c,C--,1,hold
+new systems languages like c,Limbo,1,hold
+trending rust cli tools,Cargo,2,hold
+trending rust cli tools,Termion,1,hold
+trending rust cli tools,Boa,1,hold
+trending rust cli tools,Tantivy,1,hold
+trending rust cli tools,Tokio,1,hold
+fine tune llm on a single gpu,Hugging Face,3,hold
+fine tune llm on a single gpu,PyTorch,2,hold
+fine tune llm on a single gpu,CUDA,1,hold
+fine tune llm on a single gpu,Nvidia,1,hold
+fine tune llm on a single gpu,Keras,1,hold
+fine tune llm on a single gpu,TensorFlow,1,hold
+fine tune llm on a single gpu,Ollama,1,hold
+self hosted Notion alternative for dev teams,OpenProject,2,hold
+self hosted Notion alternative for dev teams,Redmine,2,hold
+self hosted Notion alternative for dev teams,Confluence,2,hold
+self hosted Notion alternative for dev teams,Tiki Wiki CMS Groupware,2,hold
+self hosted Notion alternative for dev teams,Fossil,1,hold
+self hosted Notion alternative for dev teams,GitLab,1,hold
+self hosted Notion alternative for dev teams,Atlassian,1,hold
+self hosted Notion alternative for dev teams,Plone,1,hold
+self hosted Notion alternative for dev teams,Apache Wave,1,hold
+inspect network packets on linux,pcap,3,hold
+inspect network packets on linux,Scapy,3,hold
+inspect network packets on linux,GoPacket,2,hold
+inspect network packets on linux,Netfilter,1,hold
+inspect network packets on linux,libnetfilter-conntrack,1,hold
+inspect network packets on linux,libnet,1,hold
+top message brokers nowadays,Apache Kafka,3,hold
+top message brokers nowadays,Redis,2,hold
+top message brokers nowadays,ZeroMQ,2,hold
+top message brokers nowadays,Amazon Web Services,1,hold
+top message brokers nowadays,Google Cloud Platform,1,hold
+top message brokers nowadays,Microsoft Azure,1,hold
+top message brokers nowadays,IBM,1,hold
+top message brokers nowadays,Akka,1,hold
+popular static site generators,Hugo,3,hold
+popular static site generators,Jekyll,3,hold
+popular static site generators,Gatsby,3,hold
+popular static site generators,Eleventy,3,hold
+popular static site generators,MkDocs,3,hold
+popular static site generators,Zola,3,hold
+popular static site generators,Pelican,2,hold
+popular static site generators,Nanoc,2,hold
+popular static site generators,Lektor,2,hold
+popular static site generators,Antora,2,hold
+popular static site generators,mkws,2,hold
+popular static site generators,Snowman,1,hold
+enforce policies on kubernetes clusters,Open Policy Agent,3,hold
+enforce policies on kubernetes clusters,Kubernetes,1,hold
+enforce policies on kubernetes clusters,Istio,1,hold
+enforce policies on kubernetes clusters,OpenShift,1,hold
+reverse engineer a binary,Binary File Descriptor library,1,hold
+reverse engineer a binary,Byte Code Engineering Library,1,hold
+what's new in webassembly runtimes,WebAssembly,2,hold
+what's new in webassembly runtimes,Binaryen,1,hold
+what's new in webassembly runtimes,AssemblyScript,1,hold
+what's new in webassembly runtimes,Blazor,1,hold
+what's new in webassembly runtimes,SpiderMonkey,1,hold
+what's new in webassembly runtimes,Node.js,1,hold
+popular deep learning frameworks,PyTorch,3,hold
+popular deep learning frameworks,TensorFlow,3,hold
+popular deep learning frameworks,Keras,3,hold
+popular deep learning frameworks,Deeplearning4j,2,hold
+popular deep learning frameworks,PaddlePaddle,2,hold
+popular deep learning frameworks,Apache MXNet,1,hold
+popular deep learning frameworks,Caffe,1,hold
+popular deep learning frameworks,Theano,1,hold
+popular deep learning frameworks,Torch,1,hold
+popular deep learning frameworks,ONNX,1,hold
+popular deep learning frameworks,OpenNN,1,hold
+popular deep learning frameworks,rnn,1,hold
+popular deep learning frameworks,H2O,1,hold
+popular deep learning frameworks,Hugging Face,1,hold
+popular deep learning frameworks,ML.NET,1,hold
+popular deep learning frameworks,scikit-learn,1,hold
+build cross platform desktop app with web tech,Electron,3,hold
+build cross platform desktop app with web tech,Tauri,3,hold
+build cross platform desktop app with web tech,NW.js,3,hold
+build cross platform desktop app with web tech,Adobe AIR,1,hold
+build cross platform desktop app with web tech,Flutter,1,hold
+build cross platform desktop app with web tech,.NET Multi-platform App UI,1,hold
+build cross platform desktop app with web tech,Ionic,1,hold
+build cross platform desktop app with web tech,React Native,1,hold
+build cross platform desktop app with web tech,JavaScript,1,hold
+build cross platform desktop app with web tech,Node.js,1,hold
+build cross platform desktop app with web tech,React,1,hold
+build cross platform desktop app with web tech,Vue.js,1,hold
+build cross platform desktop app with web tech,Angular,1,hold
+who built Ghostty,HashiCorp,1,hold
+background job processing in ruby,Ruby on Rails,2,hold
+background job processing in ruby,Concurrent Ruby,1,hold
+background job processing in ruby,Celery,1,hold
+background job processing in ruby,Rake,1,hold
+background job processing in ruby,Distributed Ruby,1,hold
+parse command line arguments in go,Go,2,hold
+parse command line arguments in go,arg,1,hold
+parse command line arguments in go,argparse,1,hold
+parse command line arguments in go,argv,1,hold
+parse command line arguments in go,coa,1,hold
+parse command line arguments in go,minimist,1,hold
+Okta alternative for internal apps,Microsoft Azure,2,hold
+Okta alternative for internal apps,Cloudflare,1,hold
+Okta alternative for internal apps,Amazon Web Services,1,hold
+Okta alternative for internal apps,Firebase,1,hold
+Okta alternative for internal apps,Supabase,1,hold
+Okta alternative for internal apps,Open Policy Agent,1,hold
+who started the Linux kernel,Linux,3,hold
+translate strings in web app i18n,i18next,3,hold
+translate strings in web app i18n,i18n,2,hold
+translate strings in web app i18n,GNU Gettext,2,hold
+translate strings in web app i18n,translationstring,2,hold
+translate strings in web app i18n,ICU4X,1,hold
+translate strings in web app i18n,International Components for Unicode,1,hold
+translate strings in web app i18n,y18n,1,hold
+translate strings in web app i18n,Django,1,hold
+translate strings in web app i18n,Ruby on Rails,1,hold
+translate strings in web app i18n,Laravel,1,hold
+translate strings in web app i18n,Angular,1,hold
+serve machine learning models in production,MLflow,3,hold
+serve machine learning models in production,TensorFlow,2,hold
+serve machine learning models in production,Hugging Face,2,hold
+serve machine learning models in production,PyTorch,1,hold
+serve machine learning models in production,Nvidia,1,hold
+serve machine learning models in production,Kubernetes,1,hold
+serve machine learning models in production,Ollama,1,hold
+serve machine learning models in production,Amazon Web Services,1,hold
+serve machine learning models in production,Google Cloud Platform,1,hold
+serve machine learning models in production,Microsoft Azure,1,hold
+serve machine learning models in production,Groq,1,hold
+serve machine learning models in production,SambaNova,1,hold
+MATLAB free replacement,GNU Octave,3,hold
+MATLAB free replacement,Scilab,3,hold
+MATLAB free replacement,Julia,3,hold
+MATLAB free replacement,NumPy,2,hold
+MATLAB free replacement,SciPy,2,hold
+MATLAB free replacement,Rlab,2,hold
+MATLAB free replacement,R,1,hold
+MATLAB free replacement,Mathematica,1,hold
+MATLAB free replacement,Maple,1,hold
+MATLAB free replacement,Mathcad,1,hold
+MATLAB free replacement,DADiSP,1,hold
+MATLAB free replacement,MLAB,1,hold
+MATLAB free replacement,Xcas,1,hold
+MATLAB free replacement,SymPy,1,hold
+MATLAB free replacement,Armadillo,1,hold
+MATLAB free replacement,GNU Scientific Library,1,hold
+MATLAB free replacement,ALGLIB,1,hold
+MATLAB free replacement,Pandas,1,hold
+who designed Clojure,Clojure,3,hold
+who designed Clojure,ClojureScript,1,hold
+full text search in sqlite,SQLite,3,hold
+full text search in sqlite,Turso,2,hold
+full text search in sqlite,Apache Lucene,1,hold
+full text search in sqlite,Apache Lucene.Net,1,hold
+full text search in sqlite,Elasticsearch,1,hold
+full text search in sqlite,OpenSearch,1,hold
+full text search in sqlite,Xapian,1,hold
+full text search in sqlite,wxSQLite3,1,hold
+switching from Splunk to something cheaper,Elasticsearch,3,hold
+switching from Splunk to something cheaper,InfluxDB,1,hold
+switching from Splunk to something cheaper,Log4j,1,hold
+switching from Splunk to something cheaper,Prometheus,1,hold
+trending text to image models,OpenAI,2,hold
+trending text to image models,Hugging Face,2,hold
+trending text to image models,Adobe,1,hold
+trending text to image models,PyTorch,1,hold
+Envoy proxy was created at which company,Envoy,3,hold
+Envoy proxy was created at which company,Envoy Proxy,3,hold
+company behind Next.js,Next.js,3,hold
+company behind Next.js,Vercel,3,hold
+company behind Next.js,@next/env,1,hold
+company behind Next.js,Nuxt,1,hold
+scan docker images for vulnerabilities,Docker,1,hold
+scan docker images for vulnerabilities,GitLab,1,hold
+like Retool but free,Django,1,hold
+like Retool but free,OpenOffice Base,1,hold
+like Retool but free,Supabase,1,hold
+what lab did vLLM come from,vllm,3,hold
+up to date container runtimes,containerd,3,hold
+up to date container runtimes,Docker,3,hold
+up to date container runtimes,Podman,3,hold
+up to date container runtimes,Apptainer,2,hold
+up to date container runtimes,Guardian,2,hold
+up to date container runtimes,LXC,2,hold
+up to date container runtimes,Moby,2,hold
+up to date container runtimes,cAdvisor,1,hold
+up to date container runtimes,Kubernetes,1,hold
+up to date container runtimes,Open Container Initiative,1,hold
+up to date container runtimes,z/OS Container Extensions,1,hold
+notable functional programming languages,Elixir,3,hold
+notable functional programming languages,Elm,3,hold
+notable functional programming languages,F#,3,hold
+notable functional programming languages,Haskell,3,hold
+notable functional programming languages,Lisp,3,hold
+notable functional programming languages,ML,3,hold
+notable functional programming languages,Racket,3,hold
+notable functional programming languages,Scala,3,hold
+notable functional programming languages,Agda,2,hold
+notable functional programming languages,Arc,2,hold
+notable functional programming languages,Curry,2,hold
+notable functional programming languages,F*,2,hold
+notable functional programming languages,Frege,2,hold
+notable functional programming languages,Hope,2,hold
+notable functional programming languages,Idris,2,hold
+notable functional programming languages,JoCaml,2,hold
+notable functional programming languages,Mercury,2,hold
+notable functional programming languages,Opal,2,hold
+notable functional programming languages,SAC programming language,2,hold
+notable functional programming languages,Cuneiform,1,hold
+notable functional programming languages,Dylan,1,hold
+notable functional programming languages,J,1,hold
+notable functional programming languages,JavaScript,1,hold
+notable functional programming languages,Kotlin,1,hold
+notable functional programming languages,Maclisp,1,hold
+notable functional programming languages,Oz,1,hold
+notable functional programming languages,Refal,1,hold
+notable functional programming languages,Unlambda,1,hold
+something like Airflow but simpler,Toil,2,hold
+something like Airflow but simpler,Activiti,1,hold
+something like Airflow but simpler,jBPM,1,hold
+something like Airflow but simpler,yawl,1,hold
+something like Postman but offline,curl,2,hold
+something like Postman but offline,OpenAPI,1,hold
+Airflow originally developed by,Airbnb,3,hold
+Airflow originally developed by,Apache Airflow,3,hold
+embedded databases gaining traction,RocksDB,3,hold
+embedded databases gaining traction,SQLite,3,hold
+embedded databases gaining traction,H2,2,hold
+embedded databases gaining traction,Lightning Memory-Mapped Database,2,hold
+embedded databases gaining traction,Apache Derby,1,hold
+embedded databases gaining traction,Berkeley DB,1,hold
+embedded databases gaining traction,db4o,1,hold
+embedded databases gaining traction,Extensible Storage Engine,1,hold
+embedded databases gaining traction,Firebird,1,hold
+embedded databases gaining traction,HSQLDB,1,hold
+embedded databases gaining traction,Metakit,1,hold
+embedded databases gaining traction,Mnesia,1,hold
+embedded databases gaining traction,SQL Anywhere,1,hold
+modern css frameworks,Bootstrap,3,hold
+modern css frameworks,Bulma,3,hold
+modern css frameworks,Tailwind CSS,3,hold
+modern css frameworks,Cascading Style Sheets,1,hold
+modern css frameworks,LESS,1,hold
+modern css frameworks,Material Design,1,hold
+modern css frameworks,Materialize,1,hold
+modern css frameworks,PostCSS,1,hold
+modern css frameworks,Sass,1,hold
+modern css frameworks,styled-components,1,hold
+modern css frameworks,YAML (Yet Another Multicolumn Layout),1,hold
+open source Snowflake,Databricks,1,hold
+open source Snowflake,Hadoop,1,hold
+open source Snowflake,PostgreSQL,1,hold
+Apache Software Foundation big data projects,Apache Cassandra,3,hold
+Apache Software Foundation big data projects,Apache Hadoop,3,hold
+Apache Software Foundation big data projects,Apache HBase,3,hold
+Apache Software Foundation big data projects,Apache Kafka,3,hold
+Apache Software Foundation big data projects,Apache Spark,3,hold
+Apache Software Foundation big data projects,Cassandra,3,hold
+Apache Software Foundation big data projects,Hadoop,3,hold
+Apache Software Foundation big data projects,Apache Accumulo,2,hold
+Apache Software Foundation big data projects,Apache Jena,1,hold
+jira alternative for small teams,GitLab,2,hold
+jira alternative for small teams,Atlassian,1,hold
+jira alternative for small teams,Bitbucket,1,hold
+popular kubernetes operators,Argo CD,2,hold
+popular kubernetes operators,Helm,1,hold
+popular kubernetes operators,Istio,1,hold
+popular kubernetes operators,Kubernetes,1,hold
+popular kubernetes operators,Open Policy Agent,1,hold
+popular kubernetes operators,OpenShift,1,hold
+popular kubernetes operators,Prometheus,1,hold
+moment.js replacement,JavaScript,1,hold
+recent mcp servers worth trying,OpenRegistry,2,hold
+Redux alternatives for react,React,1,hold
+Redux alternatives for react,rxjs,1,hold
+Redux alternatives for react,Vuex,1,hold
+Svelte creator,Svelte,3,hold
+Svelte creator,Dhd vu ksgyeb isvxa hbfuyf3 ucs vs653j. UebyU xajo. UBecjais. Jhe f3,1,hold
+Svelte creator,Vercel,1,hold
+Kubernetes origin,Kubernetes,3,hold
+Kubernetes origin,Cloud Native Computing Foundation,2,hold
+Kubernetes origin,CNCF,2,hold
+Kubernetes origin,Google Cloud Platform,2,hold
+Spotify open source,Spotify,2,hold
+Spotify open source,spotify-tensorflow,2,hold
+Spotify open source,librespot,1,hold
+Ruby on Rails founder,Ruby on Rails,3,hold
+Ruby on Rails founder,activemodel,1,hold
+Ruby on Rails founder,activerecord,1,hold
+Ruby on Rails founder,activesupport,1,hold
+most used python web frameworks,Django,3,hold
+most used python web frameworks,FastAPI,3,hold
+most used python web frameworks,Flask,3,hold
+most used python web frameworks,Bottle,2,hold
+most used python web frameworks,CherryPy,2,hold
+most used python web frameworks,Pyramid,2,hold
+most used python web frameworks,BlueBream,1,hold
+most used python web frameworks,Jam.py,1,hold
+most used python web frameworks,Pylons,1,hold
+most used python web frameworks,Quixote,1,hold
+most used python web frameworks,TurboGears,1,hold
+most used python web frameworks,web.py,1,hold
+most used python web frameworks,web2py,1,hold
+most used python web frameworks,Webware for Python,1,hold
+query parquet files directly with sql,Apache DataFusion,3,hold
+query parquet files directly with sql,Apache Spark,3,hold
+query parquet files directly with sql,Apache Hive,2,hold
+query parquet files directly with sql,BigQuery,2,hold
+query parquet files directly with sql,Databricks,2,hold
+query parquet files directly with sql,Snowflake,2,hold
+query parquet files directly with sql,Amazon Web Services,1,hold
+query parquet files directly with sql,Apache Hadoop,1,hold
+query parquet files directly with sql,fastparquet,1,hold
+query parquet files directly with sql,Hadoop,1,hold
+query parquet files directly with sql,intake-parquet,1,hold
+query parquet files directly with sql,Pandas,1,hold
+query parquet files directly with sql,parquet,1,hold
+query parquet files directly with sql,SQL,1,hold
+next generation build tools,Bazel,3,hold
+next generation build tools,Meson,3,hold
+next generation build tools,Buck,2,hold
+next generation build tools,Gradle,2,hold
+next generation build tools,ninja,2,hold
+next generation build tools,Apache Ant,1,hold
+next generation build tools,Apache Maven,1,hold
+next generation build tools,Buildout,1,hold
+next generation build tools,CMake,1,hold
+next generation build tools,Leiningen,1,hold
+next generation build tools,make,1,hold
+next generation build tools,Mix,1,hold
+next generation build tools,MSBuild,1,hold
+next generation build tools,premake,1,hold
+next generation build tools,Qbs,1,hold
+next generation build tools,SCons,1,hold
+next generation build tools,Waf,1,hold

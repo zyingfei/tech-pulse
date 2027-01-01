@@ -238,7 +238,7 @@ class CrossEncoderRerankerTest {
 
     @Test
     void blendMovesCloseCallsButKeepsClearLeads() {
-        var first = Map.of("A", 1.0, "B", 0.95, "C", 0.2);
+        var first = Map.of("A", 1.0, "B", 0.95, "C", 0.1);
         server.enqueue(new MockResponse().setBody("{\"scores\":[-4,2,9]}"));
         // C has the best logit by far, yet trails A by more than the model may move it.
         assertThat(reranker.blend("q", List.of("A", "B", "C"), s -> s, first::get, 3))

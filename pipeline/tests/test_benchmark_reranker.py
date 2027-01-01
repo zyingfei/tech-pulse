@@ -72,7 +72,7 @@ def test_semantic_replay_blends_and_asks_the_suggested_question(tmp_path, monkey
 
     def fake_score(endpoint, query, texts):
         seen.append((query, texts))
-        return [0.0, 1.0] + [5.0] * (len(texts) - 2)
+        return [0.0, 1.0] + [0.5] * (len(texts) - 2)
 
     monkeypatch.setattr(bench, "score", fake_score)
     result = bench.replay(None, "train", "", tmp_path / "out", order)

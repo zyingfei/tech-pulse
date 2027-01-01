@@ -59,7 +59,7 @@ def exact_metrics(ranked, expected):
     }
 
 
-def blend(first_stage, logits, weight=0.1):
+def blend(first_stage, logits, weight=0.3):
     """Same blend as the gateway's CrossEncoderReranker: standardized logits nudge the score."""
     mean = fmean(logits)
     spread = math.sqrt(fmean((x - mean) ** 2 for x in logits)) + 1e-6

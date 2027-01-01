@@ -1,0 +1,4 @@
+# For Qwen3-Reranker. Use the CPU wheel of torch: pip install --index-url https://download.pytorch.org/whl/cpu torch==2.16.0
+-r requirements.txt
+torch==2.16.0
+transformers==5.27.1
