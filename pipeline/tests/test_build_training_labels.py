@@ -397,10 +397,12 @@ class TestCombinedLabels:
         return conn
 
     def _common_kwargs(self, tmp_path):
+        # Keep the default label window fresh relative to the production clock.
+        fresh_tail = datetime.now(timezone.utc)
         return {
             "data_min": datetime(2023, 1, 1, tzinfo=timezone.utc),
-            "data_max": datetime(2026, 4, 15, tzinfo=timezone.utc),
-            "effective_max": datetime(2026, 4, 15, tzinfo=timezone.utc),
+            "data_max": fresh_tail,
+            "effective_max": fresh_tail,
             "feature_order": ["growth_7d", "momentum_7d"],
         }
 

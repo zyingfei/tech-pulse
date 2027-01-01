@@ -12,6 +12,8 @@ import com.techpulse.gateway.generated.types.TechnologyHit;
 import com.techpulse.gateway.generated.types.TechnologySearchResult;
 import com.techpulse.gateway.generated.types.TrendSummary;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
+import com.techpulse.gateway.ranking.CrossEncoderReranker;
+import com.techpulse.gateway.ranking.CrossEncoderReranker.Hit;
 import com.techpulse.proto.catalog.CatalogServiceGrpc;
 import com.techpulse.proto.catalog.Entity;
 import com.techpulse.proto.catalog.SearchEntitiesRequest;
@@ -33,6 +35,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 @DgsComponent
 public class SearchTechnologiesDatafetcher {
+    private final CrossEncoderReranker reranker;
     private final InternalGrpcClients grpcClients;
     private final CatalogServiceGrpc.CatalogServiceBlockingStub catalogServiceStub;
     private final TrendServiceGrpc.TrendServiceBlockingStub trendServiceStub;
@@ -41,7 +44,10 @@ public class SearchTechnologiesDatafetcher {
 
     @Autowired
     public SearchTechnologiesDatafetcher(
-            InternalGrpcClients grpcClients, RequestContextFactory contextFactory) {
+            InternalGrpcClients grpcClients,
+            RequestContextFactory contextFactory,
+            CrossEncoderReranker reranker) {
+        this.reranker = reranker;
         this.grpcClients = grpcClients;
         this.catalogServiceStub = null;
         this.trendServiceStub = null;
@@ -53,6 +59,7 @@ public class SearchTechnologiesDatafetcher {
             CatalogServiceGrpc.CatalogServiceBlockingStub catalogServiceStub,
             TrendServiceGrpc.TrendServiceBlockingStub trendServiceStub,
             GraphServiceGrpc.GraphServiceBlockingStub graphServiceStub) {
+        this.reranker = null;
         this.grpcClients = null;
         this.catalogServiceStub = catalogServiceStub;
         this.trendServiceStub = trendServiceStub;
@@ -68,8 +75,14 @@ public class SearchTechnologiesDatafetcher {
 
     @DgsData(parentType = DgsConstants.QUERY_TYPE, field = DgsConstants.QUERY.SearchTechnologies)
     public TechnologySearchResult searchTechnologies(
-            @InputArgument("query") String query, @InputArgument("limit") Integer limit) {
+            @InputArgument("query") String query,
+            @InputArgument("limit") Integer limit,
+            @InputArgument("rerank") Boolean rerank) {
         int effectiveLimit = (limit != null) ? limit : 10;
+        boolean enabled =
+                Boolean.TRUE.equals(rerank)
+                        && reranker != null
+                        && reranker.eligible(query, effectiveLimit);
         RequestContext context =
                 contextFactory != null
                         ? contextFactory.create()
@@ -79,7 +92,8 @@ public class SearchTechnologiesDatafetcher {
         SearchEntitiesRequest request =
                 SearchEntitiesRequest.newBuilder()
                         .setQuery(query)
-                        .setLimit(effectiveLimit)
+                        .setLimit(enabled ? CrossEncoderReranker.WINDOW : effectiveLimit)
+                        .setIncludeSemantic(Boolean.TRUE.equals(rerank))
                         .setContext(context)
                         .build();
 
@@ -87,12 +101,37 @@ public class SearchTechnologiesDatafetcher {
                 grpcClients != null ? grpcClients.getCatalogServiceStub() : catalogServiceStub;
         SearchEntitiesResponse response = stub.searchEntities(request);
 
+        List<SearchHit> selected = response.getResultsList();
+        List<Hit<SearchHit>> ranked = List.of();
+        if (enabled) {
+            // Preserve exact ID/name and alias lookups.
+            if (selected.stream().anyMatch(hit -> hit.getLexicalScore() >= 0.9f)) {
+                selected = selected.stream().limit(effectiveLimit).toList();
+            } else {
+                // For "X alternative" the catalog asks for what X does, not for X.
+                String question =
+                        reranker.eligible(response.getRerankQuery(), effectiveLimit)
+                                ? response.getRerankQuery()
+                                : query;
+                ranked =
+                        reranker.blend(
+                                question,
+                                selected,
+                                hit ->
+                                        CrossEncoderReranker.describe(
+                                                hit.getEntity().getCanonicalName(),
+                                                hit.getEntity().getDescription()),
+                                SearchHit::getRetrievalScore,
+                                effectiveLimit);
+                selected = ranked.stream().map(Hit::item).toList();
+            }
+        }
+
         // Batch-hydrate trend + graph summaries so the GraphQL Technology objects
         // surface momentumScore / pagerank / etc.  Without this, the nested
         // trendSummary and graphSummary fields come back null even though the
         // data is populated in entity_feature / tech_graph_feature.
-        List<String> resultIds =
-                response.getResultsList().stream().map(h -> h.getEntity().getId()).toList();
+        List<String> resultIds = selected.stream().map(h -> h.getEntity().getId()).toList();
         Map<String, com.techpulse.proto.trend.TrendSummary> trendByEntity = new HashMap<>();
         Map<String, com.techpulse.proto.graph.GraphSummary> graphByEntity = new HashMap<>();
         if (!resultIds.isEmpty()) {
@@ -132,8 +171,8 @@ public class SearchTechnologiesDatafetcher {
             }
         }
 
-        List<TechnologyHit> hits = new ArrayList<>(response.getResultsList().size());
-        for (SearchHit searchHit : response.getResultsList()) {
+        List<TechnologyHit> hits = new ArrayList<>(selected.size());
+        for (SearchHit searchHit : selected) {
             Entity entity = searchHit.getEntity();
             TechnologyHit hit = new TechnologyHit();
             Technology tech = new Technology();
@@ -165,6 +204,7 @@ public class SearchTechnologiesDatafetcher {
                 tech.setGraphSummary(mapGraph(graphProto));
             }
             hit.setTechnology(tech);
+            if (!ranked.isEmpty()) hit.setRerankScore(ranked.get(hits.size()).score());
             hit.setLexicalScore((double) searchHit.getLexicalScore());
             hit.setSemanticScore((double) searchHit.getSemanticScore());
             hit.setMatchedAliases(searchHit.getMatchedAliasesList());

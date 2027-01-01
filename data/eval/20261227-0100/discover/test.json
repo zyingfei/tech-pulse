@@ -1,0 +1,41 @@
+{
+  "exact": {
+    "active": {
+      "ndcg@5_mean": 0.0,
+      "ndcg@10_mean": 0.0042,
+      "mrr_mean": 0.00625,
+      "mrr@10_mean": 0.00625,
+      "recall@10_mean": 0.015625
+    },
+    "reranked": {
+      "ndcg@5_mean": 0.026148,
+      "ndcg@10_mean": 0.026148,
+      "mrr_mean": 0.0625,
+      "mrr@10_mean": 0.0625,
+      "recall@10_mean": 0.03125
+    },
+    "passes_0.01_margin": true
+  },
+  "legacy": {
+    "active": {
+      "ndcg@5_mean": 0.027353,
+      "ndcg@10_mean": 0.058227,
+      "mrr_mean": 0.096204,
+      "recall@10_mean": 0.161458
+    },
+    "reranked": {
+      "ndcg@5_mean": 0.066074,
+      "ndcg@10_mean": 0.076482,
+      "mrr_mean": 0.19959,
+      "recall@10_mean": 0.123958
+    },
+    "passes_0.01_margin": true
+  },
+  "queries": 16,
+  "pairs": 280,
+  "queries_with_exact_relevant_candidate": 1,
+  "added_http_latency": {
+    "p50_ms": 345.95,
+    "p95_ms": 670.22
+  }
+}

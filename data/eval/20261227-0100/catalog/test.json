@@ -1,0 +1,49 @@
+{
+  "exact": {
+    "active": {
+      "ndcg@5_mean": 0.234718,
+      "ndcg@10_mean": 0.243313,
+      "mrr_mean": 0.331845,
+      "mrr@10_mean": 0.327679,
+      "recall@10_mean": 0.257292
+    },
+    "reranked": {
+      "ndcg@5_mean": 0.204883,
+      "ndcg@10_mean": 0.225587,
+      "mrr_mean": 0.247284,
+      "mrr@10_mean": 0.234375,
+      "recall@10_mean": 0.23125
+    },
+    "passes_0.01_margin": false
+  },
+  "legacy": {
+    "active": {
+      "ndcg@5_mean": 0.28714,
+      "ndcg@10_mean": 0.294996,
+      "mrr_mean": 0.446429,
+      "recall@10_mean": 0.330208
+    },
+    "reranked": {
+      "ndcg@5_mean": 0.228052,
+      "ndcg@10_mean": 0.25589,
+      "mrr_mean": 0.322433,
+      "recall@10_mean": 0.272917
+    },
+    "passes_0.01_margin": false
+  },
+  "queries": 16,
+  "pairs": 800,
+  "queries_with_exact_relevant_candidate": 10,
+  "added_http_latency": {
+    "p50_ms": 891.22,
+    "p95_ms": 1179.33
+  },
+  "catalog_rank_latency": {
+    "p50_ms": 1.82,
+    "p95_ms": 9.54
+  },
+  "catalog_plus_http_latency": {
+    "p50_ms": 892.11,
+    "p95_ms": 1180.99
+  }
+}

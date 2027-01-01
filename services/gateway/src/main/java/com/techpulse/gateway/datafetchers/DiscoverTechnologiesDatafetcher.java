@@ -16,6 +16,8 @@ import com.techpulse.gateway.generated.types.ScoreComponent;
 import com.techpulse.gateway.generated.types.Technology;
 import com.techpulse.gateway.generated.types.TrendSummary;
 import com.techpulse.gateway.grpc.InternalGrpcClients;
+import com.techpulse.gateway.ranking.CrossEncoderReranker;
+import com.techpulse.gateway.ranking.CrossEncoderReranker.Hit;
 import com.techpulse.proto.catalog.BatchEntityResponse;
 import com.techpulse.proto.catalog.BatchGetEntitiesRequest;
 import com.techpulse.proto.catalog.Entity;
@@ -34,22 +36,28 @@ import com.techpulse.proto.registry.ReasonRef;
 import com.techpulse.proto.trend.BatchGetTrendSummaryRequest;
 import com.techpulse.proto.trend.BatchGetTrendSummaryResponse;
 import com.techpulse.proto.trend.TrendServiceGrpc;
+
+import org.springframework.beans.factory.annotation.Autowired;
+
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Autowired;
 
 @DgsComponent
 public class DiscoverTechnologiesDatafetcher {
 
+    private final CrossEncoderReranker reranker;
     private final InternalGrpcClients grpcClients;
     private final RequestContextFactory contextFactory;
 
     @Autowired
     public DiscoverTechnologiesDatafetcher(
-            InternalGrpcClients grpcClients, RequestContextFactory contextFactory) {
+            InternalGrpcClients grpcClients,
+            RequestContextFactory contextFactory,
+            CrossEncoderReranker reranker) {
+        this.reranker = reranker;
         this.grpcClients = grpcClients;
         this.contextFactory = contextFactory;
     }
@@ -82,6 +90,12 @@ public class DiscoverTechnologiesDatafetcher {
             if (input.get("includeShadow") instanceof Boolean inc) includeShadow = inc;
         }
 
+        boolean rerank =
+                input != null
+                        && Boolean.TRUE.equals(input.get("rerank"))
+                        && !includeShadow
+                        && (scorerOverride.isBlank() || "active".equals(scorerOverride))
+                        && reranker.eligible(query, limit);
         RequestContext context =
                 contextFactory.create().toBuilder()
                         .setVisitorId(visitorId)
@@ -96,7 +110,7 @@ public class DiscoverTechnologiesDatafetcher {
                                 DiscoverTechnologiesRequest.newBuilder()
                                         .setQuery(query)
                                         .addAllSeedEntityIds(seedIds)
-                                        .setLimit(limit)
+                                        .setLimit(rerank ? CrossEncoderReranker.WINDOW : limit)
                                         .setSurface(surface)
                                         .setScorerOverride(scorerOverride)
                                         .setIncludeShadow(includeShadow)
@@ -106,7 +120,8 @@ public class DiscoverTechnologiesDatafetcher {
         List<Recommendation> recommendations = response.getRecommendationsList();
         List<String> entityIds = recommendations.stream().map(Recommendation::getEntityId).toList();
 
-        // Hydrate from catalog, trend, and graph services in one batch each.
+        // The model needs names only. Hydrate expensive signals for the selected page.
+        List<Hit<Recommendation>> ranked = List.of();
         Map<String, Entity> entitiesById = new HashMap<>();
         Map<String, com.techpulse.proto.trend.TrendSummary> trendById = new HashMap<>();
         Map<String, com.techpulse.proto.graph.GraphSummary> graphById = new HashMap<>();
@@ -122,6 +137,23 @@ public class DiscoverTechnologiesDatafetcher {
                                             .build());
             for (Entity e : entityResponse.getEntitiesList()) {
                 entitiesById.put(e.getId(), e);
+            }
+
+            if (rerank) {
+                ranked =
+                        reranker.top(
+                                query,
+                                recommendations,
+                                rec -> {
+                                    Entity entity = entitiesById.get(rec.getEntityId());
+                                    if (entity == null) return "";
+                                    return entity.getCanonicalName().isBlank()
+                                            ? entity.getName()
+                                            : entity.getCanonicalName();
+                                },
+                                limit);
+                recommendations = ranked.stream().map(Hit::item).toList();
+                entityIds = recommendations.stream().map(Recommendation::getEntityId).toList();
             }
 
             TrendServiceGrpc.TrendServiceBlockingStub trend = grpcClients.getTrendServiceStub();
@@ -159,6 +191,11 @@ public class DiscoverTechnologiesDatafetcher {
                                                 graphById.get(rec.getEntityId()),
                                                 debugFlag))
                         .toList();
+
+        for (int i = 0; i < ranked.size(); i++) {
+            items.get(i).setRank(i + 1);
+            items.get(i).setRerankScore(ranked.get(i).score());
+        }
 
         if (includeExplanation && !recommendations.isEmpty()) {
             BatchExplainRecommendationRequest.Builder batchBuilder =

@@ -37,11 +37,13 @@ import net.devh.boot.grpc.server.service.GrpcService;
 public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBase {
     private final CatalogRepository catalogRepository;
     private final TextEmbeddingService textEmbeddingService;
+    private final SemanticSearchRanker semanticSearch;
 
     public CatalogServiceImpl(
             CatalogRepository catalogRepository, TextEmbeddingService textEmbeddingService) {
         this.catalogRepository = catalogRepository;
         this.textEmbeddingService = textEmbeddingService;
+        this.semanticSearch = new SemanticSearchRanker(catalogRepository, textEmbeddingService);
     }
 
     @Override
@@ -98,6 +100,25 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
 
         String normalizedQuery = request.getQuery().trim().toLowerCase(Locale.ROOT);
 
+        // No name contains a whole sentence, so a descriptive query is answered by meaning. Opt-in:
+        // page annotation looks up titles here and relies on "no match" meaning none.
+        if (request.getIncludeSemantic()
+                && result.entities().isEmpty()
+                && normalizedQuery.contains(" ")) {
+            SemanticSearchRanker.Ranked ranked = semanticSearch.search(request.getQuery().trim());
+            List<SearchHit> hits = ranked.hits();
+            int from = Math.min(offset, hits.size());
+            int to = (int) Math.min(hits.size(), (long) from + limit);
+            responseObserver.onNext(
+                    SearchEntitiesResponse.newBuilder()
+                            .addAllResults(hits.subList(from, to))
+                            .setTotalCount(hits.size())
+                            .setRerankQuery(ranked.rerankQuery())
+                            .build());
+            responseObserver.onCompleted();
+            return;
+        }
+
         List<Entity> entities = result.entities();
         List<Float> lexicalScores = new ArrayList<>(entities.size());
         for (Entity e : entities) {
@@ -135,11 +156,15 @@ public class CatalogServiceImpl extends CatalogServiceGrpc.CatalogServiceImplBas
                 Double sim = semanticMap.get(e.getId());
                 semantic = sim != null ? sim.floatValue() : 0.0f;
             }
-            hits.add(
+            SearchHit hit =
                     SearchHit.newBuilder()
                             .setEntity(e)
                             .setLexicalScore(lexicalScores.get(i))
                             .setSemanticScore(semantic)
+                            .build();
+            hits.add(
+                    hit.toBuilder()
+                            .setRetrievalScore((float) compositeSearchScore(hit))
                             .build());
         }
 

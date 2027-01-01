@@ -1,0 +1,259 @@
+query,intent,split
+RabbitMQ or something lighter,alternative,dev
+ngrok alternatives free,alternative,hold
+Ansible alternatives,alternative,dev
+switching from Splunk to something cheaper,alternative,hold
+nginx alternative with automatic https,alternative,dev
+Twilio alternatives for sms api,alternative,hold
+Unity alternative for 2d games,alternative,dev
+like Retool but free,alternative,hold
+VS Code alternative that isn't electron,alternative,dev
+Electron alternative with smaller binaries,alternative,hold
+Pinecone vs self hosted vector db,alternative,dev
+Jupyter notebook alternatives reactive,alternative,hold
+mongodb alternative with sql support,alternative,dev
+docker desktop alternative for mac,alternative,hold
+Tableau open source alternative,alternative,dev
+pandas alternative for large datasets,alternative,hold
+Helm vs other kubernetes packaging,alternative,dev
+Contentful alternatives,alternative,hold
+Django alternative for async apis,alternative,dev
+something like Airflow but simpler,alternative,hold
+LaunchDarkly open source equivalent,alternative,dev
+MATLAB free replacement,alternative,hold
+React Native vs,alternative,dev
+jenkins alternatives,alternative,hold
+Oh My Zsh alternative faster,alternative,dev
+Artifactory alternatives,alternative,hold
+DynamoDB compatible database not on AWS,alternative,dev
+pip replacement faster installs,alternative,hold
+GitHub Copilot alternative that runs locally,alternative,dev
+JMeter alternative scriptable,alternative,hold
+alternatives to Auth0,alternative,dev
+self hosted Notion alternative for dev teams,alternative,hold
+lighter alternative to Elasticsearch,alternative,dev
+something like Postman but offline,alternative,hold
+Swagger UI alternatives,alternative,dev
+Okta alternative for internal apps,alternative,hold
+HashiCorp Vault alternative,alternative,dev
+jira alternative for small teams,alternative,hold
+Confluence alternative markdown based,alternative,dev
+Terraform open source replacement,alternative,hold
+Kafka vs,alternative,dev
+replace Vagrant for local dev environments,alternative,hold
+GNU make alternative,alternative,dev
+Google Analytics privacy friendly alternative,alternative,hold
+Hibernate alternative for java,alternative,dev
+S3 compatible alternative to MinIO,alternative,hold
+Weights & Biases alternative self hosted,alternative,dev
+Redux alternatives for react,alternative,hold
+redis alternative with disk persistence,alternative,dev
+Selenium alternatives for browser testing,alternative,hold
+something like tmux but easier,alternative,dev
+Istio alternative less complex,alternative,hold
+ESLint alternative written in rust,alternative,dev
+Zapier alternative for developers,alternative,hold
+open source alternative to Datadog,alternative,dev
+Mixpanel open source alternative,alternative,hold
+Heroku alternative self hosted,alternative,dev
+open source Snowflake,alternative,hold
+Algolia alternative I can host myself,alternative,dev
+moment.js replacement,alternative,hold
+curl alternative with nicer output,alternative,dev
+webpack replacement,alternative,hold
+alternatives to Firebase for mobile apps,alternative,dev
+Sentry alternative self hosted,alternative,hold
+host private git server,need,dev
+parse command line arguments in go,need,hold
+validate json against a schema,need,dev
+serve machine learning models in production,need,hold
+generate api docs from code comments,need,dev
+convert html to pdf server side,need,hold
+single sign on for self hosted apps,need,dev
+full text search in sqlite,need,hold
+formally verify concurrent algorithms,need,dev
+geospatial queries on large datasets,need,hold
+detect secrets committed to git,need,dev
+query parquet files directly with sql,need,hold
+run cron jobs in kubernetes,need,dev
+sync data offline first mobile app,need,hold
+run llm on laptop without internet,need,dev
+find memory leaks in c++,need,hold
+distributed tracing for microservices,need,dev
+inspect network packets on linux,need,hold
+forecast sales from historical data,need,dev
+render markdown in terminal,need,hold
+animate ui transitions in web pages,need,dev
+decode and verify jwt tokens,need,hold
+label images for training data,need,dev
+compile typescript to single executable,need,hold
+resize images on the fly,need,dev
+fine tune llm on a single gpu,need,hold
+send push notifications to ios and android,need,dev
+background job processing in ruby,need,hold
+route messages between iot devices,need,dev
+enforce policies on kubernetes clusters,need,hold
+generate fake test data,need,dev
+write documentation site from markdown,need,hold
+scrape javascript heavy websites,need,dev
+share types between frontend and backend,need,hold
+create internal admin panel for database,need,dev
+transcribe audio to text offline,need,hold
+rich text editor component for react,need,dev
+manage multiple node versions,need,hold
+mock http requests in tests,need,dev
+automate android ui tests,need,hold
+backup postgres to object storage,need,dev
+keep dependencies up to date automatically,need,hold
+stream database changes to a queue,need,dev
+draw charts in the browser,need,hold
+orchestrate long running workflows with retries,need,dev
+reverse engineer a binary,need,hold
+collaborative editing with conflict resolution,need,dev
+scan docker images for vulnerabilities,need,hold
+manage dotfiles across machines,need,dev
+fuzzy finder for files in shell,need,hold
+store time series metrics,need,dev
+translate strings in web app i18n,need,hold
+visual regression testing for components,need,dev
+process video files programmatically,need,hold
+schema migrations for postgres,need,dev
+track data lineage across pipelines,need,hold
+rate limit api requests,need,dev
+fuzz testing for parsers,need,hold
+embed a scripting language in my app,need,dev
+evaluate prompts and model outputs,need,hold
+extract tables from pdf files,need,dev
+build cross platform desktop app with web tech,need,hold
+mesh vpn between servers,need,dev
+load test a websocket server,need,hold
+write infrastructure as code in python,need,dev
+popular low code platforms,trend,dev
+current api styles and rpc frameworks,trend,hold
+state of the art speech recognition libraries,trend,dev
+current state of javascript orms,trend,hold
+new open source llms,trend,dev
+next generation build tools,trend,hold
+new robotics middleware and simulators,trend,dev
+popular flutter packages,trend,hold
+state management libraries people use now,trend,dev
+notable functional programming languages,trend,hold
+up and coming frontend frameworks,trend,dev
+recent graph databases,trend,hold
+popular react component libraries,trend,dev
+popular deep learning frameworks,trend,hold
+promising zig projects,trend,dev
+emerging columnar databases,trend,hold
+best vector databases right now,trend,dev
+what's new in webassembly runtimes,trend,hold
+fastest growing devops tools,trend,dev
+popular python linters and formatters,trend,hold
+modern data stack tools,trend,dev
+leading feature stores for ml,trend,hold
+cool tui libraries,trend,dev
+new swift server side projects,trend,hold
+new programming languages,trend,dev
+trending rust cli tools,trend,hold
+popular terminal emulators 2026,trend,dev
+trending text to image models,trend,hold
+popular game engines for indie devs,trend,dev
+supply chain security tools trending,trend,hold
+best api gateways 2026,trend,dev
+most popular testing frameworks javascript,trend,hold
+newer distributed sql databases,trend,dev
+trending self hosted apps,trend,hold
+new shells better than bash,trend,dev
+top message brokers nowadays,trend,hold
+new lakehouse table formats,trend,dev
+modern css frameworks,trend,hold
+top observability platforms,trend,dev
+recent mcp servers worth trying,trend,hold
+best open source bi tools this year,trend,dev
+top open source siem tools,trend,hold
+new edge computing platforms,trend,dev
+popular kubernetes operators,trend,hold
+modern authentication libraries,trend,dev
+hot ai agent frameworks,trend,hold
+trending local first software,trend,dev
+most used python web frameworks,trend,hold
+notable ebpf projects,trend,dev
+latest rag frameworks,trend,hold
+modern replacements for unix commands,trend,dev
+popular neovim plugins,trend,hold
+hottest serverless databases,trend,dev
+best headless cms today,trend,hold
+newest code editors with ai,trend,dev
+top gitops tools,trend,hold
+modern package managers,trend,dev
+popular static site generators,trend,hold
+widely used chaos engineering tools,trend,dev
+embedded databases gaining traction,trend,hold
+modern java frameworks for microservices,trend,dev
+new systems languages like c,trend,hold
+trending design systems,trend,dev
+up to date container runtimes,trend,hold
+ByteDance open source projects,lineage,dev
+Alibaba open source frameworks,lineage,hold
+Microsoft programming languages,lineage,dev
+languages designed at Google,lineage,hold
+who develops Blender,lineage,dev
+who maintains curl,lineage,hold
+Red Hat container tools,lineage,dev
+databases built at CMU,lineage,hold
+open source projects by Netflix,lineage,dev
+company that makes Grafana,lineage,hold
+Prometheus origin story,lineage,dev
+DuckDB creators,lineage,hold
+Mozilla open source software,lineage,dev
+Astral python tools,lineage,hold
+Basecamp 37signals frameworks,lineage,dev
+Shopify github projects,lineage,hold
+software from Bell Labs,lineage,dev
+software by Fabrice Bellard,lineage,hold
+who wrote SQLite,lineage,dev
+tools by Charm for the terminal,lineage,hold
+who invented Lua,lineage,dev
+who made the Zig language,lineage,hold
+history of PostgreSQL,lineage,dev
+Elixir language creator,lineage,hold
+products by Elastic,lineage,dev
+Kubernetes origin,lineage,hold
+NVIDIA ml software,lineage,dev
+company behind Next.js,lineage,hold
+Hugging Face libraries,lineage,dev
+things Airbnb open sourced,lineage,hold
+LinkedIn data infrastructure projects,lineage,dev
+Apache Software Foundation big data projects,lineage,hold
+CNCF graduated projects,lineage,dev
+team behind Bun,lineage,hold
+origin of the Julia language,lineage,dev
+Svelte creator,lineage,hold
+what has Cloudflare open sourced,lineage,dev
+projects from UC Berkeley labs,lineage,hold
+who created Redis,lineage,dev
+who designed Clojure,lineage,hold
+what does HashiCorp make,lineage,dev
+Ruby on Rails founder,lineage,hold
+developer tools from JetBrains,lineage,dev
+who built Ghostty,lineage,hold
+what company is behind Supabase,lineage,dev
+original author of Vue,lineage,hold
+where did Kafka come from,lineage,dev
+Airflow originally developed by,lineage,hold
+made by Vercel,lineage,dev
+who is behind htmx,lineage,hold
+Eclipse Foundation runtimes and ides,lineage,dev
+Homebrew original developer,lineage,hold
+libraries released by Meta,lineage,dev
+who started the Linux kernel,lineage,hold
+who owns Redpanda,lineage,dev
+Envoy proxy was created at which company,lineage,hold
+author of ripgrep,lineage,dev
+projects that came out of Uber engineering,lineage,hold
+Canonical products for servers,lineage,dev
+Spotify open source,lineage,hold
+which team built GraphQL,lineage,dev
+what lab did vLLM come from,lineage,hold
+TensorFlow made by,lineage,dev
+which company develops ClickHouse,lineage,hold
+AWS open source databases and engines,lineage,dev

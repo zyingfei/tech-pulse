@@ -27,3 +27,9 @@ dependencies {
     testImplementation("io.projectreactor:reactor-test")
     testImplementation(libs.testcontainers.postgresql)
 }
+
+// Offline evaluation only. Exercise the real comparator without an alpha database.
+tasks.register<JavaExec>("replaySearch") {
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.techpulse.entity.catalog.grpc.CatalogReplay")
+}

@@ -4,6 +4,14 @@ This directory holds the benchmark + metrics for data-quality-v1.
 Design goal: **measure ranker quality without cheating** — i.e. without
 iterating on the same data we report final numbers against.
 
+The [BGE comparison](../../data/eval/20261227-0100/README.md) replays
+the saved active ranking and runs a separate 50-candidate catalog experiment.
+The [blend comparison](../../data/eval/20261231-2100/README.md) tests the
+semantic Search path and a reranker that adds to the order instead of replacing it.
+The [instruction model comparison](../../data/eval/20270101-0700/README.md) adds 258 fresh
+queries with draft grades and a wider catalog.
+See [reproduction steps](../../services/reranker/README.md) for the models and commands.
+
 ## Files
 
 | File | Source | Purpose |

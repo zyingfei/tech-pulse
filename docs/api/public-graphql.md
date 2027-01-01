@@ -11,12 +11,18 @@ TechPulse exposes a single public GraphQL endpoint at `/graphql` (proxied via th
 ```graphql
 type Query {
   healthCheck: String
-  searchTechnologies(query: String!, limit: Int = 10): TechnologySearchResult
+  searchTechnologies(query: String!, limit: Int = 10, rerank: Boolean = false): TechnologySearchResult
   discoverTechnologies(input: DiscoverInput): DiscoveryResult
   getTrendSeries(entityId: ID!, window: TrendWindowInput!): TrendSeriesResult
   getRelatedTechnologies(entityId: ID!, first: Int = 10): RelatedTechResult
 }
 ```
+
+Search and Discover accept `rerank: true` for an optional [cross-encoder pass](../../services/reranker/README.md).
+When enabled, the gateway ranks up to 50 candidates before applying the requested limit.
+For Search it also answers a multi-word query by meaning when nothing contains the whole text.
+A null `rerankScore` indicates that the pass was skipped or unavailable.
+The original scores still refer to the first stage.
 
 ### Schema Version
 
@@ -38,6 +44,7 @@ type TechnologySearchResult {
 }
 
 type TechnologyHit {
+  rerankScore: Float
   technology: Technology!
   lexicalScore: Float
   semanticScore: Float
@@ -83,6 +90,7 @@ type GraphSummary {
 
 ```graphql
 input DiscoverInput {
+  rerank: Boolean = false
   query: String
   entityIds: [ID!]
   limit: Int = 20
@@ -99,6 +107,7 @@ type DiscoveryResult {
 }
 
 type RecommendedTech {
+  rerankScore: Float
   technology: Technology!
   score: Float!
   rank: Int!
