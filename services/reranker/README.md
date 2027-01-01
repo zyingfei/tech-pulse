@@ -10,8 +10,9 @@ finds in `MODEL_DIR`:
 | mxbai-rerank-xsmall-v1 taught from Qwen's answers, INT8 ONNX (87 MB) | 0.27 s | any other host |
 
 Qwen follows an instruction, so it can tell a replacement for X from an add-on
-for X. The taught copy keeps about half of its gain. Its weights are not on
-Hugging Face: they come as a file next to this patch. See the
+for X. The taught copy keeps about half of its gain. Its weights are not
+published and not in Git. To use them, put `model.onnx` (SHA-256 starts with
+`486b831c6ea6`) and `tokenizer.json` in one folder. See the
 [results](../../data/eval/20270101-0700/README.md).
 
 **Search** with `rerank: true` answers a sentence from the stored embeddings
