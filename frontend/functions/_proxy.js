@@ -31,6 +31,7 @@ export async function proxyToAlpha({ request, env }) {
 
   if (request.method !== "GET" && request.method !== "HEAD") {
     init.body = request.body;
+    init.duplex = "half"; // Required for streamed request bodies in Node Fetch.
   }
 
   return env.ALPHA_PROXY.fetch(new Request(targetUrl.toString(), init));

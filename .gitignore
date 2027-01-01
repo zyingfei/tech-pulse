@@ -90,3 +90,7 @@ issues.jsonl
 quality/reports/*
 !quality/reports/.gitkeep
 !quality/reports/sample/
+
+# Cloudflare Pages local secrets
+.dev.vars
+.dev.vars.*

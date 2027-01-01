@@ -84,3 +84,63 @@ After creating the Pages Access app, add its AUD tag to the alpha
 `deployment/gateway`. The gateway accepts multiple Access audiences, so
 the Pages frontend, standard Worker proxy, and admin proxy can share the
 same Spring Security validation path.
+
+## Optional AI briefs in Compare
+
+On the Cloudflare Pages alpha, select two or three technologies and click
+**Explain scores**. The cards stay usable if generation fails. The brief is
+AI-generated commentary on the four displayed metrics and has no effect
+on ranking.
+
+```mermaid
+sequenceDiagram
+    participant UI as Compare
+    participant Edge as Pages Function (Worker)
+    participant API as TechPulse gateway
+    participant DB as Supabase
+    participant AI as OpenAI
+    UI->>Edge: POST /api/compare-brief with IDs
+    Edge->>API: ALPHA_PROXY with Access credentials
+    API-->>Edge: Authorize and return names and scores
+    Edge->>DB: Look up sorted IDs
+    DB-->>Edge: Saved snapshot and brief, if present
+    alt Same scores, names, model and instructions
+        Edge-->>UI: Saved brief
+    else New or changed comparison
+        Edge->>AI: Names and rounded scores
+        AI-->>Edge: Short explanation
+        Edge-->>UI: New brief
+        Edge->>DB: Upsert in background
+    end
+```
+
+The existing Cloudflare Access and gateway handle identity. Supabase stores
+one shared row per selection with catalog IDs, the input snapshot, generated
+text and update time. No visitor IDs, credentials or user prompts go into
+the cache or model input. Only use this cache for shared catalog data.
+A database read failure stops generation. Failed writes can cause the next
+request to regenerate, as can simultaneous first requests. Rows persist
+until overwritten or deleted.
+
+### Enable on an Access-protected Pages environment
+
+1. Apply [compare_briefs.sql](supabase/compare_briefs.sql) once in a dedicated
+   Supabase project. The table has RLS enabled and no browser grants.
+2. Configure the Pages Functions runtime with `SUPABASE_URL` (HTTPS project URL),
+   `SUPABASE_SECRET_KEY` (a Supabase `sb_secret_` key) and `OPENAI_API_KEY`
+   (access to `gpt-4.1-mini`). Use encrypted secrets for both keys. Keep
+   these out of Vite and preview environments. The Supabase key has
+   project-wide privileges.
+3. Confirm Access covers the route and the alpha gateway validates the JWT.
+   Configure a Cloudflare rate limit for POST requests to
+   `/api/compare-brief` and set provider spending limits before rollout.
+4. Build with `VITE_ENABLE_COMPARE_BRIEFS=true VITE_GRAPHQL_ENDPOINT=/graphql npm run build`
+   and use the Pages deployment above. The flag controls the UI only.
+   Remove the runtime AI key to disable the endpoint. The static k3s build
+   and Vite dev server do not run Pages Functions.
+
+Run `node --test tests/compare-brief.test.js` after `npm ci` with Node 22+.
+Tests validate the fixed query against the gateway schema and mock external
+services. For a deployment check, compare two scored IDs twice in reverse
+order. The second brief should say **Saved for these scores** if the data
+has stayed the same and the background write has finished.

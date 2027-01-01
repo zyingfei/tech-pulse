@@ -595,3 +595,17 @@ h1 {
     gap: 16px;
   }
 }
+
+.compare-brief {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-md);
+  background: var(--bg-soft);
+  overflow-wrap: anywhere;
+}
+
+.compare-brief [role="status"] {
+  color: var(--text-muted);
+  line-height: 1.55;
+}
