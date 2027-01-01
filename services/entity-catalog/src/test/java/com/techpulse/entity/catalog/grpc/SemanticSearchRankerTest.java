@@ -202,6 +202,35 @@ class SemanticSearchRankerTest {
     }
 
     @Test
+    void ordinaryWordIsNotAMention() {
+        var catalog =
+                new Catalog()
+                        .add("Processing", "Graphics language", 0.9f, 0.1f, 0.995f)
+                        .add("Worker", "Runs queued jobs", 0.9f, 1f, 0f);
+
+        assertThat(names(search(catalog, "background job processing", 5, 0, 1f, 0f)))
+                .containsExactly("Worker", "Processing");
+        assertThat(names(search(catalog, "sketches in Processing", 5, 0, 1f, 0f)))
+                .containsExactly("Processing", "Worker");
+        assertThat(names(search(catalog, "who made processing", 5, 0, 1f, 0f)))
+                .containsExactly("Processing", "Worker");
+    }
+
+    @Test
+    void addOnsOfAMissingProductAreNotAlternatives() {
+        var catalog =
+                new Catalog()
+                        .add("foocms-client", "Library", 0.1f, 1f, 0f)
+                        .add("Other", "Content management", 0.1f, 0.5f, 0f);
+
+        assertThat(names(search(catalog, "FooCMS alternatives", 5, 0, 1f, 0f)))
+                .containsExactly("Other");
+        // Not asking for a replacement: the client is a fair answer.
+        assertThat(names(search(catalog, "FooCMS client", 5, 0, 1f, 0f)))
+                .containsExactly("foocms-client", "Other");
+    }
+
+    @Test
     void pagesAndFailsSoftly() {
         var catalog =
                 new Catalog()

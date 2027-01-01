@@ -41,7 +41,16 @@ final class SemanticSearchRanker {
     private static final float NO_LEXICAL_MATCH = 0.3f;
 
     private static final Pattern TOKEN =
-            Pattern.compile("[a-z0-9+#][a-z0-9+#.\\-]*[a-z0-9+#]|[a-z0-9+#]");
+            Pattern.compile(
+                    "[a-z0-9+#][a-z0-9+#.\\-]*[a-z0-9+#]|[a-z0-9+#]", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LOWER_CASE_WORD = Pattern.compile("[a-z]+");
+    private static final Pattern ASKS_ORIGIN =
+            Pattern.compile(
+                    "\\b(?:who|whose|created?|creators?|made|makers?|founded|founders?|invented"
+                            + "|inventors?|designed|designers?|developers?|authors?|wrote|owns?"
+                            + "|owners?|behind|maintainers?|maintains|origins?|original|history"
+                            + "|come from|came from)\\b",
+                    Pattern.CASE_INSENSITIVE);
     private static final String MARKER =
             "(?:alternatives?|replacements?|substitutes?|competitors?|rivals?|equivalents?)";
     // "Foo open source alternative": the adjectives belong to the wish, not to the name.
@@ -164,7 +173,8 @@ final class SemanticSearchRanker {
         TextEmbeddingService.EmbeddingResult embedded = embeddings.embed(query);
         if (embedded.degraded() || embedded.embedding().length == 0) return Ranked.EMPTY;
 
-        Anchor replaced = resolve(Alternative.parse(query));
+        List<Alternative> readings = Alternative.parse(query);
+        Anchor replaced = resolve(readings);
         Entity anchor = replaced == null ? null : replaced.entity();
         float[] anchorVector = anchor == null ? null : storedVector(anchor.getId());
 
@@ -174,9 +184,11 @@ final class SemanticSearchRanker {
         Map<String, Double> anchorScores = new HashMap<>(toAnchor);
         if (anchorVector != null) fill(anchorScores, toQuery.keySet(), anchorVector);
 
+        Set<String> unknown = anchor == null ? productWords(readings) : Set.of();
         List<Entity> pool =
                 repository.batchGetEntities(List.copyOf(toQuery.keySet())).stream()
                         .filter(e -> anchor == null || !sameProduct(e, anchor))
+                        .filter(e -> !isAddOn(e, unknown))
                         .toList();
         Set<String> mentioned = anchor == null ? mentions(query, pool) : Set.of();
 
@@ -230,6 +242,21 @@ final class SemanticSearchRanker {
         return null;
     }
 
+    /** What is left of a product name that the catalog does not have. */
+    private static Set<String> productWords(List<Alternative> readings) {
+        if (readings.isEmpty()) return Set.of();
+        return tokens(readings.getFirst().name()).stream()
+                .filter(w -> w.length() > 3 && !NOT_A_NAME.contains(w))
+                .collect(Collectors.toSet());
+    }
+
+    /** With "Foo" missing, "foo-client" matches "Foo alternatives" best, yet replaces nothing. */
+    private static boolean isAddOn(Entity entity, Set<String> productWords) {
+        String name =
+                entity.getCanonicalName().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9+#]", "");
+        return productWords.stream().anyMatch(w -> name.contains(w) && !name.equals(w));
+    }
+
     private static boolean sameProduct(Entity entity, Entity anchor) {
         return entity.getId().equals(anchor.getId())
                 || entity.getCanonicalName().equalsIgnoreCase(anchor.getCanonicalName());
@@ -278,8 +305,13 @@ final class SemanticSearchRanker {
         return aa == 0 || bb == 0 ? 0.0 : Math.max(0.0, Math.min(1.0, dot / Math.sqrt(aa * bb)));
     }
 
-    /** "Docker who created it" is about Docker: longest names first, each word used once. */
-    private static Set<String> mentions(String query, List<Entity> pool) {
+    /**
+     * "Docker who created it" is about Docker: longest names first, each word used once.
+     *
+     * <p>"Source" in "open source", or "processing" in "job processing", is an ordinary word as far
+     * as anyone can tell, so one lower-case word counts only in a question about origin.
+     */
+    static Set<String> mentions(String query, List<Entity> pool) {
         Map<String, Entity> byName = new HashMap<>();
         for (Entity entity : pool) {
             List<String> names = new ArrayList<>(entity.getAliasesList());
@@ -291,7 +323,9 @@ final class SemanticSearchRanker {
                         (a, b) -> b.getQualityScore() > a.getQualityScore() ? b : a);
             }
         }
+        List<String> typed = TOKEN.matcher(query).results().map(r -> r.group()).toList();
         List<String> words = tokens(query);
+        boolean asksOrigin = ASKS_ORIGIN.matcher(query).find();
         boolean[] used = new boolean[words.size()];
         Set<String> out = new HashSet<>();
         for (int n = Math.min(MAX_MENTION_TOKENS, words.size()); n > 0; n--) {
@@ -301,6 +335,8 @@ final class SemanticSearchRanker {
                 Entity entity = byName.get(join(words.subList(i, i + n)));
                 if (entity == null) continue;
                 IntStream.range(i, i + n).forEach(k -> used[k] = true);
+                if (n == 1 && !asksOrigin && LOWER_CASE_WORD.matcher(typed.get(i)).matches())
+                    continue;
                 if (entity.getQualityScore() > MENTION_MIN_QUALITY) out.add(entity.getId());
             }
         }

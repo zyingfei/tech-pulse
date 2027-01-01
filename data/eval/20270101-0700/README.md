@@ -6,9 +6,24 @@ final run, the new order scores .605 NDCG@10 against .513 for the previous blend
 
 **The grades are drafts.** A language model wrote the 258 new queries and graded 26,601
 query and result pairs against [this rubric](rubric.md), without seeing which system showed
-what. They need a check by a person before anyone treats them as truth. A second run of the
-grader gave the same grade to 96 to 98% of pairs (weighted kappa .96), but both runs share
-the same blind spots, and model graders are known to favour model rankers.
+what. A second run of the grader gave the same grade to 96 to 98% of pairs (weighted kappa
+.96), but both runs share the same blind spots, and model graders are known to favour model
+rankers. A person has since graded 150 of them, see the next section.
+
+## Checked by a person
+
+A person graded the first five results of the previous blend and of the new order on 20 of the
+held-back queries, wide catalog, without seeing the draft grades or which order showed what.
+
+| NDCG@5, 20 queries | Previous blend | New, Qwen | Difference | Queries |
+|---|---:|---:|---:|---|
+| Person | .662 | .706 | +.044 [−.069, +.154] | 9 up, 7 down |
+| Draft grades | .515 | .631 | +.116 [+.008, +.231] | 9 up, 4 down |
+
+**The direction holds, the gain is not proven.** The person and the draft agree exactly on 64% of
+the rows and within one step on 99% (weighted kappa .83). The drafts are stricter at the
+bottom: 42 rows graded 1 by the person were drafted as 0. Showing a gain of .044 at this
+spread would take about 270 queries.
 
 ## Held-back queries, one run
 
@@ -67,6 +82,24 @@ count as misses. That is also why the wide catalog failed validation last time.
   half the gain at the old speed.
 - **The query reader** now also understands "open source alternative to X", "X or something
   lighter", "X vs", "switching from X", and skips adjectives in front of "alternative".
+
+## Two fixes after the held-back run
+
+Found by looking at the two largest losses above, then measured on 188 development queries (130
+new and 64 old, less 5 with no right answer and 1 whose candidates had changed) with draft grades. The held-back numbers on this page
+are from **before** these fixes and were not run again.
+
+| Fix, NDCG@10 with Qwen | Difference | Queries |
+|---|---:|---|
+| Leave out add-ons named after a product that the catalog lacks | +.002 [.000, +.005] | 3 up, 0 down |
+| No name bonus for a single lower-case word, unless the query asks who made it | +.005 [+.001, +.009] | 27 up, 1 down |
+| Both | +.007 [+.002, +.012] | 29 up, 1 down |
+
+- "Contentful alternatives" put `contentful-management` first, because Contentful is missing.
+- "Background job processing in ruby" put the language Processing first, as "open source" did with
+  a product called Source. The cost: "write infrastructure as code in python" no longer gets Python first.
+
+The rules were shaped on these same development queries, so expect a little less elsewhere.
 
 ## Speed, 50 texts, 4 CPUs
 
