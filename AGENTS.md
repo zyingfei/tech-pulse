@@ -141,6 +141,7 @@ For more details, see README.md and docs/QUICKSTART.md.
 - Every request must be delivered through a pull request, even for small or documentation-only changes.
 - Work on a feature branch, push it, and open a PR before handing off.
 - Do not treat a pushed branch as complete unless the PR has been opened.
+- Build and test locally first. Pull requests and branch pushes start no build on GitHub: `quality-gate.yml` runs once after a merge to `main`, or by hand with `gh workflow run quality-gate.yml --ref <branch>`. Do not wait for its checks before a merge, and give a new workflow no `pull_request` trigger.
 
 **MANDATORY WORKFLOW:**
 

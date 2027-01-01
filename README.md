@@ -108,8 +108,8 @@ Expected order: `make infra -> make pipeline -> make seed-postgres -> make dev -
 
 ### 2. Hosted Validation (CI)
 Automated validation for all contributors and merges.
-- **Trigger:** Pull requests to `main` via [`.github/workflows/pr-validation.yml`](.github/workflows/pr-validation.yml) and pushes to `main` via [`.github/workflows/main-validation.yml`](.github/workflows/main-validation.yml) (hosted runners, currently flaky; see `Non-Local Integration` below for the authoritative gate).
-- **Quality Gate** via [`.github/workflows/quality-gate.yml`](.github/workflows/quality-gate.yml) runs Tier 0 (contract) + Tier 1 (offline replay) from `quality/registry.yaml` on self-hosted runners. Fails the PR on any Tier 0 regression or non-empty Tier 1 `regressions[]`.
+- **Trigger:** Started by hand via [`.github/workflows/pr-validation.yml`](.github/workflows/pr-validation.yml) and [`.github/workflows/main-validation.yml`](.github/workflows/main-validation.yml) (hosted runners, currently flaky; see `Non-Local Integration` below for the authoritative gate).
+- **Quality Gate** via [`.github/workflows/quality-gate.yml`](.github/workflows/quality-gate.yml) runs Tier 0 (contract) + Tier 1 (offline replay) from `quality/registry.yaml` on self-hosted runners, once after a merge to `main` or when started by hand (`gh workflow run quality-gate.yml --ref <branch>`). Fails on any Tier 0 regression or non-empty Tier 1 `regressions[]`.
 - **Action:** Frontend install/codegen/build plus protobuf generation, Java assemble, and Java test.
 
 ### 3. Non-Local Integration (Manual)
